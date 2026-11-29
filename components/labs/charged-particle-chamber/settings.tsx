@@ -1,5 +1,6 @@
 "use client";
 
+import { LabControls } from "@/components/labs/lab-controls";
 import {
   cloneSettings,
   type Vec3,
@@ -28,9 +29,7 @@ export default function ChamberSettings({
     value: Vec3,
     update: (s: Settings, axis: keyof Vec3, value: number) => void,
   ) => (
-    <fieldset
-      style={{ display: "flex", gap: "0.6rem", flexWrap: "wrap", border: 0, padding: "0.4rem 0" }}
-    >
+    <fieldset className="lab-control-options">
       <legend>{name} — STAGED</legend>
       {(["x", "y", "z"] as const).map((axis) => (
         <label key={axis}>
@@ -41,7 +40,6 @@ export default function ChamberSettings({
             step="0.1"
             value={value[axis]}
             onChange={(e) => stage((s) => update(s, axis, Number(e.target.value)))}
-            style={{ width: "6rem" }}
           />
         </label>
       ))}
@@ -49,7 +47,7 @@ export default function ChamberSettings({
   );
   return (
     <>
-      <div className="lab-controls">
+      <LabControls title="Tham số ban đầu">
         <label>
           Preset
           <select
@@ -147,8 +145,8 @@ export default function ChamberSettings({
             <option value="12">12 s</option>
           </select>
         </label>
-      </div>
-      <div className="lab-controls" style={{ alignItems: "start" }}>
+      </LabControls>
+      <LabControls title="Điện trường, từ trường và vận tốc">
         {vector("Điện trường E", state.staged.fields.electric, (s, axis, value) => {
           s.fields.electric[axis] = value;
         })}
@@ -158,8 +156,8 @@ export default function ChamberSettings({
         {vector("Vận tốc ban đầu", state.staged.initialVelocity, (s, axis, value) => {
           s.initialVelocity[axis] = value;
         })}
-      </div>
-      <div className="lab-controls">
+      </LabControls>
+      <LabControls title="Áp dụng thay đổi">
         <button type="button" onClick={() => controller.apply()}>
           Áp dụng và Reset
         </button>
@@ -168,7 +166,7 @@ export default function ChamberSettings({
             ? "Có thay đổi chưa áp dụng; ACTIVE chưa đổi."
             : "STAGED trùng ACTIVE."}
         </span>
-      </div>
+      </LabControls>
       <p className="lab-hint">
         Trải pha chỉ chuẩn bị snapshot khi E = 0 và B, q khác 0. ID 0/1 luôn bắt đầu cùng gốc; từ
         tick đầu, mọi hạt đều được integrator cập nhật. Đổi preset chưa làm đổi cảnh cho tới khi áp

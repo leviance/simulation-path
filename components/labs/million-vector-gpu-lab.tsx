@@ -183,6 +183,15 @@ export default function MillionVectorGpuLab({
 
   return (
     <>
+      <Suspense fallback={<p role="status">Đang tải điều khiển mô hình…</p>}>
+        <Controls
+          controller={controller}
+          state={state}
+          reducedMotion={reducedMotion}
+          ready={ready}
+          reset={reset}
+        />
+      </Suspense>
       <canvas
         ref={canvasRef}
         className="lab-canvas"
@@ -199,15 +208,6 @@ export default function MillionVectorGpuLab({
           controller.pause();
         }}
       />
-      <Suspense fallback={<p role="status">Đang tải điều khiển mô hình…</p>}>
-        <Controls
-          controller={controller}
-          state={state}
-          reducedMotion={reducedMotion}
-          ready={ready}
-          reset={reset}
-        />
-      </Suspense>
       <Suspense fallback={<p role="status">Đang tải phần giải thích…</p>}>
         <Readout state={state} reducedMotion={reducedMotion} />
       </Suspense>

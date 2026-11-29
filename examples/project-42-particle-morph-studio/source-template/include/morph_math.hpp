@@ -46,6 +46,7 @@ inline bool finite(Vec3 a) {
 }
 
 // Each vec4 occupies exactly one std430 slot. An array slot, not position, is a sample ID.
+// [snippet record-layout]
 struct alignas(16) Vec4 {
     float x{};
     float y{};
@@ -54,6 +55,7 @@ struct alignas(16) Vec4 {
     bool operator==(const Vec4 &) const = default;
 };
 static_assert(sizeof(Vec4) == 16 && alignof(Vec4) == 16);
+// [/snippet record-layout]
 inline Vec4 pack(Vec3 p, float w = 0.0F) {
     return {static_cast<float>(p.x), static_cast<float>(p.y), static_cast<float>(p.z), w};
 }
@@ -66,6 +68,7 @@ class Random {
     explicit Random(std::uint32_t seed)
         : state_(seed) {
     }
+    // [snippet repeatable-random]
     std::uint32_t next() {
         state_ = state_ * 1664525U + 1013904223U;
         return state_;
@@ -73,6 +76,7 @@ class Random {
     double uniform() {
         return static_cast<double>(next()) / 4294967296.0;
     }
+    // [/snippet repeatable-random]
     std::uint32_t index(std::uint32_t count) {
         if (count == 0)
             throw std::invalid_argument("Cannot draw an index from an empty set");

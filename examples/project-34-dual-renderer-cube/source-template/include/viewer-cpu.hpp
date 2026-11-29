@@ -94,7 +94,7 @@ inline bool topLeftEdge(ScreenVertex a, ScreenVertex b) {
     return b.y < a.y || (b.y == a.y && b.x > a.x);
 }
 
-inline Rgb viewerFaceColor(const MeshVertex& vertex, const ViewerScene& scene, const ViewerMatrices& matrices) {
+inline Rgb viewerFaceColor(const MeshVertex& vertex, const ViewerScene& scene, const ViewerMatrices& matrices, ship::Color base) {
     float intensity = 1;
     if (scene.lit) {
         const Vec4 rotated = transform(matrices.model, {vertex.normalX, vertex.normalY, vertex.normalZ, 0});
@@ -102,7 +102,7 @@ inline Rgb viewerFaceColor(const MeshVertex& vertex, const ViewerScene& scene, c
         const Vec3 light = unitVector({scene.lightX, scene.lightY, scene.lightZ});
         intensity = 0.22F + 0.78F * std::max(0.0F, dotVector(normal, light));
     }
-    return {std::uint8_t(std::lround(std::clamp(scene.baseRed * intensity, 0.0F, 1.0F) * 255)), std::uint8_t(std::lround(std::clamp(scene.baseGreen * intensity, 0.0F, 1.0F) * 255)), std::uint8_t(std::lround(std::clamp(scene.baseBlue * intensity, 0.0F, 1.0F) * 255))};
+    return {std::uint8_t(std::lround(std::clamp(base[0] * intensity, 0.0F, 1.0F) * 255)), std::uint8_t(std::lround(std::clamp(base[1] * intensity, 0.0F, 1.0F) * 255)), std::uint8_t(std::lround(std::clamp(base[2] * intensity, 0.0F, 1.0F) * 255))};
 }
 
 inline bool writeViewerPixel(Framebuffer& frame, int x, int y, float depth, Rgb color, bool depthEnabled, float bias = 0) {
@@ -225,7 +225,9 @@ struct CpuViewerRenderer {
                 ++stats.culled;
                 continue;
             }
-            const auto color = viewerFaceColor(mesh.vertices[ia], scene, matrices);
+            ship::Color base{scene.baseRed, scene.baseGreen, scene.baseBlue};
+            if (!mesh.faceColors.empty() && mesh.faceColors[triangle]) base = *mesh.faceColors[triangle];
+            const auto color = viewerFaceColor(mesh.vertices[ia], scene, matrices, base);
             if (scene.view.wireframe) {
                 for (std::size_t index = 0; index < polygon.count; ++index)
                     drawViewerLine(frame, polygon.points[index], polygon.points[(index + 1) % polygon.count], color, scene.depthEnabled);

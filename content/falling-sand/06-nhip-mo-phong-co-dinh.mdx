@@ -1,65 +1,29 @@
 import { InteractiveLab } from "@/components/labs/interactive-lab";
+import { CourseWorkFile } from "@/components/voxel-work-file";
 
-# Chạy đều, tạm dừng và điều chỉnh tốc độ
+Dự kiến 75 phút: đọc 15 phút, viết 40 phút, chạy và kiểm 20 phút.
 
 ## Vấn đề cần giải quyết
 
-Cho đến giờ ta chủ động bấm N nên mỗi lần chỉ có một tick. Nếu thay bằng “mỗi frame gọi `stepGrid` một lần”, máy vẽ nhanh sẽ làm cát rơi nhanh hơn. Ta muốn nhịp mô phỏng được quyết định bằng thời gian, còn frame chỉ là những lần nhìn thấy trạng thái ấy.
-
-Bài này thêm Space để chạy/dừng và tốc độ 0,25× đến 4×. Thuật toán trong `rules.hpp` vẫn giữ nguyên; nó không nhận một `dt` tùy ý rồi cho hạt nhảy nhiều hàng.
+Đến đây, nhấn `N` một lần thì cát rơi một nấc. Để cát rơi liên tục, có nên gọi cùng hàm đó mỗi lần vẽ màn hình? Nếu làm thế, máy vẽ được 120 hình mỗi giây sẽ làm cát rơi nhanh gấp đôi máy chỉ vẽ được 60 hình. Đích của bài là tốc độ rơi do **đồng hồ mô phỏng** quyết định; màn hình cứ vẽ theo nhịp của nó.
 
 ## Hiểu ý tưởng trước khi viết code
 
-Ta quy ước 30 tick cho một giây mô hình:
-
-$$h=\frac{1}{30}\text{ s},\qquad A\leftarrow A+\Delta t_{accepted}\,speed.$$
-
-`A` là accumulator, giữ phần thời gian chưa đủ một tick. Với tốc độ 2×, một giây thực tương ứng hai giây mô hình, tức mục tiêu 60 tick. Các bước vẫn có cùng ý nghĩa “mỗi hạt thử đi một ô”.
-
-Ta chỉ nhận tối đa 0,25 giây thực từ một frame và chạy tối đa bốn tick trong frame đó. Phần vượt ngân sách được bỏ và báo riêng. Vì vậy khi quá tải, ứng dụng có thể **không còn theo kịp thời gian thực**; ta không giấu điều ấy bằng một vòng bù chạy mãi.
+Cứ đủ 1/30 giây mô hình thì thực hiện một tick. Một khung hình tốn 1/60 giây mới góp được nửa tick; sang khung thứ hai ta mới gọi `stepGrid`. Ngược lại, sau một khung dài 1/15 giây, cần chạy hai tick rồi mới vẽ. Không nhân khoảng cách rơi với `dt`: một lần đi vẫn chỉ sang **ô kề bên** theo luật bài trước.
 
 <InteractiveLab demo="falling-sand" mode="sand-6" />
 
-Thử 15 và 60 FPS ở tốc độ 1×. Sau đó chọn 15 FPS và 4×: nhu cầu khoảng tám tick/frame vượt ngân sách bốn tick, nên dropped time tăng. Đây là một thí nghiệm để đọc giới hạn, không phải kết luận máy nào cũng đạt một FPS nhất định.
+Chọn cùng một cảnh, thử hai mức tốc độ. Nút nhanh/chậm thay đổi số tick trong một giây bạn ngồi xem. Nó không cho một hạt nhảy qua đáy máng chỉ trong một tick.
 
 ## Viết code từng bước
 
-### 1. Viết hàm lập kế hoạch, chưa sửa lưới
+### 1. Đo khoảng cách giữa hai khung hình
 
-Trong `include/timing.hpp`, `StepPlan` giữ `steps`, `remainder` và `dropped`. Thêm `planSteps`:
+Tiếp tục từ bài 05 trong `work/src/main.cpp`. `SDL_GetTicksNS` trả nanô giây, còn bộ tính bước nhận giây. Đọc đồng hồ cả lúc đang dừng; khi vừa đổi trạng thái, bỏ qua khoảng thời gian đầu tiên. Nếu không, năm giây đứng xem ở chế độ pause cũng sẽ bị tính là năm giây cát đáng lẽ phải rơi.
 
-```cpp title="include/timing.hpp — phần việc hữu hạn cho một frame"
-inline StepPlan planSteps(double accumulator, double elapsed, double speed = 1.0) {
-    if (!std::isfinite(accumulator) || accumulator < 0 || accumulator >= kTickSeconds) {
-        accumulator = 0;
-    }
-    if (!std::isfinite(elapsed) || elapsed < 0) {
-        elapsed = 0;
-    }
-    if (!std::isfinite(speed)) {
-        speed = 1.0;
-    }
-    speed = std::clamp(speed, 0.25, 4.0);
-    const double accepted = std::min(elapsed, 0.25);
-    const double total = accumulator + accepted * speed;
-    const int due = static_cast<int>(std::floor((total + 1e-9) / kTickSeconds));
-    StepPlan plan;
-    plan.steps = std::min(due, 4);
-    plan.remainder = std::clamp(total - due * kTickSeconds, 0.0, kTickSeconds - 1e-12);
-    plan.dropped = (elapsed - accepted) * speed + (due - plan.steps) * kTickSeconds;
-    return plan;
-}
-```
+{/* snippet src/main.cpp#sand-clock */}
 
-`kTickSeconds` là `1.0/30.0`. `due` là số tick đã đến hạn, `steps` là số thực sự được chạy. Ta bỏ các tick vượt budget và chỉ giữ phần lẻ, không để accumulator mang nợ cho hàng nghìn frame sau.
-
-Các số `1e-9` và `1e-12` chỉ xử lý trôi số thực gần biên tick; chúng không phải tham số vật lý. Dữ liệu thời gian âm hoặc NaN không được tạo ra một vòng lặp cập nhật. `dropped` có đơn vị **giây mô hình**, vì phần thời gian bị bỏ cũng được nhân speed.
-
-### 2. Đọc clock nhưng không tích nợ trong lúc pause
-
-Trong main, đọc `SDL_GetTicksNS` mỗi vòng. Bộ khung đã có `previousTime`; thêm phần tính elapsed và kiểm cờ khởi động lại clock:
-
-```cpp title="src/main.cpp — reset mốc thời gian, không bù thời gian đang dừng"
+```cpp title="src/main.cpp — Đọc giờ một lần cho cả khung"
 const std::uint64_t now = SDL_GetTicksNS();
 double elapsed = static_cast<double>(now - previousTime) / 1e9;
 previousTime = now;
@@ -69,13 +33,37 @@ if (state.restartClock) {
 }
 ```
 
-Trong `Workshop::pause`, accumulator được xóa, nét vẽ kết thúc và `restartClock=true`. Resume, reset, đổi tốc độ hoặc mất focus không được dùng lại một elapsed rất lớn từ trước đó. Pause dừng vật liệu, không làm các nút hoặc thao tác vẽ ngừng phản hồi.
+### 2. Tính bao nhiêu tick đến hạn và bao nhiêu tick có thể chạy
 
-### 3. Chọn số bước rồi mới cập nhật
+Trong `work/include/timing.hpp`, nhận tối đa 0,25 giây thực rồi mới nhân `speed`. Phần chưa đủ một tick từ khung trước nằm trong `accumulator`. Ví dụ ở tốc độ 1, nhận 0,20 giây từ số dư 0 thì có sáu tick đến hạn.
 
-Giữ đường Step từ Bài 3. Khi không pause, dùng thời gian để lập kế hoạch:
+{/* snippet include/timing.hpp#sand-due */}
 
-```cpp title="src/main.cpp — chuyển kế hoạch thành số lần gọi luật"
+```cpp title="include/timing.hpp — Đổi giây thực sang số tick đến hạn"
+const double accepted = std::min(elapsed, 0.25);
+const double total = accumulator + accepted * speed;
+const int due = static_cast<int>(std::floor((total + 1e-9) / kTickSeconds));
+```
+
+Mỗi khung chỉ được làm tối đa bốn tick để chương trình còn quay lại đọc chuột và vẽ. Trong ví dụ trên, chạy bốn, bỏ hai tick và ghi nhận khoảng 0,067 giây mô hình đã bỏ. Chỉ giữ **phần lẻ**, không để hai tick cũ biến thành khoản nợ đeo bám khung tiếp theo.
+
+{/* snippet include/timing.hpp#sand-budget */}
+
+```cpp title="include/timing.hpp — Tách tick sẽ chạy, phần dư và thời gian bị bỏ"
+StepPlan plan;
+plan.steps = std::min(due, 4);
+plan.remainder = std::clamp(total - due * kTickSeconds, 0.0, kTickSeconds - 1e-12);
+plan.dropped = (elapsed - accepted) * speed + (due - plan.steps) * kTickSeconds;
+return plan;
+```
+
+### 3. Nối bộ tính bước với vòng lặp chính
+
+`Space` đổi chạy/dừng; `=` đổi tốc độ. Hai lệnh đều xóa phần dư cũ. Khi đang chạy, đoạn dưới trả về số lần gọi **chính** `stepGrid` đã viết ở bài 03–05. Khi đang dừng, `N` từ bài 03 vẫn chỉ xin một lần gọi.
+
+{/* snippet src/main.cpp#sand-schedule */}
+
+```cpp title="src/main.cpp — Chỉ lên lịch bước tự động khi đang chạy"
 if (!state.paused) {
     const auto plan = sand::planSteps(state.accumulator, elapsed, state.speed());
     state.accumulator = plan.remainder;
@@ -84,30 +72,30 @@ if (!state.paused) {
 }
 ```
 
-Main chỉ chạy vòng `for (int step=0; step<steps; ++step)` hữu hạn và gọi `stepGrid`. Sau đó vẫn clear, vẽ lưới và present như cũ. `stepGrid` không biết frame dài bao nhiêu; nó chỉ thực hiện một tick.
+Giữ nguyên mã các bài trước trong `work/`. Đối chiếu những file dưới đây, nhất là đoạn reset đồng hồ cả khi cửa sổ mất focus:
 
-### 4. Nối các lệnh chạy/dừng và tốc độ
+<CourseWorkFile project="46" step={6} path="include/commands.hpp" />
 
-`Workshop::speed()` đọc một trong năm giá trị `{0.25, 0.5, 1, 2, 4}`. Trong `commands.hpp`, action Run đổi `state.paused`, xóa accumulator, bật `restartClock` và hủy yêu cầu Step cũ. Action Speed chuyển chỉ số tới giá trị kế tiếp và cũng reset clock. `keyInput` gắn Space với Run, `=` với Speed.
+<CourseWorkFile project="46" step={6} path="include/options.hpp" />
 
-N vẫn gọi pause trước khi đặt `singleStep=true`, nên không vừa tiến một tick theo phím vừa vô tình cộng thêm các tick tự động trong cùng frame.
+<CourseWorkFile project="46" step={6} path="include/timing.hpp" />
+
+<CourseWorkFile project="46" step={6} path="src/main.cpp" />
 
 ## Ghép các phần lại
 
-Build `project_46_checkpoint_6`. Chương trình mở ở trạng thái dừng. Vẽ vài vật cản rồi nhấn Space; vật liệu chạy theo tick. Space lần nữa dừng, nhưng vẫn cho vẽ. Chờ vài giây, resume: không có một đợt mô phỏng bù do thời gian đã chờ.
-
-Trong Canvas, thay đổi FPS hiển thị chỉ giới hạn các lượt xử lý/vẽ; FPS thực tế còn phụ thuộc màn hình và trình duyệt. Bài này kiểm **số tick từ cùng elapsed và speed**, không kiểm một con số FPS được hứa sẵn.
+Build `project_46_work` rồi chạy. Từ cảnh cát đang đứng yên, bấm `Space` để thả. Dừng vài giây, nhấn `N` và quan sát hạt ngay dưới con trỏ: nó chỉ tiến một bước. Chạy lại rồi đổi tốc độ bằng `=`. Nếu thay đổi tốc độ mà cả hình nhảy cóc ngay lúc đang pause, hãy xem lại cờ `restartClock`.
 
 ## Thử làm sai để hiểu đúng
 
-1. Gọi `stepGrid` đúng một lần mỗi render. Đổi giới hạn FPS và quan sát tốc độ rơi thay đổi.
-2. Giữ accumulator khi pause và không reset `previousTime` khi resume. Thời gian dừng bị nhận nhầm thành nợ mô phỏng. Khôi phục cả hai phần, không chỉ một cờ.
-3. Bỏ `min(due,4)`. Tưởng tượng debugger dừng 10 giây: một frame sẽ phải chạy hàng trăm tick trước khi xử lý input tiếp. Giữ budget và công bố dropped time.
+Tạm thay `steps = plan.steps` bằng `steps = 1`. Với phép thử giả lập 15 và 120 khung đều nhau trong một giây, hãy đếm số lần gọi `stepGrid` trước khi mở cửa sổ. Kết quả sai là 15 và 120 thay vì cùng 30. Khôi phục dòng cũ; thử tiếp bằng tay với một khung 0,20 giây. Nếu thu được sáu bước chạy thì giới hạn bốn bước chưa có hiệu lực.
 
 ## Tự kiểm tra kết quả
 
-Với các chuỗi frame 15/30/120 FPS mô phỏng đúng hai giây ở 1×, helper phải tạo 60 tick khi không vượt budget. Ở 0,5× là 30 tick; 2× là 120 tick. Một stall 10 giây ở 4× chỉ tạo tối đa bốn bước, remainder nhỏ hơn một tick và báo phần bị bỏ. Pause/reset/mất focus không làm phát sinh tick tự động.
+- Ở `speed = 1`, sau hai giây chia đều thành các khung 15/30/120 FPS, phải có 60 tick trong cả ba trường hợp (không chạm giới hạn bù).
+- Bấm `N` khi đang chạy: mô hình tiến đúng một tick từ trạng thái nhận phím rồi đứng lại. Pause không làm thời gian bị bỏ tăng thêm.
+- Giữ nguyên vật liệu, thứ tự và số tick: đổi tốc độ phát không được làm thay đổi kết quả của `stepGrid`.
 
 ## Bài tập mở rộng
 
-Ghi số ô phải xét khi tăng từ 96×64 lên 512×320: nhiều hơn khoảng 26,7 lần. Đừng thay lưới bằng hàng chục nghìn lời gọi vẽ rồi mới hỏi vì sao chậm; sang [bài 7 — texture và lưới lớn](/projects/falling-sand/07-texture-va-luoi-lon) để tổ chức phần hiển thị trước khi nâng quy mô.
+Nếu một khung hình mất hẳn 1 giây ở tốc độ 2, bao nhiêu giây mô hình bị bỏ do giới hạn 0,25 giây thực, bao nhiêu do chỉ được chạy bốn bước? Kiểm tra bằng `plan.dropped` trước khi sang [bài 07: dựng khe đá và đưa cả lưới lên texture](/projects/falling-sand/07-texture-va-luoi-lon).

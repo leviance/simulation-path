@@ -1,75 +1,68 @@
 import { InteractiveLab } from "@/components/labs/interactive-lab";
+import { CourseWorkFile } from "@/components/voxel-work-file";
 
-# Thêm nước giả mà không làm mất vật liệu
+Dự kiến 70 phút: đọc 15 phút, viết 35 phút, chạy và kiểm 20 phút.
 
 ## Vấn đề cần giải quyết
 
-Một bức tường chỉ có thể đứng yên hoặc bị người dùng tẩy. Nước thì khác: nó cũng di chuyển, có thể nằm dưới cát và bị cát đẩy lên. Nếu chỉ ghi đè Sand lên ô Water, hình sẽ trông như cát đang chìm nhưng nước đã biến mất khỏi dữ liệu.
-
-Ta cần mở rộng **cả luật nước tự đi lẫn luật cát đổi chỗ với nước**. Hai thay đổi đó liên quan nhau nhưng không phải cùng một điều kiện.
+Vẽ một máng hình chữ U có đáy kín. Nếu nước dùng đúng luật của cát, nó sẽ chất thành đống giữa máng, không lan ra chỗ trống bên cạnh. Nhưng nếu cứ chép nước vào ô bên cạnh, cái máng có thể tự đầy dù bạn đã thả chuột. Bài này giải quyết cả hai vấn đề bằng những lần **đổi chỗ**.
 
 ## Hiểu ý tưởng trước khi viết code
 
-Nước thử xuống và hai ô chéo như cát. Chỉ khi cả ba đích đó thất bại, nó mới thử hai ô ngang. Cát được đổi chỗ với Water chưa di chuyển; Water không được tự đi vào Sand.
-
-Sau một lần swap Sand/Water, cả hai vật liệu đều đã tham gia chuyển động trong tick. Nước bị đẩy về ô nguồn của cát không được lập tức rơi xuống lại. Ngược lại, nếu đích là Empty thì không có “hạt trống” cần giữ tại đó.
+Một ô nước được thử xuống, chéo, rồi mới tới hai bên ngang. Cát không có bước ngang trên nền phẳng. Nếu cát gặp nước, cát được đổi chỗ với nước chưa tham gia lần di chuyển nào trong tick. Từ trên xuống, `Sand, Water` trở thành `Water, Sand` nếu hạt nước đang bị giữ tại chỗ. Số hạt của **hai loại** không đổi.
 
 <InteractiveLab demo="falling-sand" mode="sand-5" />
 
-Đặt cát lên một vùng nước, tiến từng tick và đọc bộ đếm. “Chìm” ở đây là cách ta gọi kết quả của luật ưu tiên, không phải tính lực đẩy nổi hay tỷ trọng từ phương trình vật lý. Mô hình **chưa có áp suất**, độ nhớt hoặc vận tốc của chất lỏng.
+Làm đáy máng thật kín, thả bút ra rồi tiến từng tick. Thử thả cát vào nước: cát có thể lắng xuống, chứ dòng nước không bào mòn bờ đá hay kéo cát theo vận tốc dòng. Trong lưới không có vận tốc, áp suất hay độ nhớt.
 
 ## Viết code từng bước
 
-### 1. Cho phép chọn và nhìn thấy Water
+### 1. Nối phím chọn nước với cùng cây bút
 
-`Cell::Water` cùng màu xanh đã có trong các kiểu/tiện ích được cung cấp. Trong `commands.hpp`, thêm phần áp dụng lựa chọn:
+Từ bản bài 04, trong `work/include/commands.hpp`, chọn nước chỉ đổi vật liệu của bút. `paintDisk` và `paintStroke` không cần một phiên bản mới. Bấm `3` sẽ vẽ được nước sau khi nối nhánh này với phần xử lý có sẵn.
 
-```cpp title="include/commands.hpp — lựa chọn nước có hiệu lực từ mốc này"
+{/* snippet include/commands.hpp#sand-water-brush */}
+
+```cpp title="include/commands.hpp — Thay mực chứ không thay thuật toán vẽ"
 if (action == Action::Water) {
     state.material = Cell::Water;
 }
 ```
 
-`keyInput` đã ánh xạ phím 3 đến action này. Trong `makeScene`, thêm nước dưới bệ như đáp án: các hàng 38–49, cột 20–75. Đó là 672 ô nước, không chồng lên 80 ô tường ở hàng 50. Việc thêm cảnh chỉ giúp kiểm luật; không thay phần thuật toán bên dưới.
+### 2. Cho nước tham gia và cho cát đi qua nó
 
-### 2. Cho nước vào vòng xét, không chỉ cho nó một màu
+Trong vòng quét, đừng bỏ qua ô nước trước khi gọi `tryMove`. Chính `tryMove` cũng phải công nhận nước là nguồn có thể di chuyển:
 
-Trong `stepGrid`, mở điều kiện xác định vật liệu động:
+{/* snippet include/rules.hpp#sand-source-water */}
 
-```cpp title="include/rules.hpp — Sand và Water đều được xét"
-bool movable = material == Cell::Sand;
-movable = movable || material == Cell::Water;
-```
-
-`tryMove` cũng có một kiểm tra nguồn riêng. Phải mở rộng nó nữa, nếu không nước được duyệt nhưng lần đi nào cũng bị từ chối:
-
-```cpp title="include/rules.hpp — nguồn hợp lệ của một lần đi"
+```cpp title="include/rules.hpp — Ai được phép rời ô của mình?"
 bool sourceCanMove = grid.cells[source] == Cell::Sand;
 sourceCanMove = sourceCanMove || grid.cells[source] == Cell::Water;
 ```
 
-Hai điều kiện đều diễn đạt luật rõ ràng, không dựa vào việc enum của vật liệu nào có số lớn hơn.
+Lúc chọn đích, `Empty` vẫn nhận cả hai vật liệu. Chỉ thêm **một cặp có hướng**: cát được đi vào nước. Không suy ra quy tắc từ số thứ tự của enum. Một ô nước không được chủ động đẩy một hạt cát xuống dưới nó.
 
-### 3. Cho cát đổi chỗ với nước chưa di chuyển
+{/* snippet include/rules.hpp#sand-pass-water */}
 
-Trong `tryMove`, sau kiểm nguồn, biên và cờ, thay điều kiện `allowed` bằng:
-
-```cpp title="include/rules.hpp — đi vào Empty hoặc đổi Sand với Water"
+```cpp title="include/rules.hpp — Phép thử cho đích nước khác với đích trống"
 bool allowed = grid.cells[destination] == Cell::Empty;
 if (grid.cells[source] == Cell::Sand && grid.cells[destination] == Cell::Water) {
     allowed = true;
 }
+if (!allowed) {
+    return false;
+}
 ```
 
-Không đảo chiều điều kiện. Water đi vào Sand vẫn bị từ chối. Phần kiểm `moved[destination]` ở Bài 3 nằm **trước** đoạn này: nếu đích đang là một hạt nước đã đi, phép đổi chỗ không được thực hiện.
+Giữ phần kiểm cờ của bài 03: nước ở ô đích có thể đã đi trong tick. Đổi chỗ bằng `std::swap` cũng đánh dấu cả hạt nước bị đẩy ngược về nguồn; không biến nó thành một ô trống.
 
-Giữ `std::swap` và hai lần đánh dấu. Sau swap, nước về ô nguồn và cát ở ô đích. Bảo toàn từng vật liệu đến từ việc đổi hai giá trị, không phải một lời hứa trong giao diện.
+### 3. Cho nước lan ngang sau lần thử chéo cuối cùng
 
-### 4. Thêm hai đích ngang ở cuối chuỗi thử
+Đặt đoạn sau **dưới** các thử nghiệm rơi thẳng và chéo. Nước trên nền có thể tìm chỗ ngang; nước đang lơ lửng lại phải rơi trước.
 
-Sau các nhánh xuống và chéo trong `stepGrid`, thêm:
+{/* snippet include/rules.hpp#sand-spread */}
 
-```cpp title="include/rules.hpp — nước chỉ lan ngang khi không rơi được"
+```cpp title="include/rules.hpp — Hai lựa chọn chỉ dành cho nước"
 if (!moved && material == Cell::Water) {
     moved = tryMove(grid, x, y, x + direction, y);
     if (!moved) {
@@ -78,26 +71,34 @@ if (!moved && material == Cell::Water) {
 }
 ```
 
-Biến `material` được đọc trước chuỗi thử nên vẫn cho biết vật liệu ban đầu của ô đang xét. Các nhánh ngang không chạy nếu một bước rơi đã thành công. Phần tăng `stats.swaps` vẫn đặt sau toàn bộ chuỗi.
+Làm tiếp các tệp sau trong `work/`, gồm cả cảnh nhỏ có sẵn nước để bạn so trước/sau bằng phím R.
+
+<CourseWorkFile project="46" step={5} path="include/commands.hpp" />
+
+<CourseWorkFile project="46" step={5} path="include/grid.hpp" />
+
+<CourseWorkFile project="46" step={5} path="include/rules.hpp" />
+
+<CourseWorkFile project="46" step={5} path="src/main.cpp" />
 
 ## Ghép các phần lại
 
-Không thêm một vòng cập nhật nước sau vòng cát. Cả hai cùng nằm trong một lượt duyệt có thứ tự và dùng chung moved mask. Một vòng thứ hai có thể xử lý lại nước vừa bị cát đẩy hoặc đưa ra một mô hình khác với điều bạn đang kiểm.
-
-Build `project_46_checkpoint_5`. Trước hết chỉ đặt một ô nước trên một sàn ngang. Nó được lan một ô khi bấm N, không được đi hai lần. Sau đó tạo một ô nước bị tường vây ở hai bên và bên dưới, đặt cát phía trên: N phải đổi hai ô ấy cho nhau.
+Build lại `project_46_work`. Với bút bán kính 0, đặt một ô nước ở giữa hàng cuối rồi bấm N: nó được đi ngang tối đa một ô. Muốn thử riêng phép đổi cát–nước, lót đáy và chặn hai bên của hạt nước bằng tường, đặt cát ngay bên trên rồi bấm N. Cát xuống, nước phải xuất hiện đúng ở vị trí cũ của cát.
 
 ## Thử làm sai để hiểu đúng
 
-1. Thay swap bằng việc ghi Sand vào đích và Empty vào nguồn. Số nước giảm khi cát “chìm”: hình ảnh có chuyển động nhưng dữ liệu sai.
-2. Bỏ kiểm cờ tại nguồn. Với một ô nước ở `(2,3)` trên sàn hàng 4, nó có thể được xét lại khi vòng lặp đến ô mới. Do hướng ưu tiên thay đổi theo tọa độ, nó thậm chí quay về chỗ cũ trong cùng tick; ảnh cuối không cho biết đã có hai lần đi.
-3. Thử ngang trước khi thử xuống. Nước sẽ ưu tiên trôi sang bên ngay cả khi còn chỗ rơi. Đó là đổi luật, không phải chỉ đổi thứ tự các dòng code tương đương.
+### Thí nghiệm 1 — Hạt nước bị xóa khi cát chìm
+
+Nếu thay `swap` bằng cách ghi cát vào ô nước và ghi `Empty` vào nguồn, hình có vẻ giống cát đang chìm. Nhưng chỉ cần cảnh hai hạt vừa dựng là thấy ngay hạt nước biến mất. Khôi phục `swap`.
+
+### Thí nghiệm 2 — Cho nước đi ngang trước khi rơi
+
+Tạm chuyển hai phép thử ngang lên phía trước phép thử xuống. Thả một ô nước vào không trung. Nó có thể bước ngang dù phía dưới trống; điều đó khác hẳn quy tắc đang dạy. Trả lại thứ tự cũ.
 
 ## Tự kiểm tra kết quả
 
-Một ô nước chỉ đi một ô trong tick. Đổi cát/nước giữ đủ một ô mỗi loại. Tường không chuyển động. Khi không paint/erase/reset, so **bốn** bộ đếm Empty/Wall/Sand/Water trước và sau: tổng số ô luôn bằng `W×H`, nên chỉ kiểm tổng chưa đủ phát hiện vật liệu bị biến đổi.
-
-Nước có thể tiếp tục đổi vị trí ngang mãi dù không có hạt nào được thêm. Đừng gọi đó là bảo toàn động lượng hay dùng cảnh này làm bằng chứng cho solver chất lưu ở các project sau.
+Tường đứng yên. Cát có thể đẩy nước lên, nhưng nước không tự đẩy cát. Hãy thả bút rồi đếm riêng cát và nước trước và sau vài tick. Cả hai số phải giữ nguyên; chỉ nhìn hình nước lan trong máng thì chưa biết chắc được.
 
 ## Bài tập mở rộng
 
-Làm một cái bể có vách ba ô rồi tẩy một lỗ bên hông. Dự đoán thứ tự các ô nước đi qua lỗ trước khi bấm N. Khi luật đã kiểm được theo từng bước, sang [bài 6 — giữ nhịp mô phỏng](/projects/falling-sand/06-nhip-mo-phong-co-dinh) để cho nó chạy theo thời gian.
+Vẽ hai máng chỉ thông nhau qua một ô ở đáy. Chạy thử và ghi điều thực sự xảy ra; đừng giả định mực nước nhất thiết cân bằng như bình thông nhau ngoài đời. [Bài tiếp: cho nhiều tick chạy đều mà vẫn dừng đúng lúc](/projects/falling-sand/06-nhip-mo-phong-co-dinh).

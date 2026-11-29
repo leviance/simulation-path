@@ -1,56 +1,57 @@
 import { InteractiveLab } from "@/components/labs/interactive-lab";
+import { CourseWorkFile } from "@/components/voxel-work-file";
 
-# Rải đều trên bề mặt, không phải đều theo tam giác
+# Vì sao cánh tàu rộng mà lại ít hạt?
 
-Thời gian gợi ý: đọc 20 phút, viết 35 phút, kiểm 15 phút.
+Thời gian gợi ý: 65 phút để đọc, thực hành và thử lại.
 
-## Ta cần giải quyết điều gì?
+## Vấn đề cần giải quyết
 
-Bản trước đã chuyển giữa hai hình. Nhưng mesh có nơi được chia thành nhiều tam giác nhỏ, nơi chỉ có vài tam giác lớn. Nếu mỗi mặt nhận số hạt như nhau, vùng có lưới dày sẽ sáng đặc hơn dù diện tích không lớn hơn. Lỗi nằm ở cách lấy mẫu, không phải ở đèn hoặc renderer.
-
-Trong bài này ta giữ nguyên cửa sổ, mapping và phép morph. Chỉ sửa cách chọn tam giác và cách đặt điểm trong tam giác ấy. Khi thay mesh có cùng hình nhưng khác tessellation, bộ lấy mẫu đúng không được coi vùng có nhiều vertex là vùng có nhiều diện tích.
+Hãy tưởng tượng ta chia riêng một mảng vỏ tàu thành mười tam giác nhỏ mà không hề làm nó rộng thêm. Nếu cứ bốc một số mặt ngẫu nhiên rồi đặt một hạt lên mặt đó, mảng vừa chia lại nhận thêm hạt. Mô hình chẳng đổi hình dáng, vậy phần mềm của ta đang đo nhầm thứ gì?
 
 ## Hiểu ý tưởng trước khi viết code
 
-Chia việc thành hai lần chọn:
+Hai tam giác có diện tích 1 và 4 phải nhận khoảng 1/5 và 4/5 số hạt, không phải mỗi bên một nửa. Trải hai diện tích lên một đoạn dài 5: đoạn đầu dài 1, đoạn sau dài 4. Bốc một vị trí trên đoạn thẳng là chọn được mặt đúng trọng số. Mảng lưu các mốc kết thúc là [CDF](/glossary#morph-area-cdf).
 
-1. Chọn một tam giác với xác suất bằng diện tích của nó chia tổng diện tích.
-2. Chọn một vị trí đều bên trong tam giác đã chọn.
-
-Diện tích mặt có ba đỉnh `A,B,C` là `0.5| (B-A) × (C-A) |`. Nếu hai mặt có diện tích 1 và 4, xác suất là 0,2 và 0,8. Ta không đặt đúng 20% mẫu vào mặt thứ nhất bằng cách đếm trước; số lượng sẽ dao động quanh mức đó.
-
-Trong một tam giác, hai biến ngẫu nhiên đều `u,v` không thể được dùng tùy tiện làm hai tọa độ. Đặt `r=√u` rồi dùng:
-
-$$w_A=1-r,\qquad w_B=r(1-v),\qquad w_C=rv,$$
-$$P=w_AA+w_BB+w_CC.$$
-
-Ba trọng số không âm và cộng thành 1. Căn bậc hai bù lại sự thay đổi diện tích khi đi từ đỉnh xuống cạnh đối diện; chỉ bỏ căn đi sẽ dồn mẫu về một phía.
+Sau khi đã chọn mặt, còn một bẫy nữa. Các tam giác đồng dạng tính từ đỉnh A, thu nhỏ theo hệ số $r$, chỉ chiếm phần diện tích $r^2$. Muốn một phần tư số hạt rơi vào vùng ấy, biên phải ở nửa chiều dài cạnh. Đó là lý do lấy $r=\sqrt{u}$ trước khi đổi sang ba trọng số barycentric.
 
 <InteractiveLab demo="particle-morph-studio" mode="area" />
 
-Hai tam giác trong lab có diện tích tỷ lệ 1:4. Đổi `u,v` của điểm trắng và kiểm tổng ba trọng số. Với `u=4/9, v=0.5`, cả ba trọng số bằng 1/3: điểm trắng nằm ở centroid của mỗi tam giác.
+## Viết code từng bước
 
-## Bắt tay xây dựng
+### 1. Đo đúng diện tích của mỗi mặt
 
-### 1. Tính diện tích và bỏ mặt suy biến
+Lấy hai cạnh chung gốc A. Độ dài tích có hướng của chúng cho diện tích hình bình hành, gấp đôi tam giác. Đừng dùng độ dài riêng của hai cạnh rồi nhân: kết quả ấy bỏ qua góc giữa chúng. Mặt có diện tích gần 0 không được nhận một đoạn trên thước CDF.
 
-Mở `surface_sampler.hpp`:
+{/* snippet include/surface_sampler.hpp#face-area */}
 
-```cpp title="include/surface_sampler.hpp — diện tích từ hai cạnh"
+```cpp title="include/surface_sampler.hpp — Đo đúng diện tích của mỗi mặt"
 inline double triangleArea(Vec3 a, Vec3 b, Vec3 c) {
     return 0.5 * length(cross(b - a, c - a));
 }
 ```
 
-Constructor của `AreaDistribution` kiểm index và vị trí hữu hạn trước khi dùng công thức. Mặt có diện tích không quá `1e-12` bị bỏ qua; nếu không còn mặt dương, cả yêu cầu bị từ chối. Không sửa lỗi bằng cách cho mặt rỗng một xác suất nhỏ.
+### 2. Đổi diện tích thành những khoảng liên tiếp
 
-Các diện tích được cộng vào `cumulative_` bằng `double`. `triangles_` giữ ID mặt thật tương ứng. Hai vector cần đi cùng nhau: sau khi bỏ một mặt suy biến, vị trí trong CDF có thể không còn bằng index tam giác của mesh.
+Trong hàm tạo AreaDistribution, bỏ mặt suy biến trước khi cộng diện tích. Lưu chỉ số thật của mặt song song với tổng tích lũy. Với hai mặt 1 và 4, các mốc là 1 và 5, chứ không phải 1 và 4; nhầm cặp số này sẽ làm đổi hẳn xác suất của mặt thứ hai.
 
-### 2. Chọn đoạn trong CDF
+{/* snippet include/surface_sampler.hpp#area-intervals */}
 
-Với ví dụ 1:4, CDF chưa chuẩn hóa là `[1,5]`. Lấy `u` đều trên `[0,1)` rồi nhân 5. Một phần năm khoảng đó thuộc mặt đầu, bốn phần năm thuộc mặt sau:
+```cpp title="include/surface_sampler.hpp — Đổi diện tích thành những khoảng liên tiếp"
+if (area <= 1e-12)
+    continue;
+total_ += area;
+triangles_.push_back(static_cast<std::uint32_t>(index));
+cumulative_.push_back(total_);
+```
 
-```cpp title="include/surface_sampler.hpp — chọn tam giác theo diện tích"
+### 3. Chọn mặt bằng một lần bốc thăm
+
+Duyệt mesh một lần để cộng dồn diện tích các mặt hợp lệ. Với tổng bằng 5, số bốc được 0,6 trở thành mốc 3, nằm trong phần của mặt lớn. Trong mã, `upper_bound` tìm mốc kết thúc đầu tiên lớn hơn vị trí đó. Dùng bảng chỉ số đi kèm để quay về đúng mặt gốc sau khi đã bỏ mặt suy biến.
+
+{/* snippet include/surface_sampler.hpp#weighted-choice */}
+
+```cpp title="include/surface_sampler.hpp — Chọn mặt bằng một lần bốc thăm"
 if (mode == Sampling::area) {
     const double threshold = u * total_;
     const auto found = std::upper_bound(cumulative_.begin(), cumulative_.end(), threshold);
@@ -59,11 +60,13 @@ if (mode == Sampling::area) {
 }
 ```
 
-`upper_bound` tìm tổng cộng dồn đầu tiên lớn hơn threshold. Hàm chọn kiểm `u<1` ngay từ đầu; `min` cuối chỉ bảo vệ sai số làm tròn ở ranh giới. Nhánh so sánh `triangleBiased` vẫn được giữ để thí nghiệm, không được đổi nhãn thành uniform surface.
+### 4. Đặt hạt bên trong mặt vừa trúng
 
-### 3. Viết barycentric sampler
+Lấy hai số độc lập khác với số đã dùng chọn mặt. Ba trọng số phải không âm và cộng lại bằng 1; nhân chúng với A, B, C rồi cộng để ra vị trí. Chỉ sửa xác suất chọn mặt mà vẫn lấy sai bên trong tam giác thì hình ở xa trông có vẻ đúng nhưng khi lại gần vẫn thấy hạt dồn về một góc.
 
-```cpp title="include/surface_sampler.hpp — ba trọng số trong một mặt"
+{/* snippet include/surface_sampler.hpp#triangle-weights */}
+
+```cpp title="include/surface_sampler.hpp — Đặt hạt bên trong mặt vừa trúng"
 inline std::array<double, 3> barycentric(double u, double v) {
     if (!std::isfinite(u) || !std::isfinite(v) || u < 0.0 || u > 1.0 || v < 0.0 || v > 1.0)
         throw std::invalid_argument("Barycentric random inputs must lie in [0,1]");
@@ -72,29 +75,33 @@ inline std::array<double, 3> barycentric(double u, double v) {
 }
 ```
 
-`AreaDistribution::sample` gọi `choose`, lấy thêm hai số cho barycentric rồi cộng ba vị trí đã nhân trọng số. Ba số phục vụ ba việc khác nhau; không tái dùng số chọn tam giác làm một tọa độ trong mặt.
+### Áp dụng vào mã của bạn
 
-Thứ tự lấy số được viết thành các biến riêng `u` rồi `v`. Không truyền hai lời gọi làm thay đổi RNG trong cùng danh sách đối số và trông chờ compiler luôn đánh giá từ trái sang phải.
+Thêm quy tắc mới vào sampler rồi đặt chế độ lấy mẫu theo diện tích làm mặc định. Giữ chế độ chọn mặt cùng xác suất để còn đối chứng; không xóa nhánh này khi hình đã đẹp hơn.
 
-## Chạy thử và quan sát
+<CourseWorkFile project="42" step={2} path="include/morph_settings.hpp" />
 
-Build `project_42_checkpoint_2` rồi chạy với nguồn sphere. Mặc định nhánh area đã hoạt động. Đổi STAGED sampling sang triangle-biased, Enter để chuẩn bị lại, rồi về Home. Cả hai hình vẫn là cầu; khác biệt nằm ở nơi các mẫu tập trung.
+<CourseWorkFile project="42" step={2} path="include/surface_sampler.hpp" />
 
-Để kiểm toán riêng, build và chạy `project_42_tests`. Fixture dùng hai tam giác viết bằng tay, diện tích 1 và 4, cộng một mặt suy biến. Với 40.000 mẫu và `p=0.2`, số mẫu kỳ vọng ở mặt đầu là 8.000, độ lệch chuẩn là `√(40000×0.2×0.8)=80`. Test chấp nhận sai lệch tối đa `6σ+1=481` qua tám seed đã công bố.
+## Ghép các phần lại
 
-Đó là phép kiểm có uncertainty, không phải yêu cầu ngẫu nhiên phải cho đúng 8.000. Test centroid là kiểm khác: với tam giác `(0,0), (2,0), (0,1)`, trung bình vị trí phải gần `(2/3,1/3)`. Đúng tỷ lệ mặt nhưng sai barycentric vẫn có thể trượt kiểm này.
+Tiếp tục trong `work/` của bài 1. So hai kiểu lấy mẫu trên cùng hình và cùng seed. Sau đó dùng hai tam giác trong Canvas để tách riêng phép bốc thăm; ở thí nghiệm này ta không cần xoay một triệu hạt để nhận ra sai lệch 1:4.
 
-## Thử tạo lỗi
+```powershell
+cmake --build build-work --config Release --target project_42_work --parallel 1
+.\build-work\Release\project_42_work.exe --source shell --target kestrel --count 4096 --t 1
+```
 
-Chỉ đổi `root = sqrt(u)` thành `root = u` trong bản thực hành. Tỷ lệ chọn hai tam giác vẫn gần 1:4, vậy vì sao phân bố bên trong từng mặt lại sai? So centroid và nhìn vị trí hạt, không chỉ đếm tổng số mẫu.
+## Thử làm sai để hiểu đúng
 
-## Checklist hoàn thành
+Giữ nguyên CDF, thử đặt `root = u` thay vì căn bậc hai. Mặt lớn vẫn thắng thăm khoảng bốn lần nhiều hơn mặt nhỏ, nhưng hạt co về đỉnh A. Đây là hai lỗi độc lập; sửa đúng một lỗi không che được lỗi còn lại.
 
-- Hai mặt 1:4 được chọn theo tỷ lệ diện tích trong uncertainty đã nêu; mặt suy biến không nhận mẫu.
-- Ba trọng số không âm, tổng bằng 1; fixture centroid độc lập đạt.
-- Index ngoài phạm vi, vị trí NaN hoặc mesh không có diện tích dương bị từ chối.
-- Bản area và bản cố ý sai dùng chung renderer; không giảm opacity để che chỗ dồn mẫu.
+## Tự kiểm tra kết quả
 
-## Hướng mở rộng
+Ở hai tam giác 1:4, số hạt trên mặt lớn thường cao hơn rõ rệt nhưng không nhất thiết đúng bốn lần trong một lượt. Đổi seed và lặp lại. Điểm không rơi khỏi tam giác và không dồn về đỉnh A.
 
-Chia tam giác diện tích 4 thành bốn mặt nhỏ rồi chạy lại. Phân bố trên toàn vùng đó nên đổi hay giữ? Có thể đọc thêm cách suy ra phép lấy mẫu ở [PBRT — Sampling a Triangle](https://pbr-book.org/3ed-2018/Monte_Carlo_Integration/2D_Sampling_with_Multidimensional_Transformations#UniformSampleTriangle). Tiếp theo: [giữ ID, seed và đo mật độ](/projects/particle-morph-studio/03-id-seed-va-mat-do).
+## Bài tập mở rộng
+
+Chia mỗi mặt lớn thành bốn tam giác bằng nhau. Trước khi chạy, dự đoán vùng nào đổi mật độ trong chế độ chọn đều theo mặt, vùng nào giữ mật độ khi chọn theo diện tích.
+
+Bài tiếp theo: [Phân biệt một vùng nhiều hạt với một vùng bị rải quá dày](/projects/particle-morph-studio/03-id-seed-va-mat-do).

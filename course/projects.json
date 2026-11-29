@@ -248,7 +248,7 @@
   },
   {
     "id": "35",
-    "contentRevision": 4,
+    "contentRevision": 5,
     "shaderRuntimePerTarget": true,
     "slug": "shader-hot-reload-lab",
     "sourceDirectory": "project-35-shader-hot-reload-lab",
@@ -315,7 +315,7 @@
     "sourceDirectory": "project-42-particle-morph-studio",
     "checkpointCount": 10,
     "demoId": "particle-morph-studio",
-    "contentRevision": 2,
+    "contentRevision": 3,
     "shaderRuntimePerTarget": true
   },
   {
@@ -324,7 +324,7 @@
     "sourceDirectory": "project-43-mandelbulb-explorer",
     "checkpointCount": 9,
     "demoId": "mandelbulb-explorer",
-    "contentRevision": 2,
+    "contentRevision": 3,
     "shaderRuntimePerTarget": true
   },
   {
@@ -342,7 +342,7 @@
     "sourceDirectory": "project-45-atomic-playground",
     "checkpointCount": 11,
     "demoId": "atomic-playground",
-    "contentRevision": 2,
+    "contentRevision": 3,
     "shaderRuntimePerTarget": true
   },
   {
@@ -350,7 +350,7 @@
     "slug": "falling-sand",
     "sourceDirectory": "project-46-falling-sand",
     "checkpointCount": 9,
-    "contentRevision": 2,
+    "contentRevision": 3,
     "demoId": "falling-sand"
   },
   {

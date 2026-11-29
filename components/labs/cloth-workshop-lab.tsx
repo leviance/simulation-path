@@ -175,6 +175,12 @@ export default function ClothWorkshopLab({ mode = "surface" }: { mode?: Interact
   };
   return (
     <div ref={labRef} data-testid="cloth-workshop-lab">
+      <Controls
+        controller={controller}
+        state={state}
+        reducedMotion={reducedMotion}
+        release={release}
+      />
       <canvas
         ref={canvasRef}
         className="lab-canvas"
@@ -197,12 +203,6 @@ export default function ClothWorkshopLab({ mode = "surface" }: { mode?: Interact
         sphere/capsule/plane. Dùng các nút để bước đơn, chọn ID, ghim và kéo ID bằng bàn phím; số
         liệu bên dưới là mô tả thay thế.
       </canvas>
-      <Controls
-        controller={controller}
-        state={state}
-        reducedMotion={reducedMotion}
-        release={release}
-      />
       <Readout state={state} />
       <p className="lab-hint">
         Camera: kéo orbit; Shift-kéo/chuột phải pan; focus Canvas rồi cuộn hoặc +/− để zoom. Chọn

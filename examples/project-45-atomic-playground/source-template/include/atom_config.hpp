@@ -15,16 +15,17 @@ struct PlaygroundConfig {
     SamplingConfig primary;
     SamplingConfig secondary{Orbital::s2, 98765, 1000000, 2048, 64, 128, 32};
     SamplingMode mode{SamplingMode::weighted};
-    bool comparison{}, autoFit{true}, debug{true}, clipEnabled{}, densityBoost{};
+    bool comparison{}, autoFit{true}, debug{}, clipEnabled{}, densityBoost{}, thinSlice{};
     int clipAxis{2}, palette{};
-    float clipOffset{}, probeRadius{2}, exposure{1}, opacity{0.03F}, pointSize{2};
+    float clipOffset{}, sliceHalfWidth{0.42F}, probeRadius{2}, exposure{1.3F}, opacity{0.08F}, pointSize{2.8F};
     Vec3 probeCenter{};
 
     void validate() const {
         primary.validate();
         secondary.validate();
         const bool invalidMode = static_cast<std::uint32_t>(mode) > 2;
-        const bool invalidClip = clipAxis < 0 || clipAxis > 2 || !std::isfinite(clipOffset) || std::abs(clipOffset) > 128;
+        const bool invalidClip = clipAxis < 0 || clipAxis > 2 || !std::isfinite(clipOffset) || std::abs(clipOffset) > 128 ||
+            !std::isfinite(sliceHalfWidth) || sliceHalfWidth < 0.02F || sliceHalfWidth > 128;
         const bool invalidCenter = !finite(probeCenter) || std::abs(probeCenter.x) > 128 || std::abs(probeCenter.y) > 128 || std::abs(probeCenter.z) > 128;
         const bool invalidRadius = !std::isfinite(probeRadius) || probeRadius < 0 || probeRadius > 128;
         const bool invalidExposure = !std::isfinite(exposure) || exposure < 0.01F || exposure > 20;
@@ -35,9 +36,11 @@ struct PlaygroundConfig {
     }
 };
 
+#if LAB_CHECKPOINT >= 10
 inline void writeSamplingConfig(std::ostream& output, const SamplingConfig& config) {
     output << static_cast<std::uint32_t>(config.orbital) << ' ' << config.seed << ' ' << config.count << ' ' << config.radialBins << ' ' << config.muBins << ' ' << config.phiBins << ' ' << config.radius << '\n';
 }
+#endif
 
 // Formatted extraction into unsigned integers accepts a leading minus sign.
 // Parse tokens explicitly so a user typo such as seed=-1 is rejected, not
@@ -53,6 +56,7 @@ inline std::uint32_t readUnsigned(std::istream& input) {
     return value;
 }
 
+#if LAB_CHECKPOINT >= 10
 inline SamplingConfig readSamplingConfig(std::istream& input) {
     SamplingConfig result;
     const auto orbital = readUnsigned(input);
@@ -74,13 +78,16 @@ inline SamplingConfig readSamplingConfig(std::istream& input) {
 inline void writeConfig(std::ostream& output, const PlaygroundConfig& config) {
     config.validate();
     output.imbue(std::locale::classic());
+    // [snippet atlas-store]
     output << std::dec << std::noboolalpha << std::defaultfloat << std::setprecision(std::numeric_limits<float>::max_digits10);
-    output << "ATOMIC_PLAYGROUND 1\n";
+    output << "ATOMIC_PLAYGROUND 2\n";
     writeSamplingConfig(output, config.primary);
     writeSamplingConfig(output, config.secondary);
     output << static_cast<std::uint32_t>(config.mode) << ' ' << config.comparison << ' ' << config.autoFit << ' ' << config.debug << ' ' << config.clipEnabled << ' ' << config.densityBoost << '\n';
     output << config.clipAxis << ' ' << config.clipOffset << ' ' << config.probeCenter.x << ' ' << config.probeCenter.y << ' ' << config.probeCenter.z << ' ' << config.probeRadius << '\n';
     output << config.palette << ' ' << config.exposure << ' ' << config.opacity << ' ' << config.pointSize << '\n';
+    output << config.thinSlice << ' ' << config.sliceHalfWidth << '\n';
+    // [/snippet atlas-store]
     if (!output)
         throw std::runtime_error("Configuration write failed");
 }
@@ -97,7 +104,10 @@ inline PlaygroundConfig readConfig(std::istream& source) {
     std::istringstream input(bytes);
     input.imbue(std::locale::classic());
     std::string magic;
-    if (!(input >> magic) || magic != "ATOMIC_PLAYGROUND" || readUnsigned(input) != 1)
+    if (!(input >> magic) || magic != "ATOMIC_PLAYGROUND")
+        throw std::invalid_argument("Not an Atomic Playground configuration");
+    const auto version = readUnsigned(input);
+    if (version != 1 && version != 2)
         throw std::invalid_argument("Unsupported Atomic Playground configuration");
     PlaygroundConfig config;
     config.primary = readSamplingConfig(input);
@@ -115,6 +125,14 @@ inline PlaygroundConfig readConfig(std::istream& source) {
     config.densityBoost = boost != 0;
     if (!(input >> config.clipAxis >> config.clipOffset >> config.probeCenter.x >> config.probeCenter.y >> config.probeCenter.z >> config.probeRadius >> config.palette >> config.exposure >> config.opacity >> config.pointSize))
         throw std::invalid_argument("Incomplete display/probe configuration");
+    if (version == 2) {
+        // [snippet atlas-versioned-cut]
+        const auto slice = readUnsigned(input);
+        if (slice > 1 || !(input >> config.sliceHalfWidth))
+            throw std::invalid_argument("Invalid slice configuration");
+        config.thinSlice = slice != 0;
+        // [/snippet atlas-versioned-cut]
+    }
     std::string trailing;
     if (input >> trailing)
         throw std::invalid_argument("Configuration has trailing tokens");
@@ -123,5 +141,13 @@ inline PlaygroundConfig readConfig(std::istream& source) {
 }
 
 // end-snippet:atom-configuration
+#else
+inline void writeConfig(std::ostream&, const PlaygroundConfig&) {
+    throw std::logic_error("Saving configurations begins in checkpoint 10");
+}
+inline PlaygroundConfig readConfig(std::istream&) {
+    throw std::logic_error("Loading configurations begins in checkpoint 10");
+}
+#endif
 
 } // namespace atom

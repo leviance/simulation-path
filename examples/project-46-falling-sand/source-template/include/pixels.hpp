@@ -1,10 +1,8 @@
 #pragma once
 
-#include "grid.hpp"
+#include "canyon_ink.hpp"
 
 namespace sand {
-
-using Rgba = std::array<std::uint8_t, 4>;
 
 inline Rgba colorFor(Cell material) {
     if (material == Cell::Wall) {
@@ -23,6 +21,9 @@ inline Rgba colorFor(Cell material) {
 inline Rgba shadedColor(const Grid& grid, int x, int y, bool plain) {
     const Cell material = grid.at(x, y);
     Rgba color = colorFor(material);
+    if (!plain && grid.canyonBackdrop) {
+        return canyonPigment(grid, x, y, material);
+    }
     if (plain || material == Cell::Empty) {
         return color;
     }

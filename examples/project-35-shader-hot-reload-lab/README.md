@@ -1,55 +1,51 @@
-# Project 35 — Nắng qua cửa chớp
+# Project 35 — Sân khấu bóng đổ
 
-Đứng trong căn phòng, nghiêng tám lá cửa rồi đẩy chiếc hộp vào một dải nắng. Hai điểm trên sàn có cùng pháp tuyến nhưng chỉ một điểm được chiếu sáng. Chính vật chắn, không phải màu sơn hay hướng mặt sàn, tạo ra sự khác biệt ấy.
+Đặt chiếc tàu vũ trụ của Project 34 trên một bệ thấp. Giữ tàu đứng im và kéo đèn qua mạn trái: bóng mũi và cánh chạy về phía đối diện. Nhấc tàu lên rồi đi vòng quanh. Điều ta muốn kiểm không phải là bóng ở nguyên một pixel, mà là nó vẫn phủ đúng những ô sàn cũ.
 
-**Thử làm trước khi đọc:** bắt đầu từ một mesh hộp của Project 34. Vẽ căn phòng từ phía Mặt Trời, giữ lại bề mặt gần nhất trên mỗi tia, rồi dùng dữ liệu ấy khi vẽ lại từ mắt người. Đừng vẽ sọc lên sàn: nếu đẩy hộp ngang qua, ánh sáng phải chuyển từ sàn lên mặt hộp và bóng cũ phải biến mất.
+**Thử tự làm trước:** hãy đặt một điểm ở mũi tàu và tìm chỗ đường thẳng từ đèn qua điểm ấy cắt sàn. Nếu chỉ đổi camera, trong công thức của bạn có đại lượng nào cần đổi không? Mốc này giúp kiểm hình học; để vẽ bóng của cả con tàu, ứng dụng dùng shadow map thật trên GPU.
 
-## Chạy sản phẩm hoàn chỉnh
+## Chạy ứng dụng hoàn chỉnh
 
-Cần C++20, CMake 3.24+, SDL 3.4.8 và driver OpenGL 3.3 Core. ZIP tự chứa toàn bộ C++ và shader. Theo mặc định FetchContent tải SDL ở lần cấu hình đầu; không cần tải model hay texture. Với Visual Studio 2022, chạy trong thư mục chứa CMakeLists.txt:
+Cần C++20, CMake 3.24 trở lên, SDL 3.4.8 và OpenGL 3.3 Core. Gói này đã có OBJ, loader, bảng màu, shader và mã nguồn; **không cần tải ZIP Project 34**. Lần cấu hình đầu, FetchContent tải SDL đúng phiên bản. Trong thư mục chứa CMakeLists.txt, với Visual Studio 2022:
 
 ```sh
 cmake -S . -B build
 cmake --build build --config Release --target project_35_final project_35_tests --parallel 1
-ctest --test-dir build -C Release --output-on-failure --timeout 15
+ctest --test-dir build -C Release --output-on-failure --timeout 30
 .\build\Release\project_35_final.exe
 ```
 
-Với Ninja một cấu hình, thêm `-DCMAKE_BUILD_TYPE=Release` khi cấu hình; chạy `./build/project_35_final`. Máy đã có SDL đúng phiên bản có thể thêm `-DCOURSE_USE_INSTALLED_SDL3=ON -DSDL3_DIR=<thư-mục-SDL3Config.cmake>`. Không có OpenGL desktop thì CTest toán học vẫn không cần mở cửa sổ; ảnh minh họa web không thay cho kiểm driver.
+Với Ninja một cấu hình, thêm `-DCMAKE_BUILD_TYPE=Release` rồi chạy `./build/project_35_final`. Đã có SDL đúng phiên bản? Thêm `-DCOURSE_USE_INSTALLED_SDL3=ON -DSDL3_DIR=<thư-mục-chứa-SDL3Config.cmake>` khi cấu hình.
 
-## Tự xây trong work/
+## Thử trong một phút
 
-1. Chạy `cmake -S . -B build-work -DCOURSE_WORKBOOK=ON`. Lần đầu CMake sao chép starter/ thành work/. Cấu hình lại không ghi đè bài làm.
-2. Chạy `cmake --build build-work --config Release --target project_35_work --parallel 1`, rồi mở `.\build-work\Release\project_35_work.exe`. Mốc đầu chỉ có sàn; mở bài 01 trên web và sửa các file được chỉ trong **work/**.
-3. Theo bảy mốc: căn phòng → lá nghiêng và hộp di chuyển → depth texture thật → phép so hai độ sâu → bias và PCF → nạp GLSL an toàn → kiểm camera, pixel và lỗi driver.
-4. Tại mốc cuối chạy `cmake --build build-work --config Release --target project_35_check_work --parallel 1` và `.\build-work\Release\project_35_work.exe --verify`. Mục CTest có nhãn learner và đọc đúng header work/, không chạy hộ lời giải.
-5. Muốn đối chiếu một mốc, bật `-DBUILD_CHECKPOINTS=ON` và build target `project_35_checkpoint_4` (đổi số theo bài). `final/` là toàn bộ mã hoàn chỉnh, không phải một danh sách snippet.
+1. Nhấn **1**: nhìn mũi, cánh, kính buồng lái và phần thân tiếp xúc mặt bệ. **↑/↓** nâng/hạ tàu từng nấc. Theo dõi mép bóng đi qua các đường kẻ trên sàn.
+2. Nhấn **2** để có một cảnh tàu lơ lửng lặp lại được. **Kéo trái** hoặc **←/→** để đưa đèn quanh tàu. Tàu không xoay. Nhấn **3** để xem cùng độ cao với đèn bên kia.
+3. Trở về **2**, rồi nhấn **4**. Phím 4 chỉ đổi góc nhìn hiện tại, không đặt lại đèn hoặc tàu. **Kéo phải** hay **J/K, W/S** để orbit; cuộn hoặc **+/−** để zoom. Bóng đổi vị trí trên màn hình nhưng không trượt qua lưới trên sàn.
+4. **H** bật/tắt bóng; **V** xem ảnh độ sâu của đèn; **M** chuyển giữa thành phẩm, độ sâu, visibility và Lambert. **F** so bóng cứng/PCF; **[ / ]** chỉnh bias. **Space** bật/dừng đèn chạy, **N** tiến một bước, **R** trả về cảnh ban đầu, **Tab** bật/tắt bảng thông số.
+5. **F5** thử nạp lại shader. Bỏ tạm một dấu chấm phẩy trong `final/shaders/stage.frag` nếu đang chạy final (hoặc `work/shaders/stage.frag` nếu đang chạy work). Bạn phải đọc được lỗi trong khi program cũ vẫn vẽ. Khôi phục file và nạp lại.
 
-## Trong cửa sổ C++
+## Tự viết trong work/
 
-| Thao tác | Bạn sẽ thấy gì? |
-| --- | --- |
-| Kéo trái hoặc ←/→; 1/2/3 | Nghiêng lá hoặc mở 42°, hé 23°, khép −38° so với hướng nắng mặc định. |
-| A/D; Q/E | Dịch hộp theo X; xoay hướng nắng. Không di chuyển mắt. |
-| Kéo phải hoặc J/K, W/S; cuộn hoặc +/− | Xoay ngang, nâng/hạ góc nhìn và zoom. Bóng không chạy theo camera. |
-| Space, N, R | Chạy/dừng thay đổi góc lá; tiến một bước; đặt lại cảnh. Esc khi đang kéo hủy thao tác, nếu không thì thoát. |
-| V; H | Xem texture độ sâu; bật/tắt phép so bóng. Tắt H không xóa vật liệu hoặc nguồn sáng. |
-| F; [ và ] | So biên cứng với chín mẫu PCF; giảm/tăng bias và quan sát chân hộp. |
-| M; Tab | Chuyển thành phẩm, depth, phần thấy nguồn sáng, Lambert; bật/tắt bảng thông số. |
-| F5; Page Up/Down | Thử nạp lại room.vert và room.frag, đọc log khi lỗi. Thư mục shader đúng target được in ở terminal. |
+```sh
+cmake -S . -B build-work -DCOURSE_WORKBOOK=ON
+cmake --build build-work --config Release --target project_35_work --parallel 1
+.\build-work\Release\project_35_work.exe
+```
 
-## Kiểm một điều, giữ những điều khác đứng yên
+CMake tạo `work/` từ `starter/` lần đầu, không ghi đè bài làm. Bắt đầu với sàn đã chạy được, không chép ngay `final/`. Bảy mốc có thể build riêng: **đặt tàu → kéo đèn, nâng tàu → xem độ sâu từ đèn → hiện bóng trên sàn → chỉnh bias và PCF → nạp GLSL an toàn → chứng minh bóng bám sàn**. Mỗi bài chỉ rõ phần nào đã có sẵn và các tệp cần đổi. Muốn đối chiếu mốc 4, bật `-DBUILD_CHECKPOINTS=ON` rồi build `project_35_checkpoint_4`.
 
-- Giữ preset hé. Hai điểm ở `x=-0.8` trên sàn, `z≈2.541` và `z≈2.732`, lần lượt dưới lá thứ tư và dưới khe. Lớp visibility cho tối và sáng; lớp Lambert cho hai điểm cùng độ sáng.
-- Ở `x=1.03, z≈2.732`, dịch hộp từ `x=0.35` sang `-1.4`: chỗ cũ nhận nắng trở lại. Chỉ đổi camera thì điểm thế giới giữ nguyên bóng.
-- CTest đối chiếu ray với các hộp đã xoay. `--verify` thực sự đọc depth texture và pixel màu, so mở/khép, rồi tạo lỗi compile, link và kiểu uniform trong bộ nhớ; program cũ phải tiếp tục vẽ. Với GLSL tự sửa, luôn giữ một bản hợp lệ để khôi phục.
-- Chụp trực tiếp back buffer, chẳng hạn `project_35_final --preset ajar --capture shutter.png`. Preset: open, ajar, closed, moved. Lớp: `--view depth|visibility|lambert|unshadowed|beauty`. Dùng `--camera left` hoặc `--camera right` để chụp cùng cảnh từ hai bên; mặc định góc trái thấy cả mặt trên lẫn hông hộp nhận nắng. `--smoke` chạy ba frame rồi thoát.
-- Canvas là **mặt cắt hình học và bảng độ sâu một chiều**. Nó không chạy GLSL, không thay phép đo GPU. PCF làm mượt biên của bản đồ có độ phân giải hữu hạn, không phải mô phỏng ánh sáng thể tích.
+Sau bài cuối, build target `project_35_check_work`: CTest có nhãn learner sẽ kiểm mã trong `work/include`, không dùng lời giải trong `final/`. Toàn bộ lời giải chạy được nằm ở `final/src`, `final/include` và `final/shaders`. Mọi checkpoint dùng **một** file `assets/low-poly-rocket.obj` ở gốc ZIP.
 
-## Tìm mã ở đâu?
+## Kiểm hình học, kiểm GPU và chụp ảnh
 
-- `include/shutter_scene.hpp`, `room_mesh.hpp`: hộp đơn vị, trục lá và hai phép nhìn.
-- `include/shadow_target.hpp`, `room_drawing.hpp`: framebuffer, lượt đèn, lượt mắt; cùng danh sách vật thể cho cả hai.
-- `shaders/depth.*`, `shaders/room.*`: ghi vật gần nhất, nhận/so độ sâu, bias, PCF và các lớp kiểm.
-- `include/shader_renderer.hpp`, `shader_files.hpp`: compiler thật, reflection, bản hợp lệ gần nhất và watcher.
-- `src/main.cpp`, `include/shader_application.hpp`, `shader_input.hpp`, `shader_overlay.hpp`, `shader_validation.hpp`: cửa sổ, thao tác, HUD và nghiệm thu. Không dùng tài nguyên ngoài hoặc yêu cầu các ZIP trước.
+Có hai phép kiểm khác nhau. CTest không mở cửa sổ: nó kiểm mesh, điểm tiếp xúc, phép chiếu và giao của tia qua tàu với sàn. Lệnh `--verify` cần driver OpenGL: nó đọc depth texture và pixel thật, so hai góc nhìn, rồi thử cả shader sai và shader được sửa lại.
+
+```sh
+.\build\Release\project_35_final.exe --verify
+.\build\Release\project_35_final.exe --capture raised.png --preset raised
+.\build\Release\project_35_final.exe --capture orbit.png --preset other-view
+.\build\Release\project_35_final.exe --capture depth.png --preset raised --view depth
+```
+
+Hai preset `raised` và `other-view` có cùng độ nâng và cùng vị trí đèn. Đừng chồng hai ảnh màu rồi yêu cầu chúng giống nhau: camera đã đổi. Hãy so cùng một ô sàn, hoặc đối chiếu dữ liệu từ đèn. Ngoài khung chiếu của chiếc đèn này, ứng dụng không tra bóng. Bài không dùng cubemap, texture trang trí, nhiều đèn hay vật lý bay.

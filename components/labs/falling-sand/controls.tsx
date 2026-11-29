@@ -1,5 +1,6 @@
 "use client";
 
+import { LabControls } from "@/components/labs/lab-controls";
 import { useId, useState } from "react";
 import { Cell, orderNames } from "@/lib/labs/falling-sand/model";
 import { presetNames } from "@/lib/labs/falling-sand/presets";
@@ -19,7 +20,7 @@ export function SandControls({ session, summary, reducedMotion, invoke }: Props)
   const errorId = useId();
   return (
     <>
-      <div className="lab-controls">
+      <LabControls title="Cảnh và bút vẽ">
         <label>
           Cảnh mẫu
           <select
@@ -37,6 +38,15 @@ export function SandControls({ session, summary, reducedMotion, invoke }: Props)
             <option value={4}>{presetNames[4]}</option>
           </select>
         </label>
+        {summary.stage >= 8 && summary.preset === 0 && (
+          <button
+            type="button"
+            disabled={summary.gateOpen}
+            onClick={() => invoke(() => session.openGate())}
+          >
+            Mở cửa xả
+          </button>
+        )}
         {summary.stage >= 2 && (
           <>
             <label>
@@ -108,6 +118,11 @@ export function SandControls({ session, summary, reducedMotion, invoke }: Props)
         >
           Tiến một tick
         </button>
+        {summary.stage >= 8 && (
+          <button type="button" onClick={() => invoke(() => session.stepThirty())}>
+            Tiến 30 tick
+          </button>
+        )}
         <button type="button" onClick={() => invoke(() => session.reset())}>
           Đặt lại
         </button>
@@ -118,89 +133,95 @@ export function SandControls({ session, summary, reducedMotion, invoke }: Props)
         >
           Xóa lưới
         </button>
-      </div>
-      <div className="lab-controls">
-        {summary.stage >= 3 && (
-          <label>
-            <input
-              type="checkbox"
-              checked={summary.showMoved}
-              onChange={(event) => invoke(() => session.setMovedOverlay(event.target.checked))}
-            />
-            Xem cờ moved
-          </label>
-        )}
-        {summary.stage >= 7 && (
-          <label>
-            <input
-              type="checkbox"
-              checked={summary.plain}
-              onChange={(event) => invoke(() => session.setPlain(event.target.checked))}
-            />
-            Màu phẳng
-          </label>
-        )}
-        {summary.stage >= 7 && (
-          <label>
-            <input
-              type="checkbox"
-              checked={summary.clean}
-              onChange={(event) => invoke(() => session.setClean(event.target.checked))}
-            />
-            Chế độ xem sạch
-          </label>
-        )}
-        {summary.stage >= 8 && (
-          <>
+      </LabControls>
+      {summary.stage >= 3 && (
+        <LabControls title="Tùy chọn thí nghiệm">
+          {summary.stage >= 3 && (
             <label>
-              Thứ tự quét
-              <select
-                value={summary.order}
-                onChange={(event) => invoke(() => session.setOrder(Number(event.target.value)))}
-              >
-                {orderNames.map((name, index) => (
-                  <option key={name} value={index}>
-                    {name}
-                  </option>
-                ))}
-              </select>
+              <input
+                type="checkbox"
+                checked={summary.showMoved}
+                onChange={(event) => invoke(() => session.setMovedOverlay(event.target.checked))}
+              />
+              Xem cờ moved
             </label>
-            <form
-              className="lab-controls"
-              onSubmit={(event) => {
-                event.preventDefault();
-                if (!/^\d{1,10}$/.test(seedText) || Number(seedText) > 0xffffffff) {
-                  setSeedError("Nhập số nguyên từ 0 đến 4294967295; cảnh hiện tại chưa thay đổi.");
-                  return;
-                }
-                setSeedError("");
-                invoke(() => session.reset(session.preset, Number(seedText)));
-              }}
-            >
+          )}
+          {summary.stage >= 7 && (
+            <label>
+              <input
+                type="checkbox"
+                checked={summary.plain}
+                onChange={(event) => invoke(() => session.setPlain(event.target.checked))}
+              />
+              Màu phẳng
+            </label>
+          )}
+          {summary.stage >= 7 && (
+            <label>
+              <input
+                type="checkbox"
+                checked={summary.clean}
+                onChange={(event) => invoke(() => session.setClean(event.target.checked))}
+              />
+              Chế độ xem sạch
+            </label>
+          )}
+          {summary.stage >= 8 && (
+            <>
               <label>
-                Seed cảnh
-                <input
-                  type="text"
-                  inputMode="numeric"
-                  value={seedText}
-                  onChange={(event) => setSeedText(event.target.value)}
-                  aria-invalid={Boolean(seedError)}
-                  aria-describedby={errorId}
-                />
+                Thứ tự quét
+                <select
+                  value={summary.order}
+                  onChange={(event) => invoke(() => session.setOrder(Number(event.target.value)))}
+                >
+                  {orderNames.map((name, index) => (
+                    <option key={name} value={index}>
+                      {name}
+                    </option>
+                  ))}
+                </select>
               </label>
-              <button type="submit">Áp dụng seed</button>
-            </form>
-          </>
-        )}
-        {summary.stage >= 9 && (
-          <button type="button" onClick={() => invoke(() => session.validate())}>
-            Kiểm các ca nhỏ
-          </button>
-        )}
-      </div>
-      <p id={errorId} className="lab-note" role="status">
-        {seedError}
-      </p>
+              <form
+                className="lab-inline-form"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  if (!/^\d{1,10}$/.test(seedText) || Number(seedText) > 0xffffffff) {
+                    setSeedError(
+                      "Nhập số nguyên từ 0 đến 4294967295; cảnh hiện tại chưa thay đổi.",
+                    );
+                    return;
+                  }
+                  setSeedError("");
+                  invoke(() => session.reset(session.preset, Number(seedText)));
+                }}
+              >
+                <label>
+                  Seed cảnh
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    value={seedText}
+                    onChange={(event) => setSeedText(event.target.value)}
+                    aria-invalid={Boolean(seedError)}
+                    aria-describedby={seedError ? errorId : undefined}
+                  />
+                </label>
+                <button type="submit">Áp dụng seed</button>
+              </form>
+            </>
+          )}
+          {summary.stage >= 9 && (
+            <button type="button" onClick={() => invoke(() => session.validate())}>
+              Kiểm các ca nhỏ
+            </button>
+          )}
+        </LabControls>
+      )}
+      {seedError && (
+        <p id={errorId} className="lab-note" role="status">
+          {seedError}
+        </p>
+      )}
     </>
   );
 }

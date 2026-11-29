@@ -1,5 +1,6 @@
 "use client";
 
+import { LabControls } from "@/components/labs/lab-controls";
 import { useEffect, useRef, useState, type PointerEvent } from "react";
 import { bases, gap, shareLine } from "@/lib/labs/tiny-flex-space";
 import { useCanvasSize } from "./lab-shared";
@@ -90,14 +91,47 @@ export default function TinyFlexLab({ mode }: { mode?: string }) {
       e.currentTarget.releasePointerCapture(e.pointerId);
   }
   return (
-    <fieldset className="lab-controls" data-flex-ruler={mode} disabled={!ready} inert={!ready}>
-      <legend>Thước chia chỗ trống · không có hoạt ảnh tự chạy</legend>
+    <div className="lab-body" data-flex-ruler={mode} inert={!ready}>
+      <LabControls title="Thước chia chỗ trống" disabled={!ready}>
+        <label>
+          Chiều rộng (px){" "}
+          <input
+            type="range"
+            min={min}
+            max={max}
+            step={1}
+            value={width}
+            onChange={(e) => setWidth(Number(e.target.value))}
+          />
+        </label>
+        <label>
+          Grow của nút B{" "}
+          <select value={grow} onChange={(e) => setGrow(Number(e.target.value))}>
+            <option>0</option>
+            <option>1</option>
+            <option>2</option>
+            <option>3</option>
+          </select>
+        </label>
+        <button type="button" onClick={() => setWidth(50)}>
+          Thử khung hẹp 50 px
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            setWidth(150);
+            setGrow(2);
+          }}
+        >
+          Đặt lại ví dụ 1:2
+        </button>
+      </LabControls>
       <canvas
         ref={canvas}
         width={640}
         height={260}
         style={{ width: "100%", height: 260, display: "block", touchAction: "pan-y" }}
-        aria-label="Thước hai nút. Kéo mép vàng hoặc dùng thanh chiều rộng bên dưới."
+        aria-label="Thước hai nút. Kéo mép vàng hoặc dùng thanh chiều rộng."
         onPointerDown={(e) => {
           if (e.button !== 0 || owner.current !== null) return;
           owner.current = e.pointerId;
@@ -114,43 +148,11 @@ export default function TinyFlexLab({ mode }: { mode?: string }) {
         onLostPointerCapture={end}
         onPointerCancel={end}
       />
-      <label>
-        Chiều rộng (px){" "}
-        <input
-          type="range"
-          min={min}
-          max={max}
-          step={1}
-          value={width}
-          onChange={(e) => setWidth(Number(e.target.value))}
-        />
-      </label>
-      <label>
-        Grow của nút B{" "}
-        <select value={grow} onChange={(e) => setGrow(Number(e.target.value))}>
-          <option>0</option>
-          <option>1</option>
-          <option>2</option>
-          <option>3</option>
-        </select>
-      </label>
-      <button type="button" onClick={() => setWidth(50)}>
-        Thử khung hẹp 50 px
-      </button>
-      <button
-        type="button"
-        onClick={() => {
-          setWidth(150);
-          setGrow(2);
-        }}
-      >
-        Đặt lại ví dụ 1:2
-      </button>
       <p aria-live="polite" aria-atomic="true">
         Khung {width} px. Hai basis 20 và 30 px, cách nhau {gap} px. Dư {digits(remainder)} px. Nút
         A: {digits(first)} px; nút B: {digits(second)} px.
         {overflow > 0 ? " Tràn " + overflow + " px, không tự thu nhỏ nút." : ""}
       </p>
-    </fieldset>
+    </div>
   );
 }

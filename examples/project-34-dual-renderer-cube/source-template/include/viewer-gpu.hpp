@@ -119,6 +119,11 @@ struct GpuViewerLines {
 };
 
 struct GpuViewerMesh {
+    struct PaintRange {
+        GLsizei first{}, count{};
+        std::optional<ship::Color> color;
+    };
+    std::vector<PaintRange> paint{};
     GLuint vao{}, vertices{}, elements{}, reversedElements{};
     GLsizei indexCount{};
     GpuViewerLines normals{};
@@ -133,6 +138,15 @@ struct GpuViewerMesh {
         if (!vao || !vertices || !elements || !reversedElements)
             return false;
         indexCount = static_cast<GLsizei>(mesh.indices.size());
+        // Group adjacent faces so a color change needs one uniform, not a new mesh.
+        for (const auto& color : mesh.faceColors) {
+            if (paint.empty() || paint.back().color != color) {
+                GLsizei first = 0;
+                if (!paint.empty()) first = paint.back().first + paint.back().count;
+                paint.push_back({first, 0, color});
+            }
+            paint.back().count += 3;
+        }
         gl.BindVertexArray(vao);
         gl.BindBuffer(GL_ARRAY_BUFFER, vertices);
         gl.BufferData(GL_ARRAY_BUFFER, GLsizeiptr(mesh.vertices.size() * sizeof(MeshVertex)), mesh.vertices.data(), GL_STATIC_DRAW);
@@ -189,7 +203,21 @@ struct GpuViewerMesh {
             indexBuffer = reversedElements;
         }
         gl.BindBuffer(GL_ELEMENT_ARRAY_BUFFER, indexBuffer);
-        gl.DrawElements(GL_TRIANGLES, indexCount, GL_UNSIGNED_INT, nullptr);
+        if (paint.empty()) {
+            gl.DrawElements(GL_TRIANGLES, indexCount, GL_UNSIGNED_INT, nullptr);
+        } else {
+            for (std::size_t i = 0; i < paint.size(); ++i) {
+                std::size_t rangeIndex = i;
+                if (scene.view.reverseOrder) rangeIndex = paint.size() - 1 - i;
+                const auto& range = paint[rangeIndex];
+                auto base = range.color.value_or(ship::Color{scene.baseRed, scene.baseGreen, scene.baseBlue});
+                gl.Uniform3f(program.baseColor, base[0], base[1], base[2]);
+                GLsizei first = range.first;
+                if (scene.view.reverseOrder) first = indexCount - range.first - range.count;
+                const auto byteOffset = std::uintptr_t(first) * sizeof(std::uint32_t);
+                gl.DrawElements(GL_TRIANGLES, range.count, GL_UNSIGNED_INT, reinterpret_cast<const void*>(byteOffset));
+            }
+        }
         gl.BindVertexArray(0);
         gl.PolygonMode(GL_FRONT_AND_BACK, GL_FILL);
         if (scene.view.normals) {
@@ -200,6 +228,7 @@ struct GpuViewerMesh {
 
     void destroy(GlApi& gl) {
         normals.destroy(gl);
+        paint.clear();
         if (vao)
             gl.DeleteVertexArrays(1, &vao);
         for (GLuint buffer : {vertices, elements, reversedElements}) {

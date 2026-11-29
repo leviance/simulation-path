@@ -1,4 +1,5 @@
 "use client";
+import { LabControls } from "@/components/labs/lab-controls";
 import {
   useCallback,
   useEffect,
@@ -276,7 +277,7 @@ function Workbench({ mode }: { mode?: InteractiveLabMode }) {
   const texel = nearestTextureTexel(scene.sampleUv, 64, 64, scene.address);
   return (
     <div className="lab-body">
-      <div className="lab-controls">
+      <LabControls>
         {stage !== 2 && (
           <>
             <label>
@@ -410,7 +411,7 @@ function Workbench({ mode }: { mode?: InteractiveLabMode }) {
         <button type="button" onClick={reset}>
           Đặt lại
         </button>
-      </div>
+      </LabControls>
       <canvas
         ref={canvasRef}
         className="lab-canvas"

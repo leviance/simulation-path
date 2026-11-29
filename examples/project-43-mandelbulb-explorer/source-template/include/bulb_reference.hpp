@@ -42,12 +42,14 @@ inline ReferenceOrbit referenceOrbit(Vec3 c, Settings s) {
         std::complex<long double> azimuthPower{1, 0};
         long double radiusPower = 1;
         long double previousPower = 1;
+        // [snippet independent-power]
         for (int factor = 0; factor < s.power; ++factor) {
             previousPower = radiusPower;
             radiusPower *= radius;
             anglePower *= theta;
             azimuthPower *= phi;
         }
+        // [/snippet independent-power]
         derivative = s.power * previousPower * derivative + 1;
         x = radiusPower * anglePower.imag() * azimuthPower.real() + c.x;
         y = radiusPower * anglePower.imag() * azimuthPower.imag() + c.y;

@@ -1,5 +1,6 @@
 "use client";
 
+import { LabControls } from "@/components/labs/lab-controls";
 import {
   useEffect,
   useId,
@@ -198,7 +199,7 @@ function PixelMemoryLab({ mode }: { mode?: InteractiveLabMode }) {
 
   return (
     <div className="lab-body">
-      <div className="lab-controls">
+      <LabControls>
         <label>
           Kích thước mẫu
           <select
@@ -323,7 +324,7 @@ function PixelMemoryLab({ mode }: { mode?: InteractiveLabMode }) {
           {paused ? "Tiếp tục" : "Tạm dừng"}
         </button>
         <button onClick={reset}>Đặt lại</button>
-      </div>
+      </LabControls>
       <p id={descriptionId}>
         Mỗi ô phóng to là một pixel nguồn. Chọn bằng chuột, phím mũi tên, Home hoặc End; các số đọc
         bên dưới cũng dùng được khi không nhìn Canvas. Thí nghiệm không tự chuyển động.
@@ -378,7 +379,7 @@ function PixelMemoryLab({ mode }: { mode?: InteractiveLabMode }) {
       />
       {!memoryOnly && (
         <>
-          <div className="lab-controls">
+          <LabControls title="Ghi thử một pixel">
             <label>
               X ghi thử
               <input
@@ -411,7 +412,7 @@ function PixelMemoryLab({ mode }: { mode?: InteractiveLabMode }) {
               Thử putPixel
             </button>
             <output>Màu sẽ ghi: {packedHex(writeColor)}</output>
-          </div>
+          </LabControls>
           <p role="status">{message}</p>
           <p>
             Alpha vẫn nằm trong số màu. Bản C++ dùng SDL_BLENDMODE_NONE nên không pha màu với nền;

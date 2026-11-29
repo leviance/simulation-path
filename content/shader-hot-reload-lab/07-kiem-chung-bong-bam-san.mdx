@@ -1,0 +1,129 @@
+import { CourseWorkFile } from "@/components/voxel-work-file";
+import { InteractiveLab } from "@/components/labs/interactive-lab";
+
+# Đổi chỗ đứng, bóng vẫn ở nguyên ô sàn
+
+## Vấn đề cần giải quyết
+
+Xoay camera: bóng đổi vị trí *trên màn hình*. Vậy làm sao biết bóng có thật sự chạy trên sàn hay chỉ do ta đổi chỗ đứng? Đừng so pixel có cùng hàng, cùng cột. Hãy chọn một điểm trên chính con tàu rồi hỏi đường từ đèn qua nó gặp sàn tại đâu.
+
+## Hiểu ý tưởng trước khi viết code
+
+Gọi $L$ là đèn, $P$ là mũi tàu, sàn nằm trên $y=0$. Tia có dạng $L+t(P-L)$. Giải riêng tọa độ Y cho ta $t=L_y/(L_y-P_y)$. Ví dụ $L=(3,4,2)$ và $P=(0,1,0)$ cho $t=4/3$: tia chạm sàn tại $(-1,0,-2/3)$. Không có camera trong phép tính này. Đây là mốc hình học để kiểm chứng; ảnh thành phẩm vẫn do GPU so độ sâu trên toàn bộ mesh, không phải vẽ bóng chỉ từ mũi tàu.
+
+<InteractiveLab demo="shader-hot-reload" mode="stage-camera" />
+
+## Viết code từng bước
+
+### Bước 1. Tính mốc ngay trên sàn
+
+Dùng vị trí thế giới của mũi sau khi đã đặt tàu, không dùng số đo trong OBJ thô. Công thức áp dụng khi điểm nằm thấp hơn đèn; giới hạn độ nâng trong sân khấu giữ điều kiện ấy.
+
+{/* snippet include/shadow_stage.hpp#floor-anchor */}
+
+```cpp title="include/shadow_stage.hpp — Tính mốc ngay trên sàn"
+inline Vec3 floorAnchor(Vec3 light, Vec3 point) {
+    // Xét điểm nằm giữa đèn và sàn. Giao của tia L + t(P-L) với sàn có y=0.
+    const float t = light.y / (light.y - point.y);
+    return add(light, scale(sub(point, light), t));
+}
+```
+
+<CourseWorkFile project="35" step={7} path="include/shadow_stage.hpp" />
+
+### Bước 2. Đọc lại dữ liệu của đèn
+
+Vẽ cùng trạng thái đèn và tàu ở hai góc camera. Đọc lại depth framebuffer, không phải chỉ đọc ảnh màu của cửa sổ: dữ liệu của lượt đèn phải không đổi.
+
+{/* snippet include/shader_validation.hpp#read-depth */}
+
+```cpp title="include/shader_validation.hpp — Đọc lại dữ liệu của đèn"
+inline DepthReadout readDepthAt(GlApi& gl, const ShadowTarget& map, const Mat4& light, Vec3 floorPoint) {
+    const auto clip = transformHomogeneous(light, floorPoint);
+    if (clip[3] <= 0)
+        return {};
+    const Vec3 ndc{clip[0] / clip[3], clip[1] / clip[3], clip[2] / clip[3]};
+    if (std::abs(ndc.x) >= 1 || std::abs(ndc.y) >= 1 || std::abs(ndc.z) >= 1)
+        return {};
+    const int x = int((0.5F + 0.5F * ndc.x) * map.side);
+    const int y = int((0.5F + 0.5F * ndc.y) * map.side);
+    float nearest = 1;
+    gl.BindFramebuffer(GL_FRAMEBUFFER, map.fbo);
+    gl.ReadPixels(x, y, 1, 1, GL_DEPTH_COMPONENT, GL_FLOAT, &nearest);
+    gl.BindFramebuffer(GL_FRAMEBUFFER, 0);
+    return {0.5F + 0.5F * ndc.z, nearest, true};
+}
+```
+
+<CourseWorkFile project="35" step={7} path="include/shader_validation.hpp" />
+
+### Bước 3. Kiểm riêng chuyển động thật và đổi chỗ đứng
+
+Lấy cảnh tàu đã nâng làm mốc. Đầu tiên chỉ đổi camera; sau đó giữ camera và đổi đèn. Phép kiểm tốt phải phân biệt được trường hợp nào cần giữ nguyên kết quả và trường hợp nào phải làm bóng đổi. Bản kiểm GPU chọn thêm một mốc bên trong bóng thân tàu: ngay trên viền mũi, chỉ nửa pixel cũng có thể làm kết quả đổi.
+
+{/* snippet include/shader_validation.hpp#verify-shadow-anchor */}
+
+```cpp title="include/shader_validation.hpp — Kiểm riêng chuyển động thật và đổi chỗ đứng"
+const Vec3 keel = transformPoint(shipModel(s), {0, 0.27F, 0});
+const Vec3 anchor = floorAnchor(lampPosition(s), keel);
+frame();
+const auto originalDepth = readShadowMap(gl, drawing.shadow);
+const auto raisedReading = readDepthAt(gl, drawing.shadow, lightVP(s), anchor);
+check(blocked(anchor) && pixel(anchor)[0] < 30, "raised ship shadows its floor anchor");
+s.yaw = -150;
+s.pitch = 34;
+frame();
+check(readShadowMap(gl, drawing.shadow) == originalDepth, "camera orbit leaves every shadow texel unchanged");
+check(blocked(anchor) && pixel(anchor)[0] < 30, "same world anchor is dark in the second view");
+```
+
+### Nối vào chương trình đang viết
+
+Các tệp sau nối phần vừa viết với vòng lặp, điều khiển hoặc shader của checkpoint này. Mở từng tệp để xem đúng dòng cần sửa trong `work/`.
+
+<CourseWorkFile project="35" step={7} path="include/shader_application.hpp" />
+
+<CourseWorkFile project="35" step={7} path="include/shader_input.hpp" />
+
+<CourseWorkFile project="35" step={7} path="include/shader_overlay.hpp" />
+
+<CourseWorkFile project="35" step={7} path="include/shader_renderer.hpp" />
+
+<CourseWorkFile project="35" step={7} path="include/stage_drawing.hpp" />
+
+<CourseWorkFile project="35" step={7} path="shaders/stage.frag" />
+
+## Ghép các phần lại
+
+Chọn 2 để nâng tàu, rồi 4 để chỉ đổi góc nhìn. Nếu trước đó bạn đã cho đèn tự chạy, hãy tạm dừng trước khi so hai góc. Xem cặp ảnh native “Nhấc tàu” và “Đi vòng quanh tàu” hoặc bật mốc mũi trên Canvas. Chạy CTest cho `work/`, sau đó chạy `--verify` trên driver để không nhầm kiểm công thức với kiểm hình thật.
+
+```sh title="Terminal — chạy mã của bạn trong work/"
+cmake --build build-work --config Release --target project_35_work --parallel 1
+cmake --build build-work --config Release --target project_35_check_work --parallel 1
+.\build-work\Release\project_35_work.exe --verify
+```
+
+Với Visual Studio, bạn có thể chạy riêng CTest ở cả hai cấu hình. Build lại target kiểm thử trước mỗi lần chạy: nếu chỉ đổi `-C`, CTest không tự biên dịch chương trình cho bạn.
+
+```sh title="Terminal — kiểm đúng bài làm cả khi tối ưu hóa"
+cmake --build build-work --config Debug --target project_35_tests --parallel 1
+ctest --test-dir build-work -C Debug -L learner --output-on-failure --timeout 30
+cmake --build build-work --config Release --target project_35_tests --parallel 1
+ctest --test-dir build-work -C Release -L learner --output-on-failure --timeout 30
+```
+
+Chẳng hạn, ở preset tàu đã nâng, bản OpenGL đo được tại ô sàn `(x ≈ 1,801; z ≈ 0,840)` độ sâu của sàn khoảng **0,905**, nhưng mặt gần đèn nhất chỉ ở **0,797**: thân tàu đang chắn. Khi hạ tàu, mặt gần nhất trở về khoảng **0,905**. Đây là điểm bên trong bóng, dễ kiểm bằng GPU hơn một pixel sát viền mũi. Máy khác có thể lệch ở chữ số cuối; điều quan trọng là thứ tự hai độ sâu.
+
+## Thử làm sai để hiểu đúng
+
+Chọn đúng một pixel màn hình ở cả hai ảnh sau khi orbit và so xem nó còn tối không. Pixel đó giờ có thể nhìn sang một ô sàn khác. Sửa phép thử bằng cách chiếu lại **cùng điểm thế giới** qua từng camera.
+
+## Tự kiểm tra kết quả
+
+Giữ đèn và tàu: mốc trên sàn và depth map không đổi, ảnh từ mắt thay đổi. Giữ camera mà kéo đèn: mốc bóng dịch sang chỗ khác. Có thể chạy bản cuối từ ZIP độc lập và lặp lại cả hai phép thử.
+
+## Bài tập mở rộng
+
+Đánh dấu thêm đầu một cánh. Không đổi camera, hãy dự đoán mốc nào dịch nhiều hơn khi nâng tàu một đoạn. Dùng tia từ đèn qua từng đầu mút để kiểm tra.
+
+[Tải toàn bộ mã C++ của Project 35](/downloads/project-35-shader-hot-reload-lab.zip). Trong ZIP, `final/` là ứng dụng hoàn chỉnh, `tests/` là các phép kiểm, còn `assets/` chứa chính con tàu từ Project 34. Tiếp theo: [Project 36](/projects/ray-marched-shape-room).

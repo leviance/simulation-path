@@ -1,5 +1,6 @@
 "use client";
 
+import { LabControls } from "@/components/labs/lab-controls";
 import {
   useCallback,
   useEffect,
@@ -34,6 +35,7 @@ function Viewer({ mode }: { mode?: InteractiveLabMode }) {
   const canvasRef = useRef<HTMLCanvasElement>(null),
     help = useId();
   const [scene, setScene] = useState(initialViewerScene);
+  const [ready, setReady] = useState(false);
   const current = useRef(scene);
   const [backend, setBackend] = useState<RendererKind>(mode === "gpu-indexed-draw" ? "gpu" : "cpu");
   const [depthView, setDepthView] = useState(false),
@@ -121,7 +123,7 @@ function Viewer({ mode }: { mode?: InteractiveLabMode }) {
   );
   useEffect(() => {
     const ctx = canvasRef.current?.getContext("2d");
-    if (ctx) drawViewer(ctx, size, frame, depthView);
+    if (ctx && drawViewer(ctx, size, frame, depthView)) setReady(true);
   }, [size, frame, depthView]);
   const toggle = (key: "depthEnabled" | "lit") =>
     commit({ ...current.current, [key]: !current.current[key] });
@@ -268,23 +270,7 @@ function Viewer({ mode }: { mode?: InteractiveLabMode }) {
   };
   return (
     <>
-      <canvas
-        ref={canvasRef}
-        className="lab-canvas"
-        tabIndex={0}
-        aria-label="Model viewer OBJ: xoay mô hình hoặc camera, pan và zoom, chọn nhánh CPU F1 / GPU F2"
-        aria-describedby={help}
-        onKeyDown={onKeyDown}
-        onPointerDown={onPointerDown}
-        onPointerMove={onPointerMove}
-        onPointerUp={onPointerEnd}
-        onPointerCancel={onPointerEnd}
-        onLostPointerCapture={onPointerEnd}
-        onBlur={pause}
-        onContextMenu={(event) => event.preventDefault()}
-        style={{ touchAction: "none" }}
-      />
-      <div className="lab-controls">
+      <LabControls disabled={!ready}>
         <label>
           Model
           <select
@@ -293,7 +279,9 @@ function Viewer({ mode }: { mode?: InteractiveLabMode }) {
               commit({ ...current.current, meshIndex: Number(event.target.value) })
             }
           >
-            <option value={0}>1 · Rocket · 32 tam giác</option>
+            <option value={0}>
+              1 · Tàu vũ trụ Kestrel · {models[0].indices.length / 3} tam giác
+            </option>
             <option value={1}>2 · Sphere · 2.976 tam giác</option>
             <option value={2}>3 · Cube · fixture</option>
           </select>
@@ -416,7 +404,25 @@ function Viewer({ mode }: { mode?: InteractiveLabMode }) {
             onChange={(event) => setSelectedVertex(Number(event.target.value))}
           />
         </label>
-      </div>
+      </LabControls>
+      <canvas
+        ref={canvasRef}
+        className="lab-canvas"
+        data-rendered={ready}
+        aria-busy={!ready}
+        tabIndex={ready ? 0 : -1}
+        aria-label="Model viewer OBJ: xoay mô hình hoặc camera, pan và zoom, chọn nhánh CPU F1 / GPU F2"
+        aria-describedby={help}
+        onKeyDown={onKeyDown}
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={onPointerEnd}
+        onPointerCancel={onPointerEnd}
+        onLostPointerCapture={onPointerEnd}
+        onBlur={pause}
+        onContextMenu={(event) => event.preventDefault()}
+        style={{ touchAction: "none" }}
+      />
       <LabReadout
         items={[
           {

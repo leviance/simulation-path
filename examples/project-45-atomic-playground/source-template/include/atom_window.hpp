@@ -23,7 +23,7 @@ class NativeWindow {
             SDL_WindowFlags flags = SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY;
             if (hidden)
                 flags |= SDL_WINDOW_HIDDEN;
-            window_ = SDL_CreateWindow("Project 45 - Atomic Playground", 1280, 820, flags);
+            window_ = SDL_CreateWindow("Project 45 - Atomic Playground / Orbital Atlas", 1280, 820, flags);
             if (!window_)
                 throw std::runtime_error(SDL_GetError());
             context_ = SDL_GL_CreateContext(window_);
@@ -94,7 +94,15 @@ inline void captureFrame(GlApi& gl, int width, int height, const std::filesystem
     SDL_Surface* surface = SDL_CreateSurfaceFrom(width, height, SDL_PIXELFORMAT_RGBA32, pixels.data(), width * 4);
     if (!surface)
         throw std::runtime_error(SDL_GetError());
-    const bool saved = SDL_SaveBMP(surface, path.string().c_str());
+    bool saved = false;
+    if (path.extension() == ".png")
+        saved = SDL_SavePNG(surface, path.string().c_str());
+    else if (path.extension() == ".bmp")
+        saved = SDL_SaveBMP(surface, path.string().c_str());
+    else {
+        SDL_DestroySurface(surface);
+        throw std::invalid_argument("Capture expects a new .png or .bmp file");
+    }
     SDL_DestroySurface(surface);
     if (!saved)
         throw std::runtime_error(SDL_GetError());

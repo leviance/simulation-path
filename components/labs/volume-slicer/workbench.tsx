@@ -1,4 +1,5 @@
 "use client";
+import { LabControls } from "@/components/labs/lab-controls";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useClientReady } from "@/components/use-client-ready";
 import {
@@ -128,7 +129,7 @@ function Experiment({ stage }: { stage: number }) {
         khối 3D, kéo/mũi tên xoay camera, wheel/+/- zoom, Home đặt lại góc nhìn. Scalar tổng hợp,
         không phải HU hoặc phép dựng CT.
       </p>
-      <div className="lab-controls">
+      <LabControls title="Dữ liệu và hiển thị">
         <label>
           Dataset
           <select
@@ -195,7 +196,7 @@ function Experiment({ stage }: { stage: number }) {
         <button type="button" onClick={reset}>
           Đặt lại
         </button>
-      </div>
+      </LabControls>
       <p className={styles.status} role="status">
         {stage >= 2 ? status : "Bài 1 chưa cấp phát volume: mỗi pixel được tính từ sphereField."}{" "}
         {loading && "Bạn vẫn có thể chuyển trang hoặc chọn lại dataset."}
@@ -218,7 +219,7 @@ function Experiment({ stage }: { stage: number }) {
               setCamera={setCamera}
               stop={stop}
             />
-            <div className="lab-controls">
+            <LabControls title="Góc nhìn">
               <button
                 type="button"
                 onClick={() => setCamera((old) => limitCamera({ ...old, yaw: old.yaw - 0.18 }))}
@@ -250,7 +251,7 @@ function Experiment({ stage }: { stage: number }) {
               <button type="button" onClick={() => setCamera({ ...defaultCamera })}>
                 Đặt lại góc nhìn
               </button>
-            </div>
+            </LabControls>
             {stage >= 4 && data && <Inspector data={data} probe={probe} stage={stage} />}
             {stage >= 5 && data && <Histogram data={data} />}
           </div>
@@ -272,7 +273,7 @@ function Experiment({ stage }: { stage: number }) {
           ))}
         </div>
       </div>
-      <div className={styles.sliders}>
+      <LabControls title="Vị trí các lát cắt">
         {(stage >= 3 ? [0, 1, 2] : [0]).map((view) => {
           const axis = axesFor(view).fixed;
           return (
@@ -302,9 +303,9 @@ function Experiment({ stage }: { stage: number }) {
             </label>
           );
         })}
-      </div>
+      </LabControls>
       {stage >= 5 && (
-        <div className="lab-controls">
+        <LabControls title="Mức sáng và cửa sổ">
           <label>
             Level <output>{window.level.toFixed(2)}</output>
             <input
@@ -333,10 +334,10 @@ function Experiment({ stage }: { stage: number }) {
               }
             />
           </label>
-        </div>
+        </LabControls>
       )}
       {stage >= 8 && (
-        <div className="lab-controls">
+        <LabControls title="Quét qua các lát">
           <label>
             Hướng quét
             <select
@@ -368,7 +369,7 @@ function Experiment({ stage }: { stage: number }) {
             {paused ? "Quét lát" : "Dừng quét"}
           </button>
           <span>12 mm/s · đến biên thì dừng</span>
-        </div>
+        </LabControls>
       )}
       <p className={styles.probe} data-probe={probe.join(",")}>
         Probe (mm): {probe.map((v) => v.toFixed(3)).join(" / ")} · Camera:{" "}
@@ -386,7 +387,7 @@ function Experiment({ stage }: { stage: number }) {
       {stage < 6 && stage >= 4 && data && <Inspector data={data} probe={probe} stage={stage} />}
       {stage < 6 && stage >= 5 && data && <Histogram data={data} />}
       {stage >= 9 && (
-        <div className="lab-controls">
+        <LabControls title="Kiểm chứng">
           <button
             type="button"
             disabled={!data || loading}
@@ -405,7 +406,7 @@ function Experiment({ stage }: { stage: number }) {
             Kiểm volume và nội suy
           </button>
           <output aria-live="polite">{validation}</output>
-        </div>
+        </LabControls>
       )}
       {reduced && (
         <p>Reduced motion đang bật: quét tự động tắt, điều khiển bằng tay vẫn dùng được.</p>

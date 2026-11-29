@@ -31,6 +31,7 @@ inline std::string renderWorkload(const PlaygroundConfig& config, const ViewStyl
         << " palette=" << display.palette << " opacity=" << display.opacity << " size=" << display.pointSize
         << " exposure=" << display.exposure << " boost=" << display.densityBoost
         << " clip_axis=" << display.clipAxis << " clip_offset=" << display.clipOffset
+        << " slice_halfwidth=" << display.sliceHalfWidth
         << " probe_highlight=" << display.showProbe
         << " probe_center=" << display.probeCenter.x << ',' << display.probeCenter.y << ',' << display.probeCenter.z
         << " probe_radius=" << display.probeRadius;
@@ -60,7 +61,15 @@ inline std::string renderWorkload(const PlaygroundConfig& config, const ViewStyl
 inline void writeProbeMetrics(std::ostream& output, const GpuProbe& probe, bool current) {
     if (current) {
         output << " probe_state=current probe_gpu_ms=" << probe.gpuMs()
-            << " probe_examined=" << probe.values()[0] << " probe_invalid=" << probe.values()[21];
+            << " probe_examined=" << probe.values()[0] << " probe_invalid=" << probe.values()[21]
+            << " probe_accepted=" << probe.values()[1] << " probe_visible=" << probe.values()[2]
+            << " probe_in_region=" << probe.values()[3] << " probe_intersection=" << probe.values()[20]
+            << " radial_bins=";
+        for (int i = 4; i < 20; ++i) {
+            if (i != 4)
+                output << ',';
+            output << probe.values()[i];
+        }
     } else if (probe.busy()) {
         output << " probe_state=pending";
     } else {

@@ -1,56 +1,62 @@
 import { InteractiveLab } from "@/components/labs/interactive-lab";
+import { CourseWorkFile } from "@/components/voxel-work-file";
 
-# Để cát trượt sang bên và tạo thành đống
+Dự kiến 60 phút: đọc 10 phút, viết 30 phút, chạy và kiểm 20 phút.
 
 ## Vấn đề cần giải quyết
 
-Ở Bài 3, một ô cát dừng ngay khi phía dưới bị chặn. Đó là lý do nó xếp thành cột trên bệ. Ta sẽ cho nó thử hai ô chéo dưới, nhưng vẫn dừng ngay sau **lần di chuyển đầu tiên thành công**.
-
-Có một câu hỏi cần trả lời cùng lúc: nếu cả trái và phải đều trống, ta chọn bên nào trước? Chọn cố định một phía sẽ để lại dấu vết trong hình cuối.
+Cho cát rơi xuống một hòn đá rộng đúng một ô. Ở bài trước, hạt sẽ nằm thăng bằng trên đỉnh mãi mãi, dù hai bên đều trống. Ta muốn nó trượt sang bên, nhưng bên nào? Nếu luôn thử trái trước, bạn vừa lén thêm một ưu tiên vào cả thế giới.
 
 ## Hiểu ý tưởng trước khi viết code
 
-Các đích được thử theo thứ tự: xuống thẳng, chéo ưu tiên, chéo còn lại. `direction` chỉ là `−1` hoặc `+1`. Hai đích chéo là:
-
-$$p_1=(x+direction,y+1),\qquad p_2=(x-direction,y+1).$$
-
-Ta luân phiên chiều quét ngang qua mỗi tick và chọn hướng chéo ưu tiên theo parity `x+y+tick`. Hai lựa chọn này làm hai việc khác nhau: chiều quét quyết định ô nào được xét trước; hướng ưu tiên quyết định một ô thử đích nào trước.
+Có hai quyết định khác nhau. **Thứ tự duyệt** cho biết hạt nào được xét trước khi hai hạt cùng muốn một chỗ trống. **Thứ tự thử đích** cho biết một hạt cụ thể sẽ chọn bên nào nếu cả hai bên đều trống. Trên giấy, vẽ hai hạt ở `(1,1)` và `(3,1)` cùng muốn xuống `(2,2)`. Dù hai hạt hoàn toàn giống nhau, ô đó không thể nhận cả hai.
 
 <InteractiveLab demo="falling-sand" mode="sand-4" />
 
-Đặt cát phía trên mép bệ rồi tiến từng tick. Lưới có thể tạo ra sườn nghiêng từ các bước đơn giản, nhưng **không đảm bảo đối xứng hoàn toàn**. Đảo chiều không biến cập nhật tại chỗ thành một thuật toán độc lập thứ tự.
+Dùng một bệ ngắn và vài hạt để nhìn số phận của từng hạt. Ta đang sửa quy tắc cập nhật tại chỗ, chưa có thêm gió, ma sát hay xác suất ngẫu nhiên.
 
 ## Viết code từng bước
 
-### 1. Đảo thứ tự cột mà không đổi row-major index
+### 1. Đảo chiều quét ngang nhưng không lật lưới
 
-Trước vòng duyệt, thêm:
+Tiếp tục từ `work/include/rules.hpp` bài 03. Tick chẵn quét từ trái; tick lẻ quét từ phải. Hàng vẫn được xét từ dưới lên.
 
-```cpp title="include/rules.hpp — chọn chiều quét cho tick hiện tại"
+{/* snippet include/rules.hpp#sand-reverse */}
+
+```cpp title="include/rules.hpp — Chọn chiều quét của tick này"
 bool reverseColumns = grid.tick % 2U != 0;
 ```
 
-Trong vòng `column`, thay phần xác định `x` bằng:
+Biến `column` đếm lượt duyệt. Khi cần đi ngược, chuyển lượt đó thành tọa độ `x` bằng `width - 1 - column`. Không đảo cả vector và không đổi công thức `index`: màn hình sẽ cho thấy cùng một bức tường, chỉ thứ tự được xét là khác.
 
-```cpp title="include/rules.hpp — ánh xạ lượt duyệt tới tọa độ"
-int x = column;
+{/* snippet include/rules.hpp#sand-column */}
+
+```cpp title="include/rules.hpp — Chuyển lượt thứ nhất thành ô ở mép phải khi quét ngược"
 if (reverseColumns) {
     x = grid.width - 1 - column;
 }
 ```
 
-`column` vẫn đi từ 0 tới `width−1`. Chỉ tọa độ được xét đổi chiều; mảng `cells` không bị lật và công thức index vẫn giữ nguyên. Tick chẵn bắt đầu bên trái, tick lẻ bắt đầu bên phải.
+### 2. Quyết định ô chéo nào được thử trước
 
-### 2. Thử các đích theo thứ tự
+Khởi đầu với `direction = -1`. Đổi nó thành `+1` theo tính chẵn lẻ của `x + y + tick`. Hai ô kề nhau có thể ưu tiên hai phía khác nhau ngay **trong cùng tick**. Với cùng lưới và cùng tick, chạy lại vẫn cho cùng kết quả.
 
-Trong phần xử lý hạt, giữ lời gọi rơi thẳng từ bài trước rồi thêm hai nhánh chéo:
+{/* snippet include/rules.hpp#sand-pick-side */}
 
-```cpp title="include/rules.hpp — xuống trước, chéo sau"
-bool moved = tryMove(grid, x, y, x, y + 1);
+```cpp title="include/rules.hpp — Tách hướng thử của hạt khỏi chiều quét hàng"
 int direction = -1;
 if ((static_cast<std::uint32_t>(x + y) + grid.tick) % 2U != 0) {
     direction = 1;
 }
+```
+
+### 3. Chỉ thử chéo nếu chưa rơi thẳng
+
+Giữ lệnh thử `(x,y+1)` của bài 03. Thêm hai phép thử sau nó, mỗi lần đều đọc lại `moved`. Một hạt đã tìm được chỗ không có lý do gì thử tiếp. Nếu cả hai ô chéo đều bị bít, hạt nằm lại.
+
+{/* snippet include/rules.hpp#sand-diagonals */}
+
+```cpp title="include/rules.hpp — Hai lối thoát theo thứ tự ưu tiên"
 if (!moved) {
     moved = tryMove(grid, x, y, x + direction, y + 1);
 }
@@ -59,30 +65,28 @@ if (!moved) {
 }
 ```
 
-Nếu bước xuống đã thành công, hai nhánh còn lại không chạy. Ô nguồn lúc này có thể đã trống; tiếp tục dùng nó như thể vẫn còn hạt cát sẽ là sai logic. Cờ moved bảo vệ các lần xét sau, còn biến `moved` giữ thứ tự các lựa chọn trong lần xét hiện tại.
+Mốc này chỉ đổi một tệp:
 
-### 3. Giữ nguyên kiểm biên và phép swap
-
-Không clamp `x+direction` vào biên. `tryMove` đã trả `false` cho tọa độ ngoài lưới; nó sẽ thử đích còn lại. Clamp có thể biến một đích không hợp lệ thành chính ô nguồn hoặc làm đống cát dính vào vách theo một luật khác.
-
-Ở đây ta chỉ kiểm **ô đích** chéo. Ta không kiểm đường đi của một hạt tròn qua khe giữa hai vật cản. Vì thế cách đặt tường một ô có thể cho những lối đi khác với mô phỏng va chạm hình học liên tục. Luật này cần được nói rõ, không sửa bằng một epsilon tùy ý.
+<CourseWorkFile project="46" step={4} path="include/rules.hpp" />
 
 ## Ghép các phần lại
 
-Không sửa cách render hoặc input ở bài này. `stepGrid` vẫn được main gọi đúng một lần khi bấm N. Phần cuối vòng lặp vẫn tăng `stats.swaps` nếu biến `moved` là true, rồi `grid.tick` tăng một lần khi toàn lưới đã được xét.
-
-Build `project_46_checkpoint_4`. Tạo một cột cát trên bệ: thay vì chỉ đứng ở chỗ chạm bệ, nó bắt đầu trượt theo hai cạnh. Đổi màu hoặc resize không được làm thay đổi lựa chọn đích.
+Build lại `project_46_work`, xóa cảnh, đặt một ô tường và một hạt ngay trên nó ở giữa lưới. Sau một tick, hạt phải ở một trong hai ô chéo **cùng hàng với tường**. Rải thêm cát lên một bệ rộng: những hạt bị chắn sẽ trượt ra rìa và hình thành sườn đống.
 
 ## Thử làm sai để hiểu đúng
 
-1. Đặt `direction=1` cố định. Reset về cùng cảnh rồi chạy lại số tick như trước để so sánh, không so hai cảnh đã tiến khác nhau.
-2. Giữ chiều quét trái sang phải ở mọi tick. Tạo hai ô cát cùng tranh một ô chéo trống; bên được xét trước có thể thắng. Cả hai kết quả vẫn có thể bảo toàn số cát.
-3. Bỏ điều kiện `if (!moved)` ở các nhánh chéo. Theo dõi biến `(x,y)` sau swap đầu để thấy vì sao một chuỗi lời gọi không có điều kiện không tương đương “thử lần lượt”.
+### Thí nghiệm 1 — Bỏ một đường thoát
+
+Dùng một hạt và bịt ô chéo ưu tiên, giữ ô chéo bên kia trống. Tạm bỏ phép thử chéo thứ hai. Hạt sẽ đứng lại trái với dự đoán; khôi phục phép thử và chạy lại trên đúng bố trí đó.
+
+### Thí nghiệm 2 — Ưu tiên một bên mãi
+
+Khóa `direction = -1` trong `work/` nhưng giữ quy tắc đảo chiều quét. Đặt lại cùng hạt trên cùng bệ; so hướng của đường trượt chứ đừng đòi mọi đống đối xứng. Sau đó khôi phục tính chẵn lẻ trước bài 05.
 
 ## Tự kiểm tra kết quả
 
-Ô cát thử xuống trước khi thử chéo. Nếu một đích chéo bị chặn, nó vẫn thử bên còn lại. Không có hạt nào được cập nhật lần hai trong tick; số cát/tường giữ nguyên. Hai lần chạy cùng mảng ban đầu và tick ban đầu cho cùng kết quả, nhưng không cần trùng khi cố ý đổi thứ tự quét.
+Một ô trống ngay dưới luôn được ưu tiên hơn hai ô chéo. Bạn có thể chỉ ra chỗ quyết định “hạt nào trước” và chỗ quyết định “bên nào trước”; đảo một trong hai không biến bộ cập nhật tại chỗ thành bộ cập nhật đồng thời.
 
 ## Bài tập mở rộng
 
-Tạo hai bệ lệch nhau để dòng cát phải đổi đường. Ghi lại luật ưu tiên bạn đang dùng, rồi sang [bài 5 — nước và đổi chỗ](/projects/falling-sand/05-nuoc-va-doi-cho). Ta sẽ thêm một vật liệu có thể bị cát đẩy đi, chứ không chỉ đi vào chỗ trống.
+Làm một hốc chỉ có một lối chéo ra. Hãy đoán liệu hạt trong đó có thể đứng yên khi lối vẫn trống không. [Bài tiếp: nước có thêm một lối mà cát không có](/projects/falling-sand/05-nuoc-va-doi-cho).

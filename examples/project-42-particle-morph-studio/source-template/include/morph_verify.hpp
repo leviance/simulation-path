@@ -34,6 +34,55 @@ inline void waitForGpu(GlApi &gl) {
     gl.DeleteSync(fence);
 }
 
+#if LAB_CHECKPOINT >= 10
+// Cùng một đích phải vẽ ra cùng một con tàu ngay cả khi từng ID chọn đường khác.
+inline void verifyTargetImage(App &app, GlApi &gl) {
+    const auto previousTimeline = app.timeline;
+    const auto previousView = app.view;
+    const bool hadPanel = app.panelVisible();
+    app.showPanel(false);
+    app.timeline.scrub(1.0);
+    app.view.heatmap = false;
+    app.view.paths = false;
+    app.view.grid = false;
+    const auto readTarget = [&](Matching matching) {
+        app.view.matching = matching;
+        app.forceUpdate();
+        app.draw();
+        GLint box[4]{};
+        gl.GetIntegerv(GL_VIEWPORT, box);
+        if (box[2] <= 0 || box[3] <= 0)
+            throw std::runtime_error("Verification needs a drawable framebuffer");
+        const int width = std::min(960, box[2]);
+        const int height = std::min(580, box[3]);
+        std::vector<std::uint8_t> pixels(static_cast<std::size_t>(width) * height * 4);
+        gl.ReadPixels((box[2] - width) / 2, (box[3] - height) / 2, width, height, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
+        return pixels;
+    };
+    const auto random = readTarget(Matching::random);
+    const auto spatial = readTarget(Matching::spatial);
+    std::size_t lit = 0;
+    std::size_t different = 0;
+    for (std::size_t pixel = 0; pixel < random.size(); pixel += 4) {
+        if (std::max({random[pixel], random[pixel + 1], random[pixel + 2]}) > 60)
+            ++lit;
+        for (int channel = 0; channel < 3; ++channel) {
+            if (std::abs(int(random[pixel + channel]) - int(spatial[pixel + channel])) > 12) {
+                ++different;
+                break;
+            }
+        }
+    }
+    if ((app.status().drawn >= 4096 && lit < 150) || different > 20 + lit / 30)
+        throw std::runtime_error("Reordering target IDs changed the endpoint image or the specimen was invisible");
+    std::cout << "ENDPOINT FRAME PASS lit=" << lit << " differing=" << different << '\n';
+    app.view = previousView;
+    app.timeline = previousTimeline;
+    app.showPanel(hadPanel);
+    app.forceUpdate();
+}
+#endif
+
 inline void verifyGpu(App &app, GlApi &gl) {
 #if LAB_CHECKPOINT >= 7
     if (!app.gpu() || !app.compute())
@@ -54,10 +103,12 @@ inline void verifyGpu(App &app, GlApi &gl) {
                         const auto count = std::min(16384U, data.settings.count - first);
                         const auto actual = app.gpu()->readCurrent(first, count);
                         for (std::uint32_t offset = 0; offset < count; ++offset) {
+                            // [snippet check-record]
                             const std::uint32_t id = first + offset;
                             const Vec3 expected = positionAt(data, id, t, matching, easing, path);
                             if (!finite(xyz(actual[offset])) || length(xyz(actual[offset]) - expected) > 8e-5 || actual[offset].w != static_cast<float>(id))
                                 throw std::runtime_error("GPU position or sample ID differs at " + std::to_string(id));
+                            // [/snippet check-record]
                             if (t == 0.0) {
                                 const auto &endpoint = data.source[id];
                                 if (actual[offset].x != endpoint.x || actual[offset].y != endpoint.y || actual[offset].z != endpoint.z)
@@ -74,14 +125,19 @@ inline void verifyGpu(App &app, GlApi &gl) {
                             ++comparisons;
                         }
                     }
+                    // [snippet check-tail]
                     const auto sentinel = app.gpu()->readCurrent(data.settings.count, 1);
                     if (!(sentinel.front() == tailCanary))
                         throw std::runtime_error("A tail invocation overwrote the canary");
+                    // [/snippet check-tail]
                 }
             }
         }
     }
     std::cout << "GPU MORPH PASS N=" << data.settings.count << " compared=" << comparisons << " combinations=48 tail=INTACT\n";
+#if LAB_CHECKPOINT >= 10
+    verifyTargetImage(app, gl);
+#endif
     app.forceUpdate();
 #else
     (void)app;

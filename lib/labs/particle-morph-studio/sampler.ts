@@ -12,6 +12,7 @@ import {
   type Vec3,
 } from "./math.ts";
 import type { Mesh } from "./mesh.ts";
+import { paintFace } from "./surface-paint.ts";
 
 export const histogramBins = 16;
 export const triangleArea = (a: Vec3, b: Vec3, c: Vec3) =>
@@ -22,6 +23,7 @@ export class AreaDistribution {
   readonly cumulative: number[] = [];
   readonly triangleIds: number[] = [];
   readonly triangleBins: number[] = [];
+  readonly paint: number[] = [];
   total = 0;
   constructor(mesh: Mesh) {
     this.mesh = mesh;
@@ -52,6 +54,7 @@ export class AreaDistribution {
         histogramBins - 1,
       );
       this.triangleBins[index] = bin;
+      this.paint[index] = paintFace(mesh, index, a, b, c);
       this.expected[bin] += area;
     }
     if (!Number.isFinite(this.total) || this.total <= 0)
@@ -84,6 +87,7 @@ export class AreaDistribution {
     return {
       position: add(add(scale(a, weights[0]), scale(b, weights[1])), scale(c, weights[2])),
       triangle,
+      color: this.paint[triangle],
       bin: this.triangleBins[triangle],
     };
   }

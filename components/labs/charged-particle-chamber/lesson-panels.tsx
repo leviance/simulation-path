@@ -1,5 +1,6 @@
 "use client";
 
+import { LabControls } from "@/components/labs/lab-controls";
 import { useState } from "react";
 import { LabReadout } from "../lab-shared";
 import { forceParts, type ChamberView } from "@/lib/labs/charged-particle-chamber/controller";
@@ -80,20 +81,22 @@ export default function LessonPanels({ state }: { state: ChamberView }) {
       )}
       {["chamber-budget", "chamber-compute", "charged-chamber"].includes(state.mode) && (
         <>
-          <label className="lab-hint">
-            Giới hạn SSBO GIẢ ĐỊNH (không đọc GPU của bạn)
-            <select
-              aria-label="Giới hạn SSBO giả định"
-              value={blockMiB}
-              onChange={(event) => setBlockMiB(Number(event.target.value))}
-            >
-              {[16, 128, 256].map((value) => (
-                <option value={value} key={value}>
-                  {value} MiB
-                </option>
-              ))}
-            </select>
-          </label>
+          <LabControls title="Ước lượng bộ nhớ">
+            <label>
+              Giới hạn SSBO GIẢ ĐỊNH (không đọc GPU của bạn)
+              <select
+                aria-label="Giới hạn SSBO giả định"
+                value={blockMiB}
+                onChange={(event) => setBlockMiB(Number(event.target.value))}
+              >
+                {[16, 128, 256].map((value) => (
+                  <option value={value} key={value}>
+                    {value} MiB
+                  </option>
+                ))}
+              </select>
+            </label>
+          </LabControls>
           <LabReadout
             items={[
               {
@@ -114,18 +117,20 @@ export default function LessonPanels({ state }: { state: ChamberView }) {
       )}
       {state.mode === "chamber-compute" && (
         <>
-          <label className="lab-hint">
-            Bước tiếp theo đọc buffer bằng cách nào?
-            <select
-              aria-label="Consumer sau compute"
-              value={consumer}
-              onChange={(event) => setConsumer(event.target.value)}
-            >
-              <option value="shader">Compute/vertex shader đọc SSBO</option>
-              <option value="readback">CPU dùng glGetBufferSubData</option>
-              <option value="fence">Chỉ chờ fence?</option>
-            </select>
-          </label>
+          <LabControls title="Đọc kết quả tính">
+            <label>
+              Bước tiếp theo đọc buffer bằng cách nào?
+              <select
+                aria-label="Consumer sau compute"
+                value={consumer}
+                onChange={(event) => setConsumer(event.target.value)}
+              >
+                <option value="shader">Compute/vertex shader đọc SSBO</option>
+                <option value="readback">CPU dùng glGetBufferSubData</option>
+                <option value="fence">Chỉ chờ fence?</option>
+              </select>
+            </label>
+          </LabControls>
           <p className="lab-hint">
             {consumer === "shader"
               ? "GL_SHADER_STORAGE_BARRIER_BIT: consumer là shader đọc storage buffer."

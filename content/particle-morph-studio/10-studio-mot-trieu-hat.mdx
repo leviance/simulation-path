@@ -1,52 +1,44 @@
 import { InteractiveLab } from "@/components/labs/interactive-lab";
+import { CourseWorkFile } from "@/components/voxel-work-file";
 
-# Hoàn thiện studio một triệu hạt
+# Bàn giao xưởng điêu khắc một triệu hạt
 
-Thời gian gợi ý: đọc 20 phút, tự hoàn thiện 35 phút, kiểm 25 phút. Thời gian compiler và tải dependency không nằm trong các mốc này.
+Thời gian gợi ý: 85 phút để đọc, thực hành và thử lại.
 
-## Ta cần giải quyết điều gì?
+## Vấn đề cần giải quyết
 
-Ta đã có các phần riêng, nhưng sản phẩm cuối không được chỉ là một ảnh đẹp hoặc một dispatch nhỏ rồi ghi “có thể mở rộng”. Bài này ghép chúng thành một studio có thể điều khiển, rồi kiểm rằng một triệu record thực sự được cập nhật và vẽ.
-
-Bạn có thể tải `final/` và đọc toàn bộ mã trong trình đọc source của bài. `src/main.cpp` là điểm vào; các tệp include chia sampler, mapping, timeline, job, GPU và UI theo trách nhiệm. Không cần ghép lại các đoạn trích trong MDX để có một chương trình chạy được.
+Nếu còn sót đúng một hạt trong một triệu hạt, bạn sẽ không bắt được bằng mắt. Ngược lại, tất cả con số đều đúng vẫn chưa đủ nếu đầu hành trình không đọc ra vỏ ốc hoặc cuối hành trình không thấy rõ thân và hai cánh tàu. Ta cần nghiệm thu cả hình lẫn dữ liệu.
 
 ## Hiểu ý tưởng trước khi viết code
 
-Các phần nối với nhau theo thứ tự:
+Giữ camera, seed, số hạt và cặp hình cố định khi chụp ba mốc. Ở đầu, tìm miệng và vòng xoắn của vỏ; ở giữa, tạm dừng để xem từng làn hạt rời bề mặt; ở cuối, tìm mũi, hai cánh và buồng lái Kestrel. Xoay camera một chút: đây phải là một vật ba chiều, không phải hai ảnh được hòa mờ.
 
-1. STAGED được kiểm cấu hình, capability và budget.
-2. CPU chuẩn bị một Prepared có source/target/path, hai mapping và generation riêng.
-3. GPU nhận đủ candidate buffers rồi mới thay ACTIVE.
-4. Model time quyết định CURRENT; vertex shader đọc chính CURRENT để vẽ N điểm.
-5. Job kiểm riêng đọc lại dữ liệu theo batch; vòng frame bình thường không readback toàn mảng.
+Khi thử hai cách ghép, hãy so ảnh gốc tại cùng t=1 chứ không chỉ đọc thông số: thứ tự vẽ có thể khác, nhưng vật liệu và dáng tàu phải giữ nguyên. Phép verify của bản hoàn chỉnh đọc framebuffer để phát hiện trường hợp các ID đều tới đúng chỗ nhưng màu đích bị gắn sai.
 
-Final mặc định `N=1.000.003`, không phải một triệu bản sao của cùng vài điểm. N lẻ còn buộc dispatch có 189 lanes dư, giúp kiểm tail guard. Năm triệu nằm trong miền cấu hình mở rộng, nhưng capability, budget và allocation vẫn có quyền từ chối.
+Lấy N=1.000.003 thay vì một số tròn chia hết cho 256. Đọc ngược buffer do compute vừa ghi; với mỗi ID, tính lại tọa độ tham chiếu trên CPU. Kiểm riêng điểm đầu/điểm cuối và ô canh ở N. Đọc theo lô trong chế độ verify, không đem việc đọc cả buffer vào mỗi khung hình.
 
 <InteractiveLab demo="particle-morph-studio" mode="showcase" />
 
-Chọn một cặp hình, giữ seed rồi so A/B ở giữa. Về hai đầu để nhận ra mô hình. Canvas giới hạn 4.096 mẫu CPU; các con số GPU dưới đây phải lấy từ native, không suy từ lab này.
+## Viết code từng bước
 
-## Bắt tay xây dựng
+### 1. Chọn cỡ mặc định mà nhóm cuối không đầy
 
-### 1. Nối cấu hình đầu vào với app đầy đủ
+Con số mặc định là số hạt thật phải chuẩn bị, tính và vẽ. Mốc năm triệu là tùy chọn phụ thuộc phần cứng, không lấy làm lý do bỏ kiểm ngân sách hay âm thầm vẽ ít đi.
 
-Sau khi tạo window/context và đọc capabilities, `main.cpp` khởi tạo phần còn lại:
+{/* snippet include/morph_settings.hpp#scale-limits */}
 
-```cpp title="src/main.cpp — một nơi nối cấu hình vào ứng dụng"
-App app(window, gl, caps);
-app.view = options.view;
-app.timeline.scrub(options.phase);
-app.timeline.paused = !options.play;
-app.start(options.settings);
+```cpp title="include/morph_settings.hpp — Chọn cỡ mặc định mà nhóm cuối không đầy"
+constexpr std::uint32_t maximumCount = 5000000;
+constexpr std::uint32_t defaultCount = 1000003;
 ```
 
-Vòng lặp poll event trước advance/draw. Một số tùy chọn CLI cho phép chạy kiểm có giới hạn; bỏ giới hạn chỉ dành cho lúc người dùng chủ động chạy ứng dụng bình thường. `--frames` đếm frame sau khi ACTIVE sẵn sàng, không chụp nhầm màn hình sàn khi preparation chưa xong.
+### 2. Đọc mỗi lần một khoảng ID có giới hạn
 
-### 2. So toàn mảng, không chỉ vài probe
+readCurrent nhận first và count. Kiểm first+count trước khi lấy byte offset; dành quyền đọc ô N cho bài kiểm canary. Phải đồng bộ kết quả GPU của lượt cần kiểm, không dùng một bản CPU đã có sẵn để chứng minh GPU đúng.
 
-`verifyGpu` chạy hai mapping × hai easing × ba path × bốn t, tổng 48 tổ hợp. Mỗi tổ hợp có fence, deadline và readback từng phần:
+{/* snippet include/morph_gpu.hpp#read-batch */}
 
-```cpp title="include/morph_gpu.hpp — chỉ đọc một batch hợp lệ"
+```cpp title="include/morph_gpu.hpp — Đọc mỗi lần một khoảng ID có giới hạn"
 std::vector<Vec4> readCurrent(std::uint32_t first, std::uint32_t count) const {
     if (count == 0 || count > 16384 || static_cast<std::uint64_t>(first) + count > static_cast<std::uint64_t>(data_->settings.count) + 1)
         throw std::invalid_argument("Readback batch is outside the declared buffer");
@@ -59,53 +51,84 @@ std::vector<Vec4> readCurrent(std::uint32_t first, std::uint32_t count) const {
 }
 ```
 
-Job đi từ `first=0` tới cuối mảng, mỗi lần đọc `min(16384,N-first)` record. Với từng ID, nó gọi `positionAt` làm đối chiếu CPU, kiểm vị trí hữu hạn, khoảng sai lệch và field ID. Tolerance `8e-5` dành cho vị trí trung gian khi CPU double và GPU float khác cách làm tròn. Endpoints còn được so từng thành phần để yêu cầu chép chính xác. Canary phải nguyên; một lần kiểm timeout/cancel hoặc chưa hết N record không được in PASS.
+### 3. Đối chiếu với phép tính tham chiếu
 
-So CPU/GPU chứng minh hai implementation khớp nhau trên dữ liệu ấy. Nó không thay fixture thống kê của sampler, kiểm permutation hay đánh giá hình ảnh. Ta cần các loại bằng chứng riêng.
+Mỗi record phải mang ID nguồn, tọa độ hữu hạn và nằm trong ngưỡng sai số với vị trí CPU. Ở hai đầu, dữ liệu đã có ngay trong buffer: so trực tiếp giúp bắt cả những sai lệch quá nhỏ để nhìn thấy.
 
-### 3. Giữ đường xuất bản và scale có thể tái lập
+{/* snippet include/morph_verify.hpp#check-record */}
 
-```cpp title="include/morph_settings.hpp — mức mặc định và mở rộng của final"
-constexpr std::uint32_t maximumCount = 5000000;
-constexpr std::uint32_t defaultCount = 1000003;
+```cpp title="include/morph_verify.hpp — Đối chiếu với phép tính tham chiếu"
+const std::uint32_t id = first + offset;
+const Vec3 expected = positionAt(data, id, t, matching, easing, path);
+if (!finite(xyz(actual[offset])) || length(xyz(actual[offset]) - expected) > 8e-5 || actual[offset].w != static_cast<float>(id))
+    throw std::runtime_error("GPU position or sample ID differs at " + std::to_string(id));
 ```
 
-Budget không được nâng chỉ để hợp thức hóa một allocation lỗi. Nếu máy không đủ, giữ ACTIVE và báo lý do. Nếu thử năm triệu, hãy ghi rõ đã update, đã draw hay đã kiểm toàn state; ba phát biểu không tự đồng nghĩa.
+### 4. Nhìn sang ô ngay sau phần tử cuối
 
-## Chạy thử và quan sát
+Hạt hợp lệ cuối cùng là N-1. Ô N được cấp phát có chủ đích và chứa một giá trị canh; nếu nó đổi sau dispatch có nghĩa một lượt dư đã ghi ra ngoài miền hạt. Canary không thay được guard hoặc phép kiểm từng ID.
 
-Giải nén ZIP vào một thư mục mới. Không cần Node.js để build C++. Trên Visual Studio:
+{/* snippet include/morph_verify.hpp#check-tail */}
+
+```cpp title="include/morph_verify.hpp — Nhìn sang ô ngay sau phần tử cuối"
+const auto sentinel = app.gpu()->readCurrent(data.settings.count, 1);
+if (!(sentinel.front() == tailCanary))
+    throw std::runtime_error("A tail invocation overwrote the canary");
+```
+
+### 5. Xuất cùng một tác phẩm ở những thời điểm do ta chọn
+
+Ở chế độ xuất chuỗi hình, lấy t từ số thứ tự ảnh, không lấy từ FPS. Gọi scrub trước khi vẽ frame và chỉ bắt đầu khi ACTIVE đã sẵn sàng; nhờ vậy ảnh 000 là vỏ ốc và ảnh 120 là tàu dù máy vẽ nhanh hay chậm.
+
+{/* snippet src/main.cpp#film-strip */}
+
+```cpp title="src/main.cpp — Xuất cùng một tác phẩm ở những thời điểm do ta chọn"
+if (!options.strip.empty() && app.ready())
+    app.timeline.scrub(static_cast<double>(readyFrames) / 120.0);
+```
+
+### Áp dụng vào mã của bạn
+
+Nâng số mẫu mặc định ở Settings sau khi đã có guard. Thêm đường kiểm và xuất hình trong các tệp dưới đây; chỉ chạy chúng khi người dùng yêu cầu, không thêm chi phí cho mỗi khung hình bình thường.
+
+<CourseWorkFile project="42" step={10} path="include/morph_settings.hpp" />
+
+<CourseWorkFile project="42" step={10} path="include/morph_verify.hpp" />
+
+<CourseWorkFile project="42" step={10} path="src/main.cpp" />
+
+## Ghép các phần lại
+
+Xong bài này, thư mục `work/` là mã hoàn chỉnh của bạn. Trong cùng ZIP, `final/` là bản đối chiếu có cả shader; không cần chắp các đoạn trích rời vào một main.cpp mới. Build chương trình và bộ test từ thư mục gốc của ZIP, sau đó mới chạy chế độ verify GPU trên máy hỗ trợ OpenGL 4.3.
 
 ```powershell
-cmake -S . -B build -DBUILD_CHECKPOINTS=ON -DBUILD_TESTING=ON
-cmake --build build --config Release --parallel 2
-ctest --test-dir build -C Release --output-on-failure --timeout 15
-.\build\Release\project_42_final.exe --hidden --verify --count 1000003
-.\build\Release\project_42_final.exe --seconds 120
+cmake --build build-work --config Release --target project_42_work --parallel 1
+.\build-work\Release\project_42_work.exe --source shell --target kestrel --count 1000003 --t 0
+cmake --build build-work --config Debug --target project_42_tests --parallel 1
+ctest --test-dir build-work -C Debug -L learner --no-tests=error --output-on-failure --timeout 45
+cmake --build build-work --config Release --target project_42_tests --parallel 1
+ctest --test-dir build-work -C Release -L learner --no-tests=error --output-on-failure --timeout 45
+.\build-work\Release\project_42_work.exe --hidden --verify --count 1000003
 ```
 
-Với generator một cấu hình, đặt `CMAKE_BUILD_TYPE` khi configure và bỏ `Release` khỏi đường dẫn chạy. Test CPU không cần window; nhánh `--verify` vẫn cần context OpenGL 4.3 dù cửa sổ ẩn.
+Muốn lưu ảnh để đối chiếu, chọn ba tên PNG **chưa tồn tại**. Các lệnh sau dùng bản C++ của chính bạn; đây không phải ảnh Canvas. Chụp cả ba ở cùng cấu hình.
 
-Ở N=1.000.003, một lượt kiểm đầy đủ phải báo 48.000.144 record đã so, tail nguyên và drawn=1.000.003 khi renderer chạy. Bảng payload phải cộng thành 72.000.232 byte, gồm canary. Log nêu GPU/driver và chi phí preparation, không chỉ thời gian shader.
+```powershell
+.\build-work\Release\project_42_work.exe --hidden --frames 1 --beauty --matching spatial --t 0 --capture shell.png
+.\build-work\Release\project_42_work.exe --hidden --frames 1 --beauty --matching spatial --t 0.5 --capture flow.png
+.\build-work\Release\project_42_work.exe --hidden --frames 1 --beauty --matching spatial --t 1 --capture kestrel.png
+```
 
-Trong cửa sổ, thử Space/Pause, Home/End, reverse/loop; đổi M/E/C tại một t cố định; orbit/pan/zoom trong lúc candidate đang làm; Apply nhanh hai cấu hình rồi X; kiểm nhãn ACTIVE. Buông kéo ở ngoài cửa sổ và chuyển focus không được để camera hoặc timeline bị kẹt. Phép kiểm sự kiện tự động không được ghi thành “đã thử chuột thật”.
+## Thử làm sai để hiểu đúng
 
-## Thử tạo lỗi
+Trong bản nháp, cố ý cho shader dừng sớm ở ID cuối hợp lệ, không viết ra ngoài buffer. Hình có thể vẫn tưởng như hoàn chỉnh. Chạy verify để thấy vì sao xem ảnh và kiểm một vài ID mẫu là chưa đủ. Khôi phục guard đúng rồi build lại trước khi chụp.
 
-Ở preset nhỏ, chỉ công bố nhãn generation mới nhưng giữ một buffer cũ. Hình có thể vẫn nhận ra, nhưng kiểm ID/endpoint sẽ trượt. Sau đó thử bỏ một nhóm dispatch ở cuối: vài ID đầu vẫn đúng, vì vậy chỉ đọc probe đầu mảng là không đủ.
+## Tự kiểm tra kết quả
 
-Không cố tình tạo truy cập ngoài mảng ở scale lớn. Sửa bản thực hành nhỏ, có canary và watchdog; khôi phục trước khi chạy mốc một triệu.
+Giữ nguyên góc nhìn và bộ hạt, rồi chụp ba khung hình ở đầu, giữa và cuối. Khi đổi cách ghép, ảnh giữa phải khác, còn hai hình ở đầu và cuối phải giữ nguyên. Chạy CTest trên `work/` ở cả Debug lẫn Release. Với bản GPU, dùng `--verify` để kiểm vị trí, ID và ô nhớ canh cuối mảng. Khi giới thiệu sản phẩm, hãy ghi số hạt mà chính máy bạn đã vẽ được.
 
-## Checklist hoàn thành
+## Bài tập mở rộng
 
-- Có đủ sphere/torus/knot, source/target và A/B thật; sampling đúng cùng chế độ thiên lệch được phân biệt.
-- t=0/1 đúng, Pause giữ model time, cùng tổng dt cho cùng kết quả.
-- N=1.000.003 được compute cập nhật và DrawArrays vẽ thật; kiểm toàn record và tail đạt.
-- Candidate/cancel/invalid giữ last-good và đúng nhãn; capability/memory/deadline có hiệu lực.
-- Starter, 10 checkpoint, final, shader, README và tests có trong ZIP độc lập. Hồ sơ ghi riêng các loại kiểm và phần chưa kiểm.
+Giữ nguyên mọi thứ trừ matching và tạo hai ảnh ở giữa. Dùng một ID cùng lớp đường đi để giải thích điều thay đổi trong hai ảnh; sau đó thử thay tàu bằng xuyến để xem nhận xét còn đúng không.
 
-## Hướng mở rộng
-
-Thử một quy tắc correspondence khác nhưng giữ cùng input, seed và đại lượng đo. Hoặc lấy một mesh mới rồi chuẩn hóa tọa độ và cập nhật sampler/bounds một cách công khai. Không cần thêm lực để hiệu ứng thú vị hơn.
-
-Bạn đã có sản phẩm hoàn chỉnh để tự biến đổi mô hình, không chỉ một tập công thức. [Tải toàn bộ source Project 42](/downloads/project-42-particle-morph-studio.zip) hoặc trở về [tổng quan và thử thách](/projects/particle-morph-studio) để làm lại mà không nhìn lời giải.
+[Tải toàn bộ mã nguồn Project 42](/downloads/project-42-particle-morph-studio.zip) · [Trở về thử thách đầu học phần](/projects/particle-morph-studio) · [Sang Project 43: Mandelbulb](/projects/mandelbulb-explorer).

@@ -1,4 +1,5 @@
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
+import { progressContentVersions } from "../../course/generated/progress/versions";
 const overview = "/projects/mandelbulb-explorer";
 const lessons = [
   "01-hinh-dau-tien-tu-phep-lap",
@@ -12,61 +13,33 @@ const lessons = [
   "09-hoan-thien-mandelbulb-explorer",
 ];
 test.use({ viewport: { width: 1440, height: 1200 }, deviceScaleFactor: 2 });
-const row = (page: Page, label: string) =>
-  page.getByText(label, { exact: true }).locator("..").locator("dd");
-const generations = (page: Page) => row(page, "Yêu cầu / ACTIVE");
-const configuration = (page: Page) => row(page, "Thông số ACTIVE (không phải input chưa áp dụng)");
-async function open(page: Page, index = 8) {
-  await page.goto(overview + "/" + lessons[index]);
-  const canvas = page.getByLabel("Canvas Project 43: Mandelbulb và chi phí ray marching", {
-    exact: true,
-  });
-  await expect(canvas).toBeVisible();
-  await canvas.scrollIntoViewIfNeeded();
-  await expect(generations(page)).toHaveText(/\d+ \/ \d+/);
-  return canvas;
+async function open(page: Page, index: number) {
+  await page.goto(overview + "/" + lessons[index], { waitUntil: "domcontentloaded" });
+  const gallery = page.locator("[data-native-media]");
+  await expect(gallery).toHaveCount(1);
+  await expect(page.locator("canvas")).toHaveCount(0);
+  return gallery;
 }
-async function signature(canvas: Locator) {
-  return canvas.evaluate((element) => {
-    const sample = document.createElement("canvas");
-    sample.width = 96;
-    sample.height = 64;
-    sample.getContext("2d")!.drawImage(element as HTMLCanvasElement, 0, 0, 96, 64);
-    return sample.toDataURL();
-  });
-}
-async function completed(page: Page, canvas: Locator) {
-  await canvas.scrollIntoViewIfNeeded();
-  await expect(generations(page)).toHaveText(/^(\d+) \/ \1$/);
-  await expect(
-    page.getByRole("progressbar", { name: "Tiến độ refinement Canvas" }),
-  ).toHaveAttribute("value", "1", { timeout: 12000 });
-}
+
 test("Project 43 navigation keeps dark theme, searchable lessons and real code copy", async ({
   page,
   context,
-}, testInfo) => {
+}) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await page.addInitScript(() => {
     localStorage.setItem("simulation-path-theme", "dark");
   });
   await page.goto(overview + "/" + lessons[0]);
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
-  const nativeExample = page.getByRole("img", {
-    name: "Ảnh Mandelbulb 960×540 tính bằng ứng dụng C++/OpenGL",
-    exact: true,
-  });
-  await nativeExample.scrollIntoViewIfNeeded();
-  await expect
-    .poll(() => nativeExample.evaluate((element) => (element as HTMLImageElement).naturalWidth))
-    .toBe(960);
-  await expect
-    .poll(() => nativeExample.evaluate((element) => (element as HTMLImageElement).naturalHeight))
-    .toBe(540);
-  await page.screenshot({ path: testInfo.outputPath("native-reference-on-web.png") });
   const pre = page.locator("figure[data-rehype-pretty-code-figure] [data-code-html] pre").first();
   const code = await pre.locator("code").textContent();
-  expect(code).toContain("sphericalPower");
+  expect((code ?? "").trim().length).toBeGreaterThan(20);
+  await expect(
+    page
+      .locator("figure[data-rehype-pretty-code-figure]")
+      .filter({ hasText: "sphericalPower" })
+      .first(),
+  ).toBeVisible();
   await pre.getByRole("button", { name: "Sao chép đoạn code", exact: true }).click();
   // The Windows clipboard converts LF to CRLF; preserve every other byte of the code.
   await expect
@@ -90,7 +63,7 @@ test("Project 43 navigation keeps dark theme, searchable lessons and real code c
 test("Project 43 challenge, nine lessons, ZIP and isolated progress survive reload", async ({
   page,
 }) => {
-  await page.addInitScript(() => {
+  await page.addInitScript((currentProject42Revision) => {
     if (localStorage.getItem("p43-fixture")) return;
     localStorage.setItem("p43-fixture", "set");
     localStorage.setItem(
@@ -98,11 +71,11 @@ test("Project 43 challenge, nine lessons, ZIP and isolated progress survive relo
       JSON.stringify({
         version: 2,
         completedLessonIds: ["p42-l01", "p43-l01"],
-        projectContentVersions: { p42: 2 },
+        projectContentVersions: { p42: currentProject42Revision, p43: 2 },
         lastLessonId: "p43-l01",
       }),
     );
-  });
+  }, progressContentVersions.p42);
   await page.goto(overview);
   await expect(page.locator("#challenge-43")).toBeVisible();
   await expect(
@@ -119,134 +92,116 @@ test("Project 43 challenge, nine lessons, ZIP and isolated progress survive relo
     JSON.parse(localStorage.getItem("simulation-path-progress-v2")!),
   );
   expect(progress.completedLessonIds).toEqual(["p42-l01", "p43-l01"]);
-  expect(progress.projectContentVersions.p43).toBe(2);
+  expect(progress.projectContentVersions.p43).toBe(3);
   await page.reload();
   await expect(page.getByRole("button", { name: "Đã hoàn thành", exact: true })).toHaveAttribute(
     "aria-pressed",
     "true",
   );
 });
-test("Canvas DPR, pointer capture, keyboard and reduced motion retain usable controls", async ({
+test("the gallery loads six distinct native 960×540 images and compares the same fold", async ({
   page,
 }) => {
-  await page.emulateMedia({ reducedMotion: "reduce" });
-  const canvas = await open(page, 4);
-  await expect(
-    page.getByRole("button", { name: "Tiếp tục refinement", exact: true }),
-  ).toBeVisible();
-  await expect
-    .poll(() =>
-      canvas.evaluate(
-        (el) => (el as HTMLCanvasElement).width / Math.round(el.getBoundingClientRect().width),
-      ),
-    )
-    .toBe(2);
-  const first = await signature(canvas);
-  await canvas.focus();
-  await canvas.press("ArrowRight");
-  await expect(generations(page)).toHaveText("2 / 2");
-  await expect.poll(() => signature(canvas)).not.toBe(first);
-  const box = (await canvas.boundingBox())!;
-  let captured = false;
-  await canvas.evaluate((el) => {
-    el.addEventListener("gotpointercapture", () => el.setAttribute("data-tested-capture", "yes"), {
-      once: true,
+  await page.goto(overview, { waitUntil: "domcontentloaded" });
+  const gallery = page.locator("[data-native-media]").first();
+  const choices = gallery.getByRole("button");
+  const landmark = gallery.locator("[data-native-landmark]");
+  async function landmarkOnOverview() {
+    await expect(landmark).toBeVisible();
+    const pin = (await landmark.boundingBox())!;
+    const frame = (await gallery.getByRole("img").boundingBox())!;
+    expect((pin.x + pin.width / 2 - frame.x) / frame.width).toBeCloseTo(0.56, 2);
+    expect((pin.y + pin.height / 2 - frame.y) / frame.height).toBeCloseTo(0.41, 2);
+  }
+  await expect(choices).toHaveCount(6);
+  await expect(choices.first()).toBeEnabled();
+  const names = new Set<string>();
+  for (const button of await choices.all()) {
+    await button.click();
+    const image = gallery.getByRole("img");
+    await image.scrollIntoViewIfNeeded();
+    await image.evaluate(async (element) => (element as HTMLImageElement).decode());
+    const picture = await image.evaluate((element) => {
+      const img = element as HTMLImageElement;
+      return {
+        path: new URL(img.currentSrc).pathname,
+        dimensions: [img.naturalWidth, img.naturalHeight],
+      };
     });
+    expect(picture.dimensions).toEqual([960, 540]);
+    expect(picture.path).toMatch(/^\/field-notes\/mandelbulb-expedition\//);
+    if (picture.path.endsWith("/toan-canh.png")) {
+      await landmarkOnOverview();
+    } else {
+      await expect(landmark).toHaveCount(0);
+    }
+    names.add(picture.path.split("/").at(-1)!);
+  }
+  expect([...names].sort()).toEqual(
+    [
+      "toan-canh.png",
+      "go-da-chon.png",
+      "nep-gap.png",
+      "buoc-tia.png",
+      "vong-lap.png",
+      "power-6.png",
+    ].sort(),
+  );
+  await page.setViewportSize({ width: 390, height: 844 });
+  await choices.first().click();
+  await landmarkOnOverview();
+  await choices.nth(1).click();
+  await expect(landmark).toHaveCount(0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});
+
+test("each lesson opens with its own C++ image and never requests a Mandelbulb renderer", async ({
+  page,
+}) => {
+  const first = [
+    "lat-cat-xz.png",
+    "tia-buoc-deu.png",
+    "tia-uoc-luong.png",
+    "phap-tuyen-nep-gap.png",
+    "toan-canh.png",
+    "nep-gap.png",
+    "anh-xem-nhanh.png",
+    "go-mot-mau.png",
+    "toan-canh.png",
+  ];
+  const forbidden: string[] = [],
+    errors: string[] = [];
+  page.on("request", (req) => {
+    if (
+      /mandelbulb-explorer-lab|\/lib\/labs\/mandelbulb-explorer\/|\/components\/labs\/mandelbulb-explorer\//.test(
+        new URL(req.url()).pathname,
+      )
+    )
+      forbidden.push(req.url());
   });
-  await page.mouse.move(box.x + box.width * 0.5, box.y + box.height * 0.45);
-  await page.mouse.down();
-  await page.mouse.move(box.x - 12, box.y + box.height * 0.5);
-  await page.mouse.up();
-  captured = (await canvas.getAttribute("data-tested-capture")) === "yes";
-  expect(captured).toBe(true);
-  await expect(generations(page)).toHaveText(/^(\d+) \/ \1$/);
-  const held = await generations(page).innerText();
-  await page.mouse.move(box.x + box.width * 0.8, box.y + box.height * 0.4);
-  await expect(generations(page)).toHaveText(held);
-  await canvas.focus();
-  await canvas.press("+");
-  await expect(generations(page)).not.toHaveText(held);
-  await expect(page.getByText(/Reduced motion: refinement tự dừng/)).toBeVisible();
-});
-test("invalid/superseded/cancelled requests preserve the last-good labelled image", async ({
-  page,
-}) => {
-  const canvas = await open(page, 6);
-  await page.getByLabel(/Giữ job Canvas để đọc từng batch/).check();
-  const retained = await generations(page).innerText();
-  await page.getByLabel("Power", { exact: true }).fill("6");
-  await page.getByRole("button", { name: "Áp dụng tham số", exact: true }).click();
-  await expect(generations(page)).toHaveText("2 / 1");
-  await page.getByRole("button", { name: "Hủy ảnh đang tính", exact: true }).click();
-  await expect(generations(page)).toHaveText("2 / 1");
-  await expect(configuration(page)).toContainText("P8");
-  await page.getByLabel("Power", { exact: true }).fill("1");
-  await page.getByRole("button", { name: "Áp dụng tham số", exact: true }).click();
-  await expect(generations(page)).toHaveText("2 / 1");
-  await expect(page.getByRole("status").filter({ hasText: /Canvas: power/ })).toBeVisible();
-  await page.getByLabel("Power", { exact: true }).fill("10");
-  await page.getByRole("button", { name: "Áp dụng tham số", exact: true }).click();
-  await page.getByRole("button", { name: "Tiến 1 batch", exact: true }).click();
-  await expect(generations(page)).toHaveText("3 / 1");
-  await page.getByLabel(/Giữ job Canvas để đọc từng batch/).uncheck();
-  await canvas.scrollIntoViewIfNeeded();
-  await expect(generations(page)).toHaveText("3 / 3");
-  await expect(configuration(page)).toContainText("P10");
-  expect(await generations(page).innerText()).not.toBe(retained);
-  await page.getByRole("button", { name: "Reset preset", exact: true }).click();
-  await canvas.scrollIntoViewIfNeeded();
-  await expect(configuration(page)).toContainText("P8");
-});
-test("complete images expose changing heatmaps and true four-sample refinement", async ({
-  page,
-}) => {
-  const canvas = await open(page, 7);
-  await completed(page, canvas);
-  const beauty = await signature(canvas);
-  await page.getByLabel("Cách hiển thị", { exact: true }).selectOption("iterations");
-  await canvas.scrollIntoViewIfNeeded();
-  await expect.poll(() => signature(canvas)).not.toBe(beauty);
-  await page.getByLabel("Mẫu mỗi pixel", { exact: true }).selectOption("4");
-  await page.getByRole("button", { name: "Áp dụng tham số", exact: true }).click();
-  await completed(page, canvas);
-  await expect(row(page, "Mẫu final đã tính")).toHaveText(/20[.,]736 \/ 20[.,]736/);
-  await expect(row(page, "Hit / miss / hết budget / inside / invalid")).toHaveText(/\/ 0$/);
-  await page.getByLabel("Cách hiển thị", { exact: true }).selectOption("beauty");
-  await canvas.scrollIntoViewIfNeeded();
-  await expect.poll(() => signature(canvas)).not.toBe(beauty);
-});
-test("all nine modes render without page errors, blank graphics or layout overflow", async ({
-  page,
-}, testInfo) => {
-  const errors: string[] = [];
-  page.on("pageerror", (error) => errors.push(error.message));
-  for (let index = 0; index < lessons.length; index++) {
-    const canvas = await open(page, index);
-    expect(
-      await canvas.evaluate((el) => {
-        const ctx = (el as HTMLCanvasElement).getContext("2d")!;
-        const data = ctx.getImageData(
-          0,
-          0,
-          (el as HTMLCanvasElement).width,
-          (el as HTMLCanvasElement).height,
-        ).data;
-        let sum = 0;
-        for (let p = 0; p < data.length; p += 400) sum += data[p] + data[p + 1] + data[p + 2];
-        return sum;
-      }),
-    ).toBeGreaterThan(1000);
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
-      true,
-    );
+  page.on("pageerror", (err) => errors.push(err.message));
+  for (const [i, file] of first.entries()) {
+    const gallery = await open(page, i);
+    const img = gallery.getByRole("img");
+    const url = "/field-notes/mandelbulb-expedition/" + file;
+    await expect(img).toHaveAttribute("src", url);
+    await img.scrollIntoViewIfNeeded();
+    await expect
+      .poll(() => img.evaluate((el) => (el as HTMLImageElement).naturalWidth))
+      .toBe([0, 1, 2, 6].includes(i) ? 1280 : 960);
+    await expect(gallery.getByRole("link", { name: /Mở ảnh gốc/ })).toHaveAttribute("href", url);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
+    if (i === 2 || i === 7) {
+      const next = gallery.getByRole("group", { name: "Chọn cảnh" }).getByRole("button").nth(1);
+      await next.focus();
+      await next.press("Enter");
+      await expect(next).toHaveAttribute("aria-pressed", "true");
+      await expect(img).toHaveAttribute(
+        "src",
+        "/field-notes/mandelbulb-expedition/" + (i === 2 ? "tia-buoc-deu.png" : "go-da-chon.png"),
+      );
+    }
   }
   expect(errors).toEqual([]);
-  const canvas = page.getByLabel("Canvas Project 43: Mandelbulb và chi phí ray marching", {
-    exact: true,
-  });
-  await completed(page, canvas);
-  await canvas.screenshot({ path: testInfo.outputPath("mandelbulb-canvas-desktop.png") });
-  await page.setViewportSize({ width: 390, height: 844 });
-  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  expect(forbidden).toEqual([]);
 });

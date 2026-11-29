@@ -1,38 +1,47 @@
 import { InteractiveLab } from "@/components/labs/interactive-lab";
+import { CourseWorkFile } from "@/components/voxel-work-file";
 
-# Nâng lên 512×320 bằng một texture của lưới
+Dự kiến 90 phút: đọc 20 phút, viết 45 phút, chạy và kiểm 25 phút.
 
 ## Vấn đề cần giải quyết
 
-Lưới nhỏ đã cho ta kiểm luật bằng từng ô. Bản cuối cần một khay rộng hơn để dựng phễu, bể nước và các bậc thềm. Lưới 512×320 có 163.840 ô, gấp khoảng 26,7 lần lưới ban đầu.
-
-Các luật không cần đổi để vẽ lớn hơn. Phần cần tổ chức lại là đường đưa vật liệu ra màn hình: thay vì gọi `SDL_RenderFillRect` cho mỗi ô có vật liệu, ta tạo một ảnh có đúng một pixel cho mỗi ô, cập nhật ảnh đó rồi vẽ cả lưới bằng `SDL_RenderTexture`.
+Một viên đá vẽ ở phông nền không thể giữ nước. Muốn có một cửa xả thật, ta phải đặt từng ô đá và từng ô nước vào chính lưới đang chạy. Bây giờ lưới có 512×320 = 163.840 ô: sau khi dựng cảnh, ta cần cách vẽ cả mặt cắt mà không gửi từng ô thành từng lệnh vẽ riêng.
 
 ## Hiểu ý tưởng trước khi viết code
 
-`cells` vẫn là dữ liệu mô phỏng. Texture chỉ là cách nhìn dữ liệu ấy. Một pixel RGBA cần bốn byte, nên một hàng có ít nhất `4W` byte. Khoảng cách thực tế giữa hai hàng là **pitch SDL trả về**, có thể lớn hơn `4W`:
-
-$$row(y)=base+y\,pitch.$$
-
-Chọn `SDL_PIXELFORMAT_RGBA32` để ghi lần lượt byte R, G, B, A. Dùng texture streaming và lock để lấy vùng ghi. Vùng lock không bảo đảm giữ pixel của frame cũ; mỗi lần cập nhật ta ghi đủ lưới, không đọc nó như thể là buffer vật liệu. Xem hợp đồng của [SDL_LockTexture](https://wiki.libsdl.org/SDL3/SDL_LockTexture).
+Hình dung bạn đang nhìn ngang vào một hồ chứa. Đọc một cột từ trên xuống: phần dưới đường đáy là đá, phía trên có thể là nước hoặc không khí. Phía trái có cửa chắn nước; bên phải là các bậc đá dẫn xuống bể cát. Thay đổi độ phân giải cửa sổ không được làm chiếc cửa hoặc mặt nước dời sang ô khác.
 
 <InteractiveLab demo="falling-sand" mode="sand-7" />
 
-Canvas cũng encode một pixel/ô rồi phóng ảnh. Nó dùng đủ 163.840 ô, nhưng timing JavaScript không chứng minh chi phí của SDL. Mục tiêu ở đây là quan sát cách tách dữ liệu, ảnh và kích thước màn hình.
+Hãy tìm một ô nước sát cửa, một ô đá dưới lòng khe và một ô nằm trên nền trời. Chỉ ô chứa `Wall` chặn được hạt. Nếu muốn thử dòng chảy ngay, dùng tẩy khoét **một đoạn xuyên qua** cửa rồi cho chạy. Bài này chưa thêm lệnh mở nguyên cửa.
 
 ## Viết code từng bước
 
-### 1. Tạo lưới lớn một lần trước vòng lặp
+### 1. Dựng cảnh từ mặt cắt
 
-Thay cảnh nhỏ trong main bằng `grid = sand::makeWorkshopScene(state.preset, state.seed);`. Factory trong `presets.hpp` tạo lưới 512×320 cùng các cảnh lớn để dùng từ mốc này. Để mặc định `preset=0`, `seed=46`; bài sau sẽ nối chúng với bảng điều khiển.
+Từ `work/` của bài 06, mở `include/sluice.hpp`. Các cặp `(x, floorY)` trong `cliffProfile` là điểm gãy của đường đáy. Với mỗi cột, `cliffFloor` nội suy giữa hai điểm kề. Trong vòng lặp, đổi tọa độ ô ra hệ thiết kế 512×320, rồi xếp vật liệu theo thứ tự sau:
 
-Không dùng resize window để chọn lại số cột/hàng. Cửa sổ thay đổi kích thước là thay cách nhìn; trạng thái 512×320 phải giữ nguyên.
+{/* snippet include/sluice.hpp#sluice-cross-section */}
 
-### 2. Tạo texture sau khi có renderer và biết kích thước Grid
+```cpp title="include/sluice.hpp — Đặt đá trước, rồi đổ nước và cát vào phần còn trống"
+if (mapY >= floorY || sluiceGateCell(mapX, mapY) || sluiceGantry(mapX, mapY)) {
+    grid.set(x, y, Cell::Wall);
+} else if (mapX < 163 && mapY >= 76) {
+    grid.set(x, y, Cell::Water);
+} else if (mapX >= 300 && mapX < 471 && mapY >= duneY) {
+    grid.set(x, y, Cell::Sand);
+}
+```
 
-Thêm vào `include/view.hpp`:
+Tại `(164, 80)` có cửa nên phải là đá; ngay bên trái, `(162, 80)` là nước; còn `(164, 150)` là nền đá. Mặt nước ban đầu nằm ở `y = 76`. Những con số này mô tả **cảnh ban đầu**, không phải lịch trình để di chuyển nước.
 
-```cpp title="include/view.hpp — một pixel cho mỗi ô"
+### 2. Tạo một texture cho toàn bộ lưới
+
+Trong `work/include/view.hpp`, tạo một `SDL_Texture` kích thước bằng lưới, không phải bằng cửa sổ. Dùng `STREAMING` vì CPU thường xuyên ghi lại pixel. Chọn lọc nearest để lúc phóng lớn còn nhìn rõ ranh giới ô.
+
+{/* snippet include/view.hpp#sand-texture */}
+
+```cpp title="include/view.hpp — Kết cấu dùng để chuyển các hàng pixel sang SDL"
 inline void createGridTexture(SdlResources& sdl, const Grid& grid) {
     sdl.texture = SDL_CreateTexture(sdl.renderer, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STREAMING, grid.width, grid.height);
     requireSdl(sdl.texture != nullptr, "create grid texture");
@@ -40,77 +49,85 @@ inline void createGridTexture(SdlResources& sdl, const Grid& grid) {
 }
 ```
 
-`SdlResources` đã có chỗ giữ texture và dọn nó trước renderer. Main gọi hàm này một lần trước vòng lặp, không tạo texture mới mỗi frame. Nearest giúp đọc hình ô lưới; bật lọc mượt không làm mô hình có thêm độ phân giải.
+### 3. Ghi từng hàng đúng địa chỉ
 
-### 3. Ghi đủ các hàng theo pitch
+Mỗi ô trở thành bốn byte RGBA. Nhưng `SDL_LockTexture` trả cho ta cả địa chỉ và `pitch` – **số byte từ đầu hàng này đến đầu hàng kế**. Không được tự nhận `pitch = width * 4`. Phần bộ nhớ được khóa chỉ để ghi; không đọc lại màu cũ để suy ra `Cell`. [Tài liệu SDL_LockTexture](https://wiki.libsdl.org/SDL3/SDL_LockTexture).
 
-Trong `pixels.hpp`, `writeRgbaRow` chuyển `Cell` thành bốn byte màu. Nó chỉ ghi đúng `width*4` byte của một hàng; phần đệm không phải dữ liệu của hàng tiếp theo. Nối helper ấy vào texture:
+{/* snippet include/view.hpp#sand-lock */}
 
-```cpp title="include/view.hpp — lock, ghi rồi unlock"
-inline void uploadGrid(SDL_Texture* texture, const Grid& grid, bool plain) {
-    void* pixels = nullptr;
-    int pitch = 0;
-    requireSdl(SDL_LockTexture(texture, nullptr, &pixels, &pitch), "lock grid texture");
-    const std::size_t rowBytes = static_cast<std::size_t>(grid.width) * 4;
-    if (!pixels || pitch < 0 || static_cast<std::size_t>(pitch) < rowBytes) {
-        SDL_UnlockTexture(texture);
-        throw std::runtime_error("Texture pitch is smaller than a full RGBA row");
-    }
-    for (int y = 0; y < grid.height; ++y) {
-        auto* row = static_cast<std::uint8_t*>(pixels) + static_cast<std::size_t>(y) * static_cast<std::size_t>(pitch);
-        writeRgbaRow(grid, y, row, plain);
-    }
+```cpp title="include/view.hpp — Dừng sớm nếu không thể ghi trọn một hàng"
+void* pixels = nullptr;
+int pitch = 0;
+requireSdl(SDL_LockTexture(texture, nullptr, &pixels, &pitch), "lock grid texture");
+const std::size_t rowBytes = static_cast<std::size_t>(grid.width) * 4;
+if (!pixels || pitch < 0 || static_cast<std::size_t>(pitch) < rowBytes) {
     SDL_UnlockTexture(texture);
+    throw std::runtime_error("Texture pitch is smaller than a full RGBA row");
 }
 ```
 
-Sau lock thành công, cả nhánh kiểm lỗi pitch cũng unlock trước khi thoát. Helper không sửa `grid`. Chế độ `plain` chỉ đổi cách tô màu; bản có shading nhấn mặt nước và cạnh tường, không tạo thêm vật liệu hoặc áp suất.
+Sau khi hàm mã hóa đã chọn màu dựa trên ô vật liệu, kết thúc việc ghi trước khi gửi lệnh vẽ.
 
-### 4. Đặt ảnh vào scene và cập nhật tọa độ input
+{/* snippet include/view.hpp#sand-pitch */}
 
-Scene trong giao diện lớn nằm trong một rectangle riêng. `sceneRect` fit lưới vào vùng 832×520, giữ tỉ lệ. Bên ngoài vùng ấy là thanh công cụ và bảng số. Đoạn vẽ chính là:
+```cpp title="include/view.hpp — Chừa đúng phần đệm của SDL ở cuối mỗi hàng"
+for (int y = 0; y < grid.height; ++y) {
+    auto* row = static_cast<std::uint8_t*>(pixels) + static_cast<std::size_t>(y) * static_cast<std::size_t>(pitch);
+    writeRgbaRow(grid, y, row, plain);
+}
+SDL_UnlockTexture(texture);
+```
 
-```cpp title="include/view.hpp — vẽ toàn lưới bằng một texture"
+{/* snippet include/view.hpp#sand-submit */}
+
+```cpp title="include/view.hpp — Cùng một ảnh lưới cho cả hai cách xem"
 const Rect view = sceneRect(grid, showcase);
 const SDL_FRect rectangle{view.x, view.y, view.width, view.height};
 requireSdl(SDL_RenderTexture(renderer, texture, nullptr, &rectangle), "draw grid texture");
 ```
 
-Đó là một lời gọi để vẽ **lưới**, không phải cam kết toàn frame chỉ có một draw call: panel, chữ và cursor vẫn có phần việc riêng.
+Mở lần lượt các file thay đổi; toàn bộ mã dựng cảnh, bảng màu và thao tác giải phóng texture khi đóng cửa sổ đều có trong bản dưới đây:
 
-`mouseCell` tiếp tục đổi window sang logical coordinates, rồi `logicalCell` trừ gốc scene và chia theo tỉ lệ:
+Để hiểu bức tranh được vẽ thế nào, thử đọc riêng `canyonSky` và `canyonPigment`. Hàm đầu vẽ núi xa lên phần trời trống; hàm sau tô màu dựa trên **vật liệu lưới đã chứa**. Thử đổi màu dãy núi xa rồi thả cát trước núi: hạt vẫn rơi xuyên qua hình nền. Muốn chặn hạt, bạn phải vẽ `Wall`, chứ không phải tô màu đá.
 
-$$x=\left\lfloor\frac{u-view_x}{view_w}W\right\rfloor,\qquad y=\left\lfloor\frac{v-view_y}{view_h}H\right\rfloor.$$
+<CourseWorkFile project="46" step={7} path="include/canyon_ink.hpp" />
 
-Phải loại điểm ngoài rectangle trước. Một click trên panel không được biến thành ô biên. F1 đổi sang cách nhìn sạch, lúc đó rectangle là toàn lưới; không được dùng phép đổi tọa độ cũ trong lúc đang giữ nét vẽ.
+<CourseWorkFile project="46" step={7} path="include/grid.hpp" />
+
+<CourseWorkFile project="46" step={7} path="include/input.hpp" />
+
+<CourseWorkFile project="46" step={7} path="include/layout.hpp" />
+
+<CourseWorkFile project="46" step={7} path="include/options.hpp" />
+
+<CourseWorkFile project="46" step={7} path="include/panel.hpp" />
+
+<CourseWorkFile project="46" step={7} path="include/pixels.hpp" />
+
+<CourseWorkFile project="46" step={7} path="include/presets.hpp" />
+
+<CourseWorkFile project="46" step={7} path="include/sluice.hpp" />
+
+<CourseWorkFile project="46" step={7} path="include/view.hpp" />
+
+<CourseWorkFile project="46" step={7} path="include/workshop.hpp" />
+
+<CourseWorkFile project="46" step={7} path="src/main.cpp" />
 
 ## Ghép các phần lại
 
-Sau update và trước vẽ, main chỉ upload khi `state.dirty`:
-
-```cpp title="src/main.cpp — thay đổi vật liệu mới làm ảnh cũ đi"
-if (state.dirty) {
-    const std::uint64_t uploadStart = SDL_GetTicksNS();
-    sand::uploadGrid(sdl.texture, grid, state.plain);
-    state.uploadMs = elapsedMs(uploadStart);
-    state.dirty = false;
-}
-```
-
-Paint, tick và đổi cách tô màu đặt cờ dirty. Dời cursor hoặc resize không làm lại vật liệu. Thứ tự vẽ trở thành clear → `drawTexture` → panel/cursor nếu đang debug → present. Bỏ lời gọi `drawGrid` cũ ở nhánh lưới lớn để không vẽ lặp hai lần.
-
-Build `project_46_checkpoint_7`. Bạn phải thấy cát và nước trong cảnh lớn, đọc được 512×320 trên panel. Hiện mốc này vẫn điều khiển chính bằng các phím đã học; những nút preset/seed/order sẽ được nối ở Bài 8.
+Build `project_46_work`, chạy rồi bấm `F2` để đổi giữa cảnh có sắc độ và bốn màu vật liệu. Dừng thời gian trước khi đổi: đường mặt nước và từng bậc phải trùng nhau. `F1` chuyển chế độ xem; resize cửa sổ, vẽ một vạch lên mép hồ rồi kiểm tra nó có nằm đúng dưới con trỏ không. Mốc thực hành này dùng lưới lớn thật, không phải ảnh thu sẵn của cửa xả.
 
 ## Thử làm sai để hiểu đúng
 
-1. Tính hàng mới bằng `base+y*width*4` thay vì pitch. Có backend tình cờ không có padding nên ảnh vẫn đúng; fixture dùng hàng có padding mới phát hiện chắc chắn lỗi này.
-2. Không ghi alpha cho mọi pixel. Byte không khởi tạo có thể làm màu sai hoặc dữ liệu cũ lọt vào hình. Khôi phục ghi đủ RGBA.
-3. Đổi sang màu phẳng và so checksum vật liệu. Nếu checksum đổi, renderer đã vô tình sửa mô hình.
+Nếu vẽ khe đá vào **màu** nhưng bỏ `Cell::Wall` khỏi những ô dưới đáy, điều gì xảy ra khi nước rơi? Dự đoán trước, thử với một nhúm nước, rồi bật `F2`: chế độ vật liệu sẽ chỉ đúng chỗ hở. Một lỗi độc lập là lấy `y * rowBytes` thay cho `y * pitch`: dù máy bạn tình cờ cho hai giá trị bằng nhau, cách tính này sai. Với hàng dài 12 byte và pitch 16, hàng thứ ba bắt đầu ở byte 32 chứ không phải 24.
 
 ## Tự kiểm tra kết quả
 
-Final mục tiêu có 163.840 ô thật; mỗi tick xét đủ lưới. Mouse và bút vẫn trúng ô sau resize/F1. Lưới giữ nguyên khi đổi cách tô màu. Fixture RGBA kiểm thứ tự byte và canary phần padding. Các số update, encode/upload CPU và draw-submission CPU phải được phân biệt; **CPU submission không phải GPU time**.
+- Từ trạng thái dừng, bật/tắt `F1` và `F2`. Số ô cát, nước và đá không thay đổi; mỗi tick đi qua 163.840 ô.
+- Một lỗ tẩy xuyên cửa cho nước đi qua; tẩy *màu* không phải là cách mở đường cho nước. Tắt rồi mở lại ứng dụng, cửa nguyên vẹn ở cảnh mặc định.
+- Thời gian cập nhật luật, mã hóa/tải texture và gửi lệnh vẽ là ba phép đo khác nhau. Thời gian phía CPU quanh lệnh gửi vẽ **không phải GPU time** và không dùng để kết luận toàn khung hình chạy bao nhiêu FPS.
 
 ## Bài tập mở rộng
 
-So cách vẽ cũ và texture trên cùng input nhỏ, tách thời gian update khỏi vẽ. Không viết “texture nhanh hơn bao nhiêu lần trên mọi máy” từ một lượt đo. Sang [bài 8 — hoàn thiện hộp cát](/projects/falling-sand/08-bang-dieu-khien-va-canh-mau) để nối các thao tác thành một công cụ sử dụng được.
+Sửa đúng một điểm gãy ở khu vực bể dưới, giữ nguyên cửa và lượng nước ban đầu. Trước khi chạy, đánh dấu nơi nước có thể đọng. Sang [bài 08: mở cửa và lặp lại thí nghiệm](/projects/falling-sand/08-bang-dieu-khien-va-canh-mau), ta sẽ thay thao tác tẩy thủ công bằng một lần nhấn phím.

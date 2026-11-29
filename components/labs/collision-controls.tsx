@@ -1,4 +1,5 @@
 "use client";
+import { LabControls } from "@/components/labs/lab-controls";
 import { TANK_STEPS, type TankScene, type TankSetting } from "@/lib/labs/collision-scene";
 interface Props {
   scene: TankScene;
@@ -27,7 +28,7 @@ export function CollisionControls({
   orbit,
 }: Props) {
   return (
-    <div className="lab-controls">
+    <LabControls>
       <label>
         Preset
         <select
@@ -185,6 +186,6 @@ export function CollisionControls({
         {s.debug ? "Ẩn debug" : "Hiện debug"}
       </button>
       <button onClick={reset}>Đặt lại</button>
-    </div>
+    </LabControls>
   );
 }

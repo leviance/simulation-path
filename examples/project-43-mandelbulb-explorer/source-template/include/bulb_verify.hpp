@@ -66,12 +66,14 @@ inline void verifyGpuField(GlApi& gl) {
 #if LAB_CHECKPOINT >= 9
 inline void verifyCompleteImage(App& app) {
     const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+    // [snippet check-pixels]
     const auto& plan = app.plan();
     requireVerification(app.idle() && plan.active() && plan.complete() && !plan.active()->settings.slice, "Verification requires a complete 960x540 3D image");
     requireVerification(app.gpu().canariesIntact(), "Renderer wrote past a buffer tail");
     const auto snapshot = *plan.active();
     const auto expectedSamples = static_cast<std::uint64_t>(imageWidth) * imageHeight * snapshot.settings.samples;
     std::uint64_t sampleSum = 0, stepSum = 0, orbitSum = 0;
+    // [/snippet check-pixels]
     Counters states;
     for (std::size_t first = 0; first < imageWidth * imageHeight; first += 4096) {
         const auto count = std::min<std::size_t>(4096, imageWidth * imageHeight - first);
@@ -106,9 +108,11 @@ inline void verifyCompleteImage(App& app) {
         while (SDL_PollEvent(&event))
             requireVerification(event.type != SDL_EVENT_QUIT, "Image verification cancelled");
     }
+    // [snippet readback-sums]
     const auto counters = plan.finalCounters();
     requireVerification(sampleSum == expectedSamples && sampleSum == counters.samples && stepSum == counters.steps && orbitSum == counters.iterations, "Per-pixel work differs from dispatch counters");
     requireVerification(counters.samples == counters.hits + counters.misses + counters.budget + counters.inside + counters.invalid, "Stop counters do not partition actual sample work");
+    // [/snippet readback-sums]
     if (snapshot.settings.samples == 1)
         requireVerification(states.hits == counters.hits && states.misses == counters.misses && states.budget == counters.budget && states.inside == counters.inside, "Pixel stop reasons differ from GPU atomics");
     std::cout << "GPU IMAGE PASS pixels=518400 generation=" << snapshot.generation << " samples=" << sampleSum << " steps=" << stepSum << " orbits=" << orbitSum << " completeReadback=1 canaries=ok\n";
@@ -131,6 +135,7 @@ inline void verifyCompleteImage(App& app) {
         const auto pixel = app.gpu().readPixels(static_cast<std::size_t>(y) * imageWidth + x, 1).front();
         if (pixel.work.z == budgetFlag || pixel.work.z == insideFlag)
             continue;
+        // [snippet check-ray]
         const auto ray = snapshot.camera.ray(x + 0.5, y + 0.5, imageWidth, imageHeight);
         const auto reference = referenceRay(snapshot.camera.eye(), ray, snapshot.settings, 0.0005);
         std::cout << "GPU RAY x=" << x << " y=" << y << " state=" << pixel.work.z << " t=" << pixel.surface.x << " reference=" << reference.t << " hit=" << reference.hit << '\n';
@@ -141,10 +146,91 @@ inline void verifyCompleteImage(App& app) {
         } else
             ++misses;
         ++compared;
+        // [/snippet check-ray]
         requireVerification(std::chrono::steady_clock::now() < deadline, "Independent ray fixtures exceeded ten-second deadline");
     }
     requireVerification(compared >= 5, "Too many reference rays exhausted the work budget");
     std::cout << "GPU RAY PASS compared=" << compared << " hits=" << hits << " misses=" << misses << " uniformStep=0.0005 absoluteT=0.006 shellEpsilon=" << snapshot.settings.epsilon << " finiteOrbitLimit=" << snapshot.settings.iterations << '\n';
+}
+
+// Dùng cùng SDL_Event mà cửa sổ thật nhận; không thay đổi trạng thái camera trực tiếp.
+inline void verifyExplorerEvents(App& app, SDL_Window* window) {
+    app.plan().pause(true);
+    const auto awaitPreview = [&]() {
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(4);
+        while (app.plan().needsPreview() || !app.plan().active() || app.gpu().busy()) {
+            requireVerification(app.running() && std::chrono::steady_clock::now() < deadline, "Timed out waiting for the GPU preview: " + app.error());
+            SDL_Event pending{};
+            while (SDL_PollEvent(&pending))
+                requireVerification(pending.type != SDL_EVENT_QUIT, "SDL event verification cancelled");
+            app.tick();
+            app.draw();
+            SDL_GL_SwapWindow(window);
+            SDL_Delay(1);
+        }
+    };
+    const auto press = [&](SDL_Keycode key) {
+        SDL_Event event{};
+        event.type = SDL_EVENT_KEY_DOWN;
+        event.key.key = key;
+        app.event(event);
+    };
+    awaitPreview();
+    const auto first = *app.plan().active();
+    const auto landmark = pickLandmark(first.camera, first.settings, 0.56, 0.41);
+    requireVerification(landmark.has_value(), "The overview landmark must be visible before testing follow-up gestures");
+    int width{}, height{};
+    SDL_GetWindowSize(window, &width, &height);
+    const double sceneWidth = width - 310;
+    const double scale = std::min(sceneWidth / imageWidth, static_cast<double>(height) / imageHeight);
+    const auto click = [&](double u, double v, int count) {
+        SDL_Event event{};
+        event.type = SDL_EVENT_MOUSE_BUTTON_DOWN;
+        event.button.button = SDL_BUTTON_LEFT;
+        event.button.clicks = static_cast<Uint8>(count);
+        event.button.x = static_cast<float>((sceneWidth - imageWidth * scale) * 0.5 + u * imageWidth * scale);
+        event.button.y = static_cast<float>((height - imageHeight * scale) * 0.5 + v * imageHeight * scale);
+        app.event(event);
+    };
+    click(0.0, 0.0, 2);
+    requireVerification(app.plan().requested().generation == first.generation, "Background double-click changed the active camera");
+    click(0.56, 0.41, 2);
+    requireVerification(app.plan().requested().generation > first.generation, "Surface double-click did not request focus");
+    requireVerification(length(app.camera().target - landmark->point) < 0.00001 && length(app.camera().eye() - first.camera.eye()) < 0.0000001, "Picking missed the displayed pixel or teleported the eye");
+    awaitPreview();
+
+    const auto focused = *app.plan().active();
+    SDL_Event wheel{};
+    wheel.type = SDL_EVENT_MOUSE_WHEEL;
+    wheel.wheel.y = 1;
+    wheel.wheel.mouse_x = static_cast<float>(width - 20);
+    wheel.wheel.mouse_y = static_cast<float>(height / 2);
+    app.event(wheel);
+    requireVerification(app.plan().requested().generation == focused.generation, "Scrolling the panel moved the scene");
+    wheel.wheel.mouse_x = static_cast<float>(sceneWidth * 0.5);
+    app.event(wheel);
+    requireVerification(app.camera().distance < focused.camera.distance && length(app.camera().target - focused.camera.target) < 1e-12, "Dolly moved the chosen landmark");
+    awaitPreview();
+    const auto good = *app.plan().active();
+    for (int mode = 1; mode <= 5; ++mode) {
+        press(SDLK_H);
+        requireVerification(app.view() == mode % 5 && app.plan().requested().generation == good.generation, "Inspecting work must not start a new render");
+        app.draw();
+        SDL_GL_SwapWindow(window);
+    }
+
+    press(SDLK_4);
+    requireVerification(app.settings().power == 6 && app.plan().needsPreview() && length(app.camera().target - good.camera.target) < 1e-12 && length(app.camera().eye() - good.camera.eye()) < 1e-12, "Power-6 comparison changed the viewpoint or did not request a new model");
+    press(SDLK_X);
+    requireVerification(app.plan().cancelled() && !app.plan().needsPreview() && app.plan().active()->generation == good.generation
+                        && app.settings().power == good.settings.power && length(app.camera().target - good.camera.target) < 1e-12, "Cancel lost the previous camera, settings or active image");
+    click(0.5, 0.5, 1);
+    requireVerification(app.pointerHeld(), "Single click did not begin an orbit gesture");
+    SDL_Event lost{};
+    lost.type = SDL_EVENT_WINDOW_FOCUS_LOST;
+    app.event(lost);
+    requireVerification(!app.pointerHeld() && app.plan().paused(), "Focus loss left the pointer or background refinement active");
+    std::cout << "NATIVE GESTURES PASS SDL handlers: miss, double-click, dolly, panel guard, H same-generation views, cancel, focus-loss\n";
 }
 #endif
 

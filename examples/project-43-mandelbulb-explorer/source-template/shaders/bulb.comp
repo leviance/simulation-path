@@ -81,6 +81,7 @@ Field invalidResult(float trap) {
 }
 
 // snippet:bulb-gpu-power
+// [snippet spherical-power]
 vec3 sphericalPower(vec3 z) {
     float r = length(z);
     if (r < 1e-15)
@@ -93,6 +94,7 @@ vec3 sphericalPower(vec3 z) {
     float rp = pow(r, float(power));
     return rp * vec3(sin(float(power) * theta) * cos(float(power) * phi), sin(float(power) * theta) * sin(float(power) * phi), cos(float(power) * theta));
 }
+// [/snippet spherical-power]
 
 // end-snippet:bulb-gpu-power
 Field evaluate(vec3 point) {
@@ -101,29 +103,37 @@ Field evaluate(vec3 point) {
     vec3 z = vec3(0.0);
     float dr = 1.0;
     float trap = 2.0;
+    // [snippet work-per-orbit]
     for (int iteration = 0; iteration < 24; ++iteration) {
         if (iteration >= iterationLimit)
             break;
         ++orbitWork;
+    // [/snippet work-per-orbit]
         float r = length(z);
         if (bad(r) || bad(dr) || dr <= 0.0)
             return invalidResult(trap);
         if (r > bailout) {
             float distance = 0.0;
 #if LAB_CHECKPOINT >= 3
+            // [snippet estimate-distance]
             distance = 0.5 * log(r) * r / dr;
             if (bad(distance) || distance <= 0.0)
                 return invalidResult(trap);
+            // [/snippet estimate-distance]
 #endif
             return Field(distance, trap, 0);
         }
 #if LAB_CHECKPOINT >= 3
+        // [snippet derivative]
         dr = float(power) * pow(r, float(power - 1)) * dr + 1.0;
+        // [/snippet derivative]
 #endif
+        // [snippet same-seed]
         z = sphericalPower(z) + point;
         if (bad(z) || bad(dr) || dr <= 0.0)
             return invalidResult(trap);
         trap = min(trap, length(z));
+        // [/snippet same-seed]
     }
     return Field(0.0, trap, 1);
 }
@@ -136,6 +146,7 @@ struct RayHit {
 };
 #if LAB_CHECKPOINT >= 2
 RayHit trace(vec3 origin, vec3 direction) {
+    // [snippet ray-sphere]
     float b = dot(origin, direction);
     float discriminant = b * b - dot(origin, origin) + 4.0;
     if (discriminant < 0.0)
@@ -145,19 +156,24 @@ RayHit trace(vec3 origin, vec3 direction) {
     float t = max(0.001, -b - root);
     if (farT < t)
         return RayHit(0.0, 0.0, 2u);
+    // [/snippet ray-sphere]
     if (length(origin) < 2.0) {
+        // [snippet state-camera]
         Field cameraField = evaluate(origin);
         if (cameraField.state == 2)
             return RayHit(0.0, 0.0, 16u);
         if (cameraField.state == 1)
             return RayHit(0.0, 0.0, 8u);
+        // [/snippet state-camera]
     }
     float previous = t;
     for (int step = 0; step < 256; ++step) {
         if (step >= rayLimit)
             break;
+        // [snippet work-per-ray]
         ++primaryWork;
         Field field = evaluate(origin + direction * t);
+        // [/snippet work-per-ray]
         if (field.state == 2)
             return RayHit(t, field.trap, 16u);
         if (field.state == 1) {
@@ -178,13 +194,17 @@ RayHit trace(vec3 origin, vec3 direction) {
             return RayHit(t, field.trap, 1u);
         }
 #if LAB_CHECKPOINT >= 3
+        // [snippet epsilon-step]
         if (field.distance < hitEpsilon) {
             // This is an epsilon shell of a capped estimator, not exact membership.
             return RayHit(t, field.trap, 1u);
         }
         float advance = clamp(safety * field.distance, hitEpsilon * 0.1, 0.12);
+        // [/snippet epsilon-step]
 #else
+        // [snippet even-steps]
         float advance = (farT - max(0.001, -b - root)) / float(rayLimit);
+        // [/snippet even-steps]
 #endif
         previous = t;
         t += advance;
@@ -197,6 +217,7 @@ RayHit trace(vec3 origin, vec3 direction) {
 
 #if LAB_CHECKPOINT >= 4
 // snippet:bulb-normal
+// [snippet six-neighbors]
 vec3 normalAt(vec3 point, vec3 fallback) {
     vec3 gradient = vec3(
         evaluate(point + vec3(normalStep, 0, 0)).distance - evaluate(point - vec3(normalStep, 0, 0)).distance,
@@ -209,20 +230,30 @@ vec3 normalAt(vec3 point, vec3 fallback) {
     }
     return normalize(gradient);
 }
+// [/snippet six-neighbors]
 
 // end-snippet:bulb-normal
-vec3 material(float trap, vec3 normal) {
-    float band = clamp(0.5 + 0.2 * log(max(trap, 1e-5)), 0.0, 1.0);
-    vec3 low = vec3(0.06, 0.18, 0.26), high = vec3(0.94, 0.69, 0.32);
+vec3 material(float trap, vec3 position) {
+    // Màu bám vào điểm trong không gian thế giới, không bám vào màn hình.
+    // [snippet material-coordinates]
+    float height = smoothstep(0.72, 1.12, length(position));
+    float mineral = 0.68 * height + 0.32 * smoothstep(0.35, 0.93, trap);
+    vec3 deep = vec3(0.018, 0.19, 0.21);
+    vec3 edge = vec3(0.94, 0.40, 0.12);
+    vec3 cap = vec3(1.24, 0.88, 0.49);
+    // [/snippet material-coordinates]
     if (palette == 1) {
-        low = vec3(0.10, 0.04, 0.18);
-        high = vec3(0.35, 0.78, 0.95);
+        deep = vec3(0.035, 0.07, 0.17);
+        edge = vec3(0.23, 0.62, 0.66);
+        cap = vec3(0.86, 1.12, 1.14);
     }
     if (palette == 2) {
-        low = vec3(0.22, 0.11, 0.07);
-        high = vec3(0.94, 0.84, 0.69);
+        deep = vec3(0.13, 0.11, 0.13);
+        edge = vec3(0.57, 0.56, 0.55);
+        cap = vec3(1.20, 1.14, 1.02);
     }
-    return mix(low, high, clamp(band + normal.z * 0.1, 0.0, 1.0));
+    vec3 stone = mix(deep, edge, smoothstep(0.32, 0.73, mineral));
+    return mix(stone, cap, smoothstep(0.67, 0.96, mineral));
 }
 #endif
 
@@ -254,8 +285,10 @@ void main() {
     }
     vec2 jitter = vec2(0.5);
 #if LAB_CHECKPOINT >= 8
+    // [snippet subpixel-locations]
     if (detailed == 1 && sampleIndex >= 0)
         jitter = vec2(0.25 + 0.5 * float(sampleIndex & 1), 0.25 + 0.5 * float((sampleIndex >> 1) & 1));
+    // [/snippet subpixel-locations]
 #endif
     vec2 uv = (vec2(pixel) + jitter) / vec2(imageSize);
     vec3 color = vec3(0.02, 0.03, 0.05);
@@ -263,28 +296,40 @@ void main() {
     RayHit hit = RayHit(0.0, 0.0, 2u);
 #if LAB_CHECKPOINT >= 1
     if (sliceMode == 1) {
-        Field field = evaluate(vec3((uv.x - 0.5) * 4.0, (sliceY), (0.5 - uv.y) * 3.0));
-        hit.state = 1u;
-        color = mix(vec3(0.03, 0.05, 0.09), vec3(0.12, 0.8, 0.9), float(orbitWork) / float(iterationLimit));
-        if (field.state == 1)
-            color = vec3(0.015, 0.025, 0.04);
+        // [snippet slice-pixel]
+        // Hai trục X và Z dùng cùng tỉ lệ; cửa sổ rộng không được kéo dãn lát cắt.
+        Field field = evaluate(vec3((uv.x - 0.5) * 2.8 * aspect, sliceY, (0.5 - uv.y) * 2.8));
+        hit.state = 2u;
+        float occupancy = clamp(float(orbitWork) / float(iterationLimit), 0.0, 1.0);
+        color = mix(vec3(0.003, 0.010, 0.014), vec3(0.030, 0.30, 0.32), occupancy * occupancy);
+        if (field.state == 1) {
+            hit.state = 1u;
+            color = mix(vec3(0.25, 0.065, 0.020), vec3(0.94, 0.55, 0.23), smoothstep(0.0, 0.94, field.trap));
+        }
         if (field.state == 2)
             hit.state = 16u;
+        // [/snippet slice-pixel]
     } else {
 #if LAB_CHECKPOINT >= 2
+        // [snippet camera-pixel]
         vec3 direction = normalize(forward + right * ((2.0 * uv.x - 1.0) * aspect * tanHalfFov) + up * ((1.0 - 2.0 * uv.y) * tanHalfFov));
         hit = trace(eye, direction);
-        color = mix(vec3(0.012, 0.022, 0.041), vec3(0.065, 0.11, 0.16), clamp(uv.y, 0.0, 1.0));
+        // [/snippet camera-pixel]
+        float halo = 1.0 - smoothstep(0.08, 0.82, length((uv - vec2(0.48, 0.45)) * vec2(1.30, 1.0)));
+        color = mix(vec3(0.0013, 0.0026, 0.0044), vec3(0.0048, 0.011, 0.016), halo);
         if (hit.state == 1u) {
             color = vec3(0.25, 0.68, 0.78);
 #if LAB_CHECKPOINT >= 4
+            // [snippet light-direction]
             vec3 position = eye + direction * hit.t;
             normal = normalAt(position, -direction);
-            vec3 light = normalize(vec3(-0.6, 0.9, 0.5));
+            vec3 light = normalize(vec3(-0.72, 0.93, 0.82));
             float diffuse = max(dot(normal, light), 0.0);
+            // [/snippet light-direction]
             float ao = 1.0, shadow = 1.0;
 #if LAB_CHECKPOINT >= 8
             if (detailed == 1) {
+                // [snippet occlusion]
                 float occlusion = 0.0;
                 for (int i = 1; i <= 4; ++i) {
                     float h = float(i) * 0.025;
@@ -292,6 +337,8 @@ void main() {
                     occlusion += max(0.0, h - f.distance) / h;
                 }
                 ao = clamp(1.0 - occlusion * 0.20, 0.15, 1.0);
+                // [/snippet occlusion]
+                // [snippet shadow-walk]
                 float travel = normalStep * 4.0 + hitEpsilon * 3.0;
                 vec3 shadowOrigin = position + normal * (normalStep * 3.0 + hitEpsilon * 2.0);
                 for (int i = 0; i < 16; ++i) {
@@ -306,36 +353,46 @@ void main() {
                         break;
                 }
                 shadow = clamp(shadow, 0.15, 1.0);
+                // [/snippet shadow-walk]
             }
 #endif
-            vec3 base = material(hit.trap, normal);
+            vec3 base = material(hit.trap, position);
             float sky = 0.5 + 0.5 * normal.y;
             float rim = pow(1.0 - max(dot(normal, -direction), 0.0), 3.0);
             vec3 halfVector = light - direction;
             float specular = 0.0;
             if (length(halfVector) > 1e-6)
                 specular = pow(max(dot(normal, normalize(halfVector)), 0.0), 40.0);
-            color = base * (vec3(0.13, 0.17, 0.22) * ao + diffuse * shadow * vec3(1.1, 0.94, 0.72) + sky * 0.15) + rim * vec3(0.12, 0.26, 0.36) * ao + specular * shadow * 0.3;
-            color = mix(color, vec3(0.04, 0.07, 0.11), 1.0 - exp(-hit.t * 0.018));
+            vec3 skylight = vec3(0.10, 0.24, 0.31) * (0.43 + 0.57 * sky) * ao;
+            vec3 key = vec3(2.20, 1.67, 1.16) * diffuse * (0.13 + 0.87 * shadow);
+            float bounce = max(dot(normal, normalize(vec3(0.66, 0.13, -0.70))), 0.0);
+            color = base * (key + skylight + vec3(0.035, 0.17, 0.20) * bounce * ao);
+            color += vec3(0.055, 0.20, 0.22) * rim * ao + vec3(0.52, 0.37, 0.23) * specular * shadow;
 #endif
         }
 #endif
     }
+#else
+    // Starter: khung ngắm trên mặt phẳng; bài 01 mới đưa phép lặp vào.
+    vec2 grid = abs(fract(uv * vec2(16.0, 9.0)) - 0.5);
+    color = mix(vec3(0.002, 0.006, 0.009), vec3(0.025, 0.055, 0.061), step(0.475, max(grid.x, grid.y)));
 #endif
     if (hit.state == 4u)
-        color = vec3(0.12, 0.05, 0.16);
+        color = vec3(0.005, 0.014, 0.019);
     if (hit.state == 8u)
         color = vec3(0.12, 0.08, 0.025);
     if (invalidField || hit.state == 16u || bad(color)) {
         color = vec3(0.8, 0.04, 0.35);
         hit.state = 16u;
     }
+    // [snippet write-sample]
     record.color += vec4(color, 1.0);
     record.work += uvec4(primaryWork, orbitWork, 0u, 0u);
     record.work.z |= hit.state;
     record.work.w = generation;
     record.surface = vec4(hit.t, normal);
     pixels[id] = record;
+    // [/snippet write-sample]
     atomicAdd(stats.samples, 1u);
     if (hit.state == 1u)
         atomicAdd(stats.hits, 1u);

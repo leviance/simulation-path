@@ -1,5 +1,6 @@
 import type { SandSession } from "@/lib/labs/falling-sand/session";
 import { encodeRgba, overlayMoved } from "@/lib/labs/falling-sand/pixels";
+import { SluiceInk } from "@/lib/labs/falling-sand/sluice-ink";
 import { gridViewport } from "@/lib/labs/falling-sand/view";
 import { setupCanvas, type CanvasSize } from "../lab-shared";
 
@@ -10,6 +11,7 @@ export class SandPainter {
   private encodedRevision = -1;
   private encodedPlain = false;
   private encodedMoved = false;
+  private sluice: SluiceInk | null = null;
 
   draw(canvas: HTMLCanvasElement, size: CanvasSize, session: SandSession) {
     const context = canvas.getContext("2d");
@@ -29,7 +31,13 @@ export class SandPainter {
       this.encodedPlain !== plain ||
       this.encodedMoved !== showMoved
     ) {
-      encodeRgba(grid, this.image.data, plain);
+      if (session.stage >= 7 && session.preset === 0 && !plain) {
+        if (!this.sluice || this.sluice.width !== grid.width || this.sluice.height !== grid.height)
+          this.sluice = new SluiceInk(grid.width, grid.height);
+        this.sluice.write(grid, this.image.data, session.gateOpen);
+      } else {
+        encodeRgba(grid, this.image.data, plain);
+      }
       if (showMoved) overlayMoved(grid, this.image.data);
       backing.putImageData(this.image, 0, 0);
       this.encodedRevision = session.gridRevision;
@@ -63,6 +71,7 @@ export class SandPainter {
   }
 
   dispose() {
+    this.sluice = null;
     this.image = null;
     this.buffer.width = 1;
     this.buffer.height = 1;

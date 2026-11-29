@@ -22,7 +22,7 @@ test("Project52 publishes eight staged ray lessons with challenge, One Dark and 
     assert.match(html, /data-ray52-ready="false"/);
     assert.match(
       html,
-      /aria-label="Điều khiển ray inspector"[^>]*disabled|disabled[^>]*aria-label="Điều khiển ray inspector"/,
+      /<fieldset\b[^>]*\bdisabled[^>]*>\s*<legend>Điều khiển ray inspector<\/legend>/,
     );
     assert.doesNotMatch(html, /katex-error/);
     assert.ok(Buffer.byteLength(html) < 250 * 1024);

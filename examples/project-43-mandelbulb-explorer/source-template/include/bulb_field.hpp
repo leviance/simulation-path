@@ -4,11 +4,13 @@
 
 namespace bulb {
 
+// [snippet field-state]
 enum class OrbitState {
     escaped,
     bounded,
     invalid
 };
+// [/snippet field-state]
 
 struct Field {
     double distance{};
@@ -21,6 +23,7 @@ struct Field {
 #if LAB_CHECKPOINT >= 1
 // snippet:bulb-spherical-power
 inline Vec3 sphericalPower(Vec3 z, int power) {
+    // [snippet cpu-polar]
     const double radius = length(z);
     if (radius < 1e-15)
         return {};
@@ -28,6 +31,7 @@ inline Vec3 sphericalPower(Vec3 z, int power) {
     double phi = 0.0;
     if (std::hypot(z.x, z.y) > 1e-15)
         phi = std::atan2(z.y, z.x);
+    // [/snippet cpu-polar]
     const double radialPower = std::pow(radius, power);
     return {radialPower * std::sin(power * theta) * std::cos(power * phi), radialPower * std::sin(power * theta) * std::sin(power * phi), radialPower * std::cos(power * theta)};
 }

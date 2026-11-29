@@ -1,5 +1,6 @@
 "use client";
 
+import { LabControls } from "@/components/labs/lab-controls";
 import {
   useCallback,
   useEffect,
@@ -285,7 +286,7 @@ export default function StrokeLab({ mode }: { mode?: InteractiveLabMode }) {
         sẽ vẽ lại mẫu để so sánh, không phải đổi màu các nét cũ trong Mini Paint.
         {!brushOnly && " Các chấm trắng chỉ đánh dấu input, không thuộc ảnh pixel."}
       </p>
-      <div className="lab-controls">
+      <LabControls>
         <label>
           Mẫu thử
           <select
@@ -367,7 +368,7 @@ export default function StrokeLab({ mode }: { mode?: InteractiveLabMode }) {
         <button disabled={paused} onClick={clear}>
           Xóa
         </button>
-      </div>
+      </LabControls>
       <canvas
         ref={canvasRef}
         tabIndex={0}

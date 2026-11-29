@@ -50,6 +50,9 @@ inline void keyInput(SDL_Keycode key, Grid& grid, Workshop& state) {
     case SDLK_O:
         action = Action::Order;
         break;
+    case SDLK_G:
+        action = Action::OpenGate;
+        break;
     default:
         break;
     }
@@ -162,6 +165,14 @@ inline void pollInput(SDL_Renderer* renderer, Grid& grid, Workshop& state, bool&
             int x = 0;
             int y = 0;
             if (mouseCell(renderer, grid, event.button.x, event.button.y, x, y, state.showcase)) {
+#if LAB_CHECKPOINT >= 8
+                // The cap acts as a handle. The rest of the world stays paintable.
+                if (event.button.button == SDL_BUTTON_LEFT && state.preset == 0 && !state.gateOpen &&
+                    sluiceGantry(x * 512 / grid.width, y * 320 / grid.height) && grid.at(x, y) == Cell::Wall) {
+                    applyAction(Action::OpenGate, grid, state);
+                    continue;
+                }
+#endif
                 state.drawing = true;
                 state.erasing = event.button.button == SDL_BUTTON_RIGHT;
                 stamp(grid, state, x, y, false);

@@ -398,6 +398,16 @@ function Fountain({ mode }: { mode?: string }) {
 
   return (
     <>
+      <FountainObservation
+        scene={scene}
+        inspect={inspecting}
+        result={result}
+        reduced={reduced}
+        action={action}
+      />
+      <Suspense fallback={<p>Đang tải bảng điều khiển…</p>}>
+        <Controls scene={scene} result={result} workload={workload} debug={debug} action={action} />
+      </Suspense>
       <canvas
         ref={canvas}
         className="lab-canvas"
@@ -443,13 +453,6 @@ function Fountain({ mode }: { mode?: string }) {
         onContextMenu={(event) => event.preventDefault()}
         onBlur={stop}
       />
-      <FountainObservation
-        scene={scene}
-        inspect={inspecting}
-        result={result}
-        reduced={reduced}
-        action={action}
-      />
       <p id={helpId}>
         Canvas minh họa tối đa 20.000 hạt; preset một triệu hạt thật nằm trong bản C++ tải về. Kéo
         trái để xoay camera, kéo phải để pan, cuộn để zoom; các thao tác này không làm đổi state vật
@@ -460,9 +463,6 @@ function Fountain({ mode }: { mode?: string }) {
         tác kéo và tác vụ.{" "}
         {reduced && "Reduced motion đang bật: dùng N để tiến từng bước; không tự chạy hoạt ảnh."}
       </p>
-      <Suspense fallback={<p>Đang tải bảng điều khiển…</p>}>
-        <Controls scene={scene} result={result} workload={workload} debug={debug} action={action} />
-      </Suspense>
       <LabReadout
         items={[
           {

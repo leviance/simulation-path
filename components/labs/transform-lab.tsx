@@ -1,4 +1,5 @@
 "use client";
+import { LabControls } from "@/components/labs/lab-controls";
 import {
   useCallback,
   useEffect,
@@ -211,7 +212,7 @@ export default function TransformLab({ mode }: { mode?: InteractiveLabMode }) {
         : "giữ chiều";
   return (
     <div className="lab-body">
-      <div className="lab-controls">
+      <LabControls>
         <label>
           Preset
           <select
@@ -275,7 +276,7 @@ export default function TransformLab({ mode }: { mode?: InteractiveLabMode }) {
           </>
         )}
         <button onClick={() => reset()}>Đặt lại identity</button>
-      </div>
+      </LabControls>
       <canvas
         ref={canvasRef}
         style={{ height: "clamp(360px,60vw,560px)", touchAction: "none" }}

@@ -1,4 +1,5 @@
 "use client";
+import { LabControls } from "@/components/labs/lab-controls";
 import {
   useCallback,
   useEffect,
@@ -222,7 +223,7 @@ function DepthWorkbench({ mode }: { mode?: InteractiveLabMode }) {
   const v = depthViewport(stage, scene);
   return (
     <div className="lab-body">
-      <div className="lab-controls">
+      <LabControls title="Cảnh và chiều sâu">
         <label>
           Góc nhìn
           <select
@@ -291,8 +292,8 @@ function DepthWorkbench({ mode }: { mode?: InteractiveLabMode }) {
         )}
         {stage === 5 && <button onClick={nextFragment}>Fragment tiếp theo</button>}
         <button onClick={() => reset()}>Đặt lại</button>
-      </div>
-      <div className="lab-controls">
+      </LabControls>
+      <LabControls title="Góc xoay và điểm đo">
         <label>
           Góc X
           <input
@@ -391,7 +392,7 @@ function DepthWorkbench({ mode }: { mode?: InteractiveLabMode }) {
             </label>
           </>
         )}
-      </div>
+      </LabControls>
       <p>
         Kéo để xoay mô hình; camera và lưới world không quay theo. Click để chọn pixel. Phím mũi tên
         xoay mô hình; Tab chuyển focus.{" "}

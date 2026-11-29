@@ -1,4 +1,5 @@
 "use client";
+import { LabControls } from "@/components/labs/lab-controls";
 import {
   useCallback,
   useEffect,
@@ -259,7 +260,7 @@ function Experiment({ stage }: { stage: number }) {
         {stage >= 10 &&
           " Nhấn H để che vật mẫu: thử tìm mắt gỗ trong ảnh dựng, rồi mở ô đối chiếu để kiểm tra."}
       </p>
-      <div className="lab-controls">
+      <LabControls>
         <label>
           Phantom{" "}
           <select
@@ -409,7 +410,7 @@ function Experiment({ stage }: { stage: number }) {
         >
           Kiểm phantom tròn
         </button>
-      </div>
+      </LabControls>
       <canvas
         ref={canvas}
         className="lab-canvas"

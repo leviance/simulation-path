@@ -1,5 +1,6 @@
 "use client";
 
+import { LabControls } from "@/components/labs/lab-controls";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   advanceMotion,
@@ -164,7 +165,7 @@ export default function MotionLab({ mode }: { mode?: InteractiveLabMode }) {
         {showFrame ? " Hai làn dùng cùng thang 1.800 px." : " Làn xanh dùng thang 1.800 px."} Thử
         tính ngay năm giây rồi kéo trên đồ thị để đọc số.
       </p>
-      <div className="lab-controls">
+      <LabControls>
         <label>
           FPS thí nghiệm
           <select
@@ -205,24 +206,24 @@ export default function MotionLab({ mode }: { mode?: InteractiveLabMode }) {
         {reducedMotion && (
           <span className="control-hint">Giảm chuyển động: dùng “Tính ngay 5 giây”.</span>
         )}
-      </div>
-      {showLimiter && (
-        <label>
-          Thời gian làm việc mỗi frame (ms)
-          <input
-            type="range"
-            min="0"
-            max="40"
-            step="1"
-            value={workMs}
-            onChange={(event) => setWorkMs(Number(event.target.value))}
-          />
-          <output>
-            {workMs} ms làm việc + {(remainingFrameNs(fps, workMs * 1e6) / 1e6).toFixed(3)} ms nghỉ.
-            Đây là ngân sách lý tưởng, không phải phép đo SDL_DelayNS.
-          </output>
-        </label>
-      )}
+        {showLimiter && (
+          <label>
+            Thời gian làm việc mỗi frame (ms)
+            <input
+              type="range"
+              min="0"
+              max="40"
+              step="1"
+              value={workMs}
+              onChange={(event) => setWorkMs(Number(event.target.value))}
+            />
+            <output>
+              {workMs} ms làm việc + {(remainingFrameNs(fps, workMs * 1e6) / 1e6).toFixed(3)} ms
+              nghỉ. Đây là ngân sách lý tưởng, không phải phép đo SDL_DelayNS.
+            </output>
+          </label>
+        )}
+      </LabControls>
       <canvas
         ref={canvasRef}
         tabIndex={0}

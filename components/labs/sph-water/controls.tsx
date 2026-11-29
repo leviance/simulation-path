@@ -1,3 +1,4 @@
+import { LabControls } from "@/components/labs/lab-controls";
 import type { WaterSession, Snapshot, Preset, Tool, View } from "@/lib/labs/sph-water";
 type Props = {
   session: WaterSession;
@@ -13,7 +14,7 @@ export function WaterControls({ session, snapshot: s, reducedMotion, change }: P
     });
   return (
     <>
-      <div className="lab-controls">
+      <LabControls title="Cảnh và thời gian">
         <label>
           Cảnh mẫu{" "}
           <select
@@ -95,10 +96,10 @@ export function WaterControls({ session, snapshot: s, reducedMotion, change }: P
           />
           Hiện số đo
         </label>
-      </div>
+      </LabControls>
       <details>
         <summary>Tham số và công cụ thí nghiệm</summary>
-        <div className="lab-controls">
+        <LabControls title="Tham số và công cụ">
           {session.stage >= 5 && (
             <label>
               Tốc độ âm c: {s.settings.soundSpeed.toFixed(1)} m/s
@@ -226,7 +227,7 @@ export function WaterControls({ session, snapshot: s, reducedMotion, change }: P
               Kiểm chứng ca chuẩn
             </button>
           )}
-        </div>
+        </LabControls>
       </details>
     </>
   );

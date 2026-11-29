@@ -1,4 +1,5 @@
 "use client";
+import { LabControls } from "@/components/labs/lab-controls";
 import { presetNames } from "@/lib/labs/heat-plate/presets";
 import type { BrushMode, Boundary } from "@/lib/labs/heat-plate/model";
 import type { HeatSession, Summary } from "@/lib/labs/heat-plate/session";
@@ -12,7 +13,7 @@ type Props = {
 export function HeatControls({ session, summary: s, reducedMotion, invoke }: Props) {
   return (
     <>
-      <div className="lab-controls">
+      <LabControls title="Tấm nhiệt và bút vẽ">
         <label>
           Cảnh mẫu
           <select
@@ -167,8 +168,8 @@ export function HeatControls({ session, summary: s, reducedMotion, invoke }: Pro
             </select>
           </label>
         )}
-      </div>
-      <div className="lab-controls">
+      </LabControls>
+      <LabControls title="Chạy và kiểm tra">
         {s.stage >= 6 && (
           <button
             type="button"
@@ -201,20 +202,20 @@ export function HeatControls({ session, summary: s, reducedMotion, invoke }: Pro
             Kiểm fixture riêng
           </button>
         )}
-      </div>
-      {s.stage >= 6 && (
-        <label className="lab-note">
-          <input
-            type="checkbox"
-            checked={s.settings.experiment}
-            onChange={() => invoke(() => session.toggleExperiment())}
-          />{" "}
-          Cho phép thí nghiệm bất ổn — không clamp nghiệm; giới hạn 400 bước và |theta| ≤ 16 ở trạng
-          thái được giữ.
-        </label>
-      )}
+        {s.stage >= 6 && (
+          <label>
+            <input
+              type="checkbox"
+              checked={s.settings.experiment}
+              onChange={() => invoke(() => session.toggleExperiment())}
+            />{" "}
+            Cho phép thí nghiệm bất ổn — không clamp nghiệm; giới hạn 400 bước và |theta| ≤ 16 ở
+            trạng thái được giữ.
+          </label>
+        )}
+      </LabControls>
       {s.stage >= 7 && (
-        <div className="lab-controls">
+        <LabControls title="Lớp quan sát">
           <label>
             <input
               type="checkbox"
@@ -241,7 +242,7 @@ export function HeatControls({ session, summary: s, reducedMotion, invoke }: Pro
               Đánh dấu ô giữ nhiệt
             </label>
           )}
-        </div>
+        </LabControls>
       )}
     </>
   );

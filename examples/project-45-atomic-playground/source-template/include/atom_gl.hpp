@@ -213,17 +213,18 @@ inline std::string readShader(const char* name) {
     input.read(source.data(), static_cast<std::streamsize>(source.size()));
     if (!input)
         throw std::runtime_error("Could not read shader source");
-    // Only this supplied catalog include is allowed; no arbitrary include paths.
-    const std::string marker = "#include \"density.glsl\"";
-    const auto include = source.find(marker);
-    if (include != std::string::npos) {
-        if (std::string_view(name) == "density.glsl")
-            throw std::runtime_error("Recursive shader include is forbidden");
-        const auto density = readShader("density.glsl");
-        source.replace(include, marker.size(), density);
-        if (source.find("#include") != std::string::npos)
-            throw std::runtime_error("Only one supplied density include is supported");
+    // Only the two known, leaf-only teaching files can be included.
+    const bool leaf = std::string_view(name) == "density.glsl" || std::string_view(name) == "section.glsl";
+    if (leaf && source.find("#include") != std::string::npos)
+        throw std::runtime_error("Recursive shader include is forbidden");
+    for (const char* helper : {"density.glsl", "section.glsl"}) {
+        const std::string marker = std::string("#include \"") + helper + "\"";
+        const auto offset = source.find(marker);
+        if (offset != std::string::npos)
+            source.replace(offset, marker.size(), readShader(helper));
     }
+    if (source.find("#include") != std::string::npos)
+        throw std::runtime_error("Unrecognized or repeated shader include");
     return source;
 }
 

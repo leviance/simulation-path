@@ -54,11 +54,13 @@ uint findAngular(float u) {
 
 // snippet:atom-gpu-sample
 void main() {
+// [snippet atlas-gpu-index]
     uint local=gl_GlobalInvocationID.x;
     if (local>=batchCount || startIndex>=pointCount || local>=pointCount-startIndex)
         return;
     uint index=startIndex+local;
     atomicAdd(generated,1u);
+// [/snippet atlas-gpu-index]
     if (orbital<0 || orbital>11 || radialBins<32u || radialBins>8192u || muBins<8u || muBins>256u || phiBins<16u || phiBins>512u || samplingMode<0 || samplingMode>2 || isnan(rMax) || isinf(rMax) || rMax<0.25 || rMax>128.0) {
         atomicAdd(invalid,1u);
         return;
@@ -85,6 +87,7 @@ void main() {
         mu=cos(atomPi*randomOpen(index,3u));
         phi=2.0*atomPi*randomOpen(index,4u);
     }
+// [snippet atlas-gpu-record]
     float sine=sqrt(max(0.0,1.0-mu*mu));
     vec3 point=vec3(r*sine*cos(phi),r*sine*sin(phi),r*mu);
     vec2 field=orbitalDensity(orbital,point);
@@ -96,6 +99,7 @@ void main() {
     // written to disguise missing samples; accepted must equal requested at publish.
     points[index]=PointRecord(vec4(point,field.x),vec4(field.y,0,0,0));
     atomicAdd(accepted,1u);
+// [/snippet atlas-gpu-record]
 }
 #else
 // The GPU kernel is written in lesson 4. Earlier checkpoints never dispatch it.

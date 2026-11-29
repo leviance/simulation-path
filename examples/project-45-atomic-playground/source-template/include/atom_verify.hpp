@@ -40,12 +40,14 @@ inline void finish(GpuCloud& cloud, Clock::time_point stop) {
 // Only a bounded subset is downloaded. Full-cloud correctness measurements
 // below run against the actual GPU buffer, not against this CPU reference.
 inline void compareRecords(const GpuCloud& cloud, std::uint32_t first, std::uint32_t count) {
+// [snippet atlas-gpu-subset]
     const auto records = cloud.referenceReadback(first, count);
     const float positionTolerance = cloud.config().radius * 0.00003F + 0.000001F;
     for (std::uint32_t index = 0; index < count; ++index) {
         const auto expected = sampleCpu(cloud.tables(), first + index);
         const auto& actual = records[index];
         require(finite(pointOf(actual)), "GPU readback contains nonfinite positions");
+// [/snippet atlas-gpu-subset]
         for (int component = 0; component < 3; ++component)
             require(std::abs(actual.positionDensity[component] - expected.positionDensity[component]) <= positionTolerance, "GPU/CPU counter-sampler position mismatch");
         const double expectedDensity = expected.positionDensity[3];
@@ -81,11 +83,13 @@ inline void measure(GlApi& gl, MemoryBudget& budget, const GpuCloud& cloud, Cloc
     // Explicitly separate Monte Carlo uncertainty (6 sigma) from the configured
     // midpoint/float CDF allowance. Clipping never replaces the denominator N.
     constexpr double tableTolerance = 0.0003;
+// [snippet atlas-gpu-full-hist]
     for (std::size_t bin = 0; bin < expectedHistogram.size(); ++bin) {
         histogramSum += counts[4 + bin];
         require(probabilityWithinTolerance(counts[4 + bin], count, expectedHistogram[bin], tableTolerance, 6), "Full GPU radial histogram differs from the independent analytic reference");
     }
     require(histogramSum == count, "GPU histogram lost or duplicated records");
+// [/snippet atlas-gpu-full-hist]
     const double regionReference = referenceRadialProbability(cloud.config(), settings.radius);
     require(probabilityWithinTolerance(counts[3], count, regionReference, tableTolerance, 6), "GPU origin-region count differs from its independent integral");
     double visibleReference = 0.5;

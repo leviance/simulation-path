@@ -1,0 +1,97 @@
+import { CourseWorkFile } from "@/components/voxel-work-file";
+import { InteractiveLab } from "@/components/labs/interactive-lab";
+
+# Bóng tách ra vì tàu bay lên hay vì bias sai?
+
+## Vấn đề cần giải quyết
+
+Có hai cách làm xuất hiện khe hở cạnh chân tàu: nhấc tàu thật lên hoặc chỉnh sai phép so độ sâu. Nếu chỉ nhìn một ảnh, rất dễ nhầm chúng. Đưa tàu về bệ trước; đó là trường hợp ta biết chắc nó đang chạm.
+
+## Hiểu ý tưởng trước khi viết code
+
+Một mặt vừa được vẽ vào shadow map rồi lại được chiếu về để so với chính nó. Sai số do lấy mẫu và làm tròn có thể khiến nó tự coi mình là vật che. Bias cho phép lệch một chút. Quá ít sinh vết lốm đốm; quá nhiều làm bóng như bị kéo ra khỏi chân vật. PCF giải quyết chuyện khác: lấy trung bình **kết quả so sánh** ở các texel lân cận để mép bớt bậc thang.
+
+<InteractiveLab demo="shader-hot-reload" mode="stage-bias" />
+
+## Viết code từng bước
+
+### Bước 1. Tìm chỗ bias tham gia phép so
+
+Theo dấu giá trị độ sâu của điểm nhận bóng. Bias chỉ nới điều kiện so, không đổi vị trí đèn, không nhấc tàu và cũng không đẩy các đỉnh của mesh ra xa.
+
+{/* snippet shaders/stage.frag#shadow-compare */}
+
+```glsl title="shaders/stage.frag — Tìm chỗ bias tham gia phép so"
+float compareDepth(vec2 uv, float receiverDepth, float bias) {
+    float firstSurface = texture(uShadow, uv).r;
+    if (receiverDepth - bias > firstSurface) return 0.0;
+    return 1.0;
+}
+```
+
+<CourseWorkFile project="35" step={5} path="shaders/stage.frag" />
+
+### Bước 2. So từng mẫu rồi lấy trung bình
+
+Lấy chín quyết định sáng/tối ở lân cận 3×3. Nếu chỉ ba mẫu nhìn thấy đèn, phần ánh sáng trực tiếp lấy hệ số 3/9. Trung bình chín độ sâu trước khi so là một thuật toán khác.
+
+{/* snippet shaders/stage.frag#pcf-filter */}
+
+```glsl title="shaders/stage.frag — So từng mẫu rồi lấy trung bình"
+float filteredVisibility(vec3 samplePoint, float bias) {
+    vec2 texel = 1.0 / vec2(textureSize(uShadow, 0));
+    float sum = 0.0;
+    for (int y = -1; y <= 1; ++y) {
+        for (int x = -1; x <= 1; ++x) {
+            sum += compareDepth(samplePoint.xy + vec2(x, y) * texel, samplePoint.z, bias);
+        }
+    }
+    return sum / 9.0;
+}
+```
+
+### Bước 3. Chỉnh bias mà không sửa chiều cao
+
+Tách phím chỉnh bias ra khỏi phím nâng tàu. Sau mỗi thay đổi hãy nhìn sát chỗ đáy tàu kê lên bệ, rồi mới nhìn đường viền xa bệ.
+
+{/* snippet include/shader_input.hpp#bias-control */}
+
+```cpp title="include/shader_input.hpp — Chỉnh bias mà không sửa chiều cao"
+else if (key == SDLK_LEFTBRACKET)
+    s.bias = std::max(0.0F, s.bias - 0.0004F);
+else if (key == SDLK_RIGHTBRACKET)
+    s.bias = std::min(0.012F, s.bias + 0.0004F);
+```
+
+<CourseWorkFile project="35" step={5} path="include/shader_input.hpp" />
+
+### Nối vào chương trình đang viết
+
+Các tệp sau nối phần vừa viết với vòng lặp, điều khiển hoặc shader của checkpoint này. Mở từng tệp để xem đúng dòng cần sửa trong `work/`.
+
+<CourseWorkFile project="35" step={5} path="include/shader_renderer.hpp" />
+
+<CourseWorkFile project="35" step={5} path="include/stage_drawing.hpp" />
+
+## Ghép các phần lại
+
+Chọn preset chạm bệ. Thay đổi bias bằng [ hoặc ], sau đó bật/tắt F để so PCF với bóng cứng. Cuối cùng trả về trạng thái ban đầu rồi nhấc tàu: lần này khoảng hở giữa hình học và bệ mới là thật.
+
+```sh title="Terminal — chạy mã của bạn trong work/"
+cmake --build build-work --config Release --target project_35_work --parallel 1
+.\build-work\Release\project_35_work.exe
+```
+
+## Thử làm sai để hiểu đúng
+
+Vặn bias lên cao để chữa mọi vết nhiễu. Vết lốm đốm có thể mất, nhưng bóng tiếp xúc cũng lùi đi khi tàu vẫn đứng nguyên. Đây là dấu hiệu phải giảm bias chứ không phải hạ tàu xuyên bệ.
+
+## Tự kiểm tra kết quả
+
+Bạn chỉ ra được một thay đổi làm tàu thực sự cao hơn, một thay đổi chỉ làm phép so dễ vượt qua hơn và một thay đổi chỉ làm mềm đường biên. Cả ba đều có thể hoàn tác để so ở cùng góc.
+
+## Bài tập mở rộng
+
+Giữ nguyên camera và độ cao, chụp một ảnh bóng cứng rồi một ảnh bật PCF. Chọn một pixel ở sâu trong bóng và một pixel sát biên: pixel nào có nhiều khả năng đổi màu?
+
+Tiếp theo: [Sửa shader mà không mất góc đang xem](/projects/shader-hot-reload-lab/06-sua-shader-giu-nguyen-canh).

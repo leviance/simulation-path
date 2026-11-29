@@ -1,4 +1,5 @@
 "use client";
+import { LabControls } from "@/components/labs/lab-controls";
 import {
   useCallback,
   useEffect,
@@ -306,7 +307,7 @@ export default function WireframeCubeLab({ mode }: { mode?: InteractiveLabMode }
     debug = stage < 6 || scene.debug;
   return (
     <div className="lab-body">
-      <div className="lab-controls">
+      <LabControls>
         <label>
           Preset
           <select aria-label="Cube mẫu" value="" onChange={(e) => reset(Number(e.target.value))}>
@@ -429,7 +430,7 @@ export default function WireframeCubeLab({ mode }: { mode?: InteractiveLabMode }
           </>
         )}
         <button onClick={() => reset()}>Đặt lại</button>
-      </div>
+      </LabControls>
       <canvas
         ref={canvasRef}
         style={{ height: "clamp(380px,58vw,560px)", touchAction: "none" }}

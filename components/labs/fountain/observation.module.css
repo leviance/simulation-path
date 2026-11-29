@@ -1,24 +1,6 @@
 .panel {
   min-width: 0;
 }
-.group,
-.tuningFields {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-  align-items: center;
-}
 .inspector {
   border-top: 1px solid var(--lab-line);
-}
-.tuning {
-  margin-inline: var(--lab-gutter);
-  padding-block: 0.5rem;
-  border-block: 1px solid var(--lab-line);
-}
-.tuningFields {
-  padding-top: 0.75rem;
-}
-.tuningFields > p {
-  flex-basis: 100%;
 }

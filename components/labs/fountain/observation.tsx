@@ -1,5 +1,6 @@
 "use client";
 
+import { LabControls } from "@/components/labs/lab-controls";
 import { activeFountainView, fountainViews } from "@/lib/labs/fountain/camera";
 import { dropPhase, maxInspectedDrops } from "@/lib/labs/fountain/inspection";
 import { particleAt, type FountainScene } from "@/lib/labs/fountain/scene";
@@ -32,8 +33,8 @@ export function FountainObservation({
   const particle = scene.selected < scene.active ? particleAt(scene, scene.selected) : null;
   return (
     <section className={styles.panel} aria-label="Bàn quan sát đài phun">
-      <div className="lab-controls">
-        <div className={styles.group} role="group" aria-label="Thời gian mô phỏng">
+      <LabControls title="Quan sát đài phun">
+        <div className="lab-inline-form" role="group" aria-label="Thời gian mô phỏng">
           <button
             type="button"
             disabled={scene.stage < 2 || !canResume}
@@ -54,7 +55,7 @@ export function FountainObservation({
             Đặt lại
           </button>
         </div>
-        <div className={styles.group} role="group" aria-label="Góc nhìn cùng một trạng thái">
+        <div className="lab-inline-form" role="group" aria-label="Góc nhìn cùng một trạng thái">
           {fountainViews.map((view, index) => (
             <button
               type="button"
@@ -84,7 +85,7 @@ export function FountainObservation({
         <button type="button" aria-pressed={inspect} onClick={() => action("inspect")}>
           Theo một giọt
         </button>
-      </div>
+      </LabControls>
       <p className="lab-hint">
         {scene.stage === 1
           ? "Bài đầu chỉ dựng trạng thái ban đầu, chưa cho thời gian chạy. "
@@ -97,7 +98,7 @@ export function FountainObservation({
       </p>
       {inspect && (
         <div className={styles.inspector} role="group" aria-label="Giọt đang theo dõi">
-          <div className="lab-controls">
+          <LabControls title="Theo dõi một giọt">
             <label>
               Slot cần xem
               <input
@@ -113,7 +114,7 @@ export function FountainObservation({
                 Tìm giọt sắp tái sinh
               </button>
             )}
-          </div>
+          </LabControls>
           {particle ? (
             <dl className="lab-readout">
               <div>

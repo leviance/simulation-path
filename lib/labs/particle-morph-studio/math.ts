@@ -3,12 +3,15 @@ export interface Vec3 {
   y: number;
   z: number;
 }
-export type Shape = "sphere" | "torus" | "knot";
+export const shapes = ["shell", "kestrel", "sphere", "torus", "knot"] as const;
+export type Shape = (typeof shapes)[number];
 export type Sampling = "area" | "triangle";
 export type Matching = "random" | "spatial";
 export type Easing = "linear" | "smooth";
 export type Path = "straight" | "arc" | "flow";
 export const tau = 2 * Math.PI;
+export const sourceStation = { x: 0.74 * 1.32, y: 0, z: 0.67 * 1.32 };
+export const targetStation = { x: -sourceStation.x, y: 0, z: -sourceStation.z };
 export const add = (a: Vec3, b: Vec3): Vec3 => ({ x: a.x + b.x, y: a.y + b.y, z: a.z + b.z });
 export const subtract = (a: Vec3, b: Vec3): Vec3 => ({ x: a.x - b.x, y: a.y - b.y, z: a.z - b.z });
 export const scale = (a: Vec3, s: number): Vec3 => ({ x: a.x * s, y: a.y * s, z: a.z * s });
@@ -68,9 +71,10 @@ export function flowRandom(id: number, salt: number) {
   value = (value ^ (value >>> 16)) >>> 0;
   return (value >>> 8) / 16777216;
 }
-export function flowPhase(t: number, id: number) {
-  const skew = 2 * flowRandom(id, 0x68bc21eb) - 1;
-  return t + (0.48 * skew * Math.sin(Math.PI * t)) / Math.PI;
+export function flowPhase(t: number, id: number, source: Vec3 = { x: 0, y: 0, z: 0 }) {
+  const sweep = clamp(0.5 + 0.4 * (0.74 * source.x + 0.67 * source.z), 0, 1);
+  const delay = 0.76 * (0.73 * sweep + 0.27 * flowRandom(id, 0x68bc21eb));
+  return clamp((t - delay) / 0.24, 0, 1);
 }
 export function flowJitter(id: number): Vec3 {
   const z = 2 * flowRandom(id, 0x9e3779b9) - 1;
@@ -79,15 +83,17 @@ export function flowJitter(id: number): Vec3 {
   const radius = Math.cbrt(flowRandom(id, 0xb7e15162));
   return scale({ x: radial * Math.cos(phi), y: z, z: radial * Math.sin(phi) }, radius);
 }
-export function flowOffset(offset: Vec3, s: number, id: number): Vec3 {
-  const drift = add(scale(offset, 0.7), scale(flowJitter(id), 0.65));
-  const angle = tau * s;
-  const swirl = {
-    x: drift.x * Math.cos(angle) - drift.z * Math.sin(angle),
-    y: drift.y,
-    z: drift.x * Math.sin(angle) + drift.z * Math.cos(angle),
+export function flowOffset(source: Vec3, offset: Vec3, s: number, id: number): Vec3 {
+  const angle =
+    tau * (0.24 * source.x + 0.12 * source.z) +
+    2.7 * s +
+    0.42 * (2 * flowRandom(id, 0x243f6a88) - 1);
+  const bend = {
+    x: 0.5 * Math.sin(angle) + 0.3 * offset.x,
+    y: 0.3 + 0.32 * Math.cos(angle),
+    z: 0.56 * Math.cos(angle) + 0.3 * offset.z,
   };
-  return scale(swirl, Math.sin(Math.PI * s) ** 2);
+  return scale(add(bend, scale(flowJitter(id), 0.13)), Math.sin(Math.PI * s) ** 2);
 }
 export function morphPosition(
   a: Vec3,
@@ -97,14 +103,17 @@ export function morphPosition(
   easing: Easing,
   path: Path,
   id = 0,
+  localSource: Vec3 = a,
 ): Vec3 {
   if (t <= 0) return a;
   if (t >= 1) return b;
-  if (path === "flow") t = flowPhase(t, id);
+  if (path === "flow") t = flowPhase(t, id, localSource);
   const s = eased(t, easing);
+  if (s === 0) return a;
+  if (s === 1) return b;
   let point = add(scale(a, 1 - s), scale(b, s));
   if (path === "arc") point = add(point, scale(offset, Math.sin(Math.PI * s)));
-  if (path === "flow") point = add(point, flowOffset(offset, s, id));
+  if (path === "flow") point = add(point, flowOffset(localSource, offset, s, id));
   return point;
 }
 export function advanceTime(

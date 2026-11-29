@@ -1,4 +1,5 @@
 "use client";
+import { LabControls } from "@/components/labs/lab-controls";
 import { useClientReady } from "@/components/use-client-ready";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -161,62 +162,15 @@ function BankLab({ stage }: { stage: number }) {
   const index = localIndex(x, slice, z);
   return (
     <fieldset
-      className="voxel-walklab"
+      className="voxel-walklab lab-ready-gate"
       data-ready={ready}
       disabled={!ready}
       inert={!ready}
-      style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}
       onBlur={(e) => {
         if (!e.currentTarget.contains(e.relatedTarget)) setRunning(false);
       }}
     >
-      <div style={{ width: "100%", aspectRatio: "16/9" }}>
-        <canvas
-          ref={ref}
-          tabIndex={0}
-          aria-label="Bờ suối nhìn từ camera"
-          onKeyDown={key}
-          onPointerDown={(e) => {
-            if (stage < 5 || drag.current) return;
-            e.currentTarget.focus();
-            e.currentTarget.setPointerCapture(e.pointerId);
-            drag.current = { id: e.pointerId, x: e.clientX, y: e.clientY };
-          }}
-          onPointerMove={(e) => {
-            const p = drag.current;
-            if (!p || p.id !== e.pointerId) return;
-            rotate((e.clientX - p.x) * 0.006, (e.clientY - p.y) * 0.006);
-            p.x = e.clientX;
-            p.y = e.clientY;
-          }}
-          onPointerUp={(e) => {
-            if (e.currentTarget.hasPointerCapture(e.pointerId))
-              e.currentTarget.releasePointerCapture(e.pointerId);
-            drag.current = null;
-          }}
-          onLostPointerCapture={() => {
-            drag.current = null;
-          }}
-          onPointerCancel={() => {
-            drag.current = null;
-          }}
-          style={{
-            width: "100%",
-            height: "100%",
-            display: "block",
-            touchAction: stage >= 5 ? "none" : "auto",
-          }}
-        >
-          Ảnh phối cảnh bên bờ suối. Các nút bên dưới cũng điều khiển được vị trí mắt.
-        </canvas>
-      </div>
-      <p>
-        {stage >= 5
-          ? "Nhấn W/A/S/D để đi, Q/E để đổi độ cao; kéo để nhìn hoặc dùng các phím mũi tên."
-          : "Nhìn các mặt gần, xa và hướng của họa tiết. Từ bài 05 bạn sẽ tự di chuyển camera."}{" "}
-        Canvas lấy mẫu ảnh thu nhỏ; bộ đếm bên dưới là số tam giác của mesh C++ chưa tối ưu.
-      </p>
-      <div className="lab-controls">
+      <LabControls>
         {stage >= 4 && (
           <label>
             Cảnh mẫu{" "}
@@ -269,10 +223,55 @@ function BankLab({ stage }: { stage: number }) {
             Kiểm chứng
           </button>
         )}
+      </LabControls>
+      <div style={{ width: "100%", aspectRatio: "16/9" }}>
+        <canvas
+          ref={ref}
+          tabIndex={0}
+          aria-label="Bờ suối nhìn từ camera"
+          onKeyDown={key}
+          onPointerDown={(e) => {
+            if (stage < 5 || drag.current) return;
+            e.currentTarget.focus();
+            e.currentTarget.setPointerCapture(e.pointerId);
+            drag.current = { id: e.pointerId, x: e.clientX, y: e.clientY };
+          }}
+          onPointerMove={(e) => {
+            const p = drag.current;
+            if (!p || p.id !== e.pointerId) return;
+            rotate((e.clientX - p.x) * 0.006, (e.clientY - p.y) * 0.006);
+            p.x = e.clientX;
+            p.y = e.clientY;
+          }}
+          onPointerUp={(e) => {
+            if (e.currentTarget.hasPointerCapture(e.pointerId))
+              e.currentTarget.releasePointerCapture(e.pointerId);
+            drag.current = null;
+          }}
+          onLostPointerCapture={() => {
+            drag.current = null;
+          }}
+          onPointerCancel={() => {
+            drag.current = null;
+          }}
+          style={{
+            width: "100%",
+            height: "100%",
+            display: "block",
+            touchAction: stage >= 5 ? "none" : "auto",
+          }}
+        >
+          Ảnh phối cảnh bên bờ suối. Bạn cũng có thể dùng bảng điều khiển để di chuyển.
+        </canvas>
       </div>
+      <p>
+        {stage >= 5
+          ? "Nhấn W/A/S/D để đi, Q/E để đổi độ cao; kéo để nhìn hoặc dùng các phím mũi tên."
+          : "Nhìn các mặt gần, xa và hướng của họa tiết. Từ bài 05 bạn sẽ tự di chuyển camera."}{" "}
+        Canvas lấy mẫu ảnh thu nhỏ; bộ đếm bên dưới là số tam giác của mesh C++ chưa tối ưu.
+      </p>
       {stage >= 6 && (
-        <fieldset>
-          <legend>Đọc một ô, không sửa đất</legend>
+        <LabControls title="Đọc một ô, không sửa đất">
           {(
             [
               ["Ô x", x, setX],
@@ -296,7 +295,7 @@ function BankLab({ stage }: { stage: number }) {
           <p>
             Ô ({x}, {slice}, {z}) · index {index} · {tileNames[cells[index]]}.
           </p>
-        </fieldset>
+        </LabControls>
       )}
       <dl className="lab-readout">
         <div>

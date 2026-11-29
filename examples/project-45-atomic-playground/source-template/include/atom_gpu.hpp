@@ -226,6 +226,7 @@ class GpuCloud {
     void tick() {
         try {
             if (fence_) {
+// [snippet atlas-batch-fence]
                 const auto status = gl_.ClientWaitSync(fence_, 0, 0);
                 if (status == GL_WAIT_FAILED)
                     throw std::runtime_error("Sampling fence failed");
@@ -235,6 +236,7 @@ class GpuCloud {
                     return;
                 }
                 gl_.DeleteSync(fence_);
+// [/snippet atlas-batch-fence]
                 fence_ = nullptr;
                 GLuint64 elapsed{};
                 gl_.GetQueryObjectui64v(query_, GL_QUERY_RESULT, &elapsed);
@@ -259,7 +261,9 @@ class GpuCloud {
                 return;
             }
 #if LAB_CHECKPOINT >= 5
+// [snippet atlas-batch-limit]
             const auto batchCount = std::min<std::uint32_t>(32768, config_.count - next_);
+// [/snippet atlas-batch-limit]
 #else
             // One small dispatch first; later the same path advances by batches.
             const auto batchCount = config_.count - next_;
@@ -279,12 +283,14 @@ class GpuCloud {
             gl_.Uniform1i(program_.uniform("orbital"), static_cast<int>(config_.orbital));
             gl_.Uniform1i(program_.uniform("samplingMode"), static_cast<int>(mode_));
             gl_.Uniform1f(program_.uniform("rMax"), config_.radius);
+// [snippet atlas-gpu-dispatch]
             gl_.BeginQuery(GL_TIME_ELAPSED, query_);
             gl_.DispatchCompute((batchCount + 255) / 256, 1, 1);
             gl_.MemoryBarrier(GL_SHADER_STORAGE_BARRIER_BIT | GL_VERTEX_ATTRIB_ARRAY_BARRIER_BIT);
             gl_.EndQuery(GL_TIME_ELAPSED);
             fence_ = gl_.FenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
             gl_.Flush();
+// [/snippet atlas-gpu-dispatch]
             if (!fence_ || gl_.GetError() != GL_NO_ERROR)
                 throw std::runtime_error("Sampling dispatch failed");
             next_ += batchCount;

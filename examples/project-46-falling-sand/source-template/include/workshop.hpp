@@ -19,6 +19,7 @@ struct Workshop {
     bool paused = true;
     bool singleStep = false;
     bool showcase = false;
+    bool gateOpen = false;
     bool plain = false;
     bool dirty = true;
     bool restartClock = true;
@@ -39,11 +40,13 @@ struct Workshop {
         return speeds[static_cast<std::size_t>(speedIndex)];
     }
 
+    // [snippet sand-end]
     void endStroke() {
         drawing = false;
         erasing = false;
         previousValid = false;
     }
+    // [/snippet sand-end]
 
     void pause() {
         paused = true;
@@ -69,6 +72,7 @@ inline const char* orderName(ScanOrder order) {
 
 #if LAB_CHECKPOINT >= 2
 inline void stamp(Grid& grid, Workshop& state, int x, int y, bool join) {
+    // [snippet sand-stroke-start]
     Cell material = state.material;
     if (state.erasing) {
         material = Cell::Empty;
@@ -78,6 +82,7 @@ inline void stamp(Grid& grid, Workshop& state, int x, int y, bool join) {
     } else {
         paintDisk(grid, x, y, state.radius, material);
     }
+    // [/snippet sand-stroke-start]
     state.cursorX = x;
     state.cursorY = y;
     state.previousX = x;
@@ -91,11 +96,13 @@ inline void stamp(Grid& grid, Workshop& state, int x, int y, bool join) {
 inline void resetScene(Grid& grid, Workshop& state, bool clear) {
     // Tạo candidate trước; nếu allocation thất bại, hộp cát cũ còn nguyên.
 #if LAB_CHECKPOINT >= 7
+    // [snippet sand-clear]
     int preset = state.preset;
     if (clear) {
         preset = 4;
     }
     Grid candidate = makeWorkshopScene(preset, state.seed);
+    // [/snippet sand-clear]
 #else
     Grid candidate = makeScene();
     if (clear) {
@@ -106,6 +113,7 @@ inline void resetScene(Grid& grid, Workshop& state, bool clear) {
     candidate.order = state.order;
 #endif
     grid = std::move(candidate);
+    state.gateOpen = clear && state.preset == 0;
     state.pause();
     state.singleStep = false;
     state.dropped = 0;
@@ -126,6 +134,7 @@ inline void selectScene(Grid& grid, Workshop& state, int preset, std::uint32_t s
     candidate.order = state.order;
     grid = std::move(candidate);
     state.preset = preset;
+    state.gateOpen = false;
     state.seed = seed;
     state.pause();
     state.singleStep = false;

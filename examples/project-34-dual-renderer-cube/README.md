@@ -4,7 +4,7 @@ Nâng cấp viewer Project 21 để xem cùng OBJ bằng CPU hoặc OpenGL trong
 
 ## Sản phẩm và mục tiêu học
 
-- Rocket 32 tam giác và sphere 2.976 tam giác từ Project 21; cube 12 tam giác chỉ là fixture debug.
+- Tàu Kestrel: 63 vị trí, 102 tam giác, hai cánh quét về sau, buồng lái xanh và hai miệng động cơ màu cam. Quả cầu 2.976 tam giác và cube 12 tam giác là mẫu kiểm tra từ Project 21.
 - Cùng indexed mesh, camera và math cho hai backend, không có hai application/camera state riêng.
 - CPU tự transform, clip sáu mặt, rasterize và depth-test. OpenGL presenter chỉ upload ảnh CPU.
 - GPU dùng VBO/EBO/VAO, GLSL, uniforms, depth test và culling.
@@ -19,7 +19,7 @@ Trước khi đọc hướng dẫn, thử tự xây từ viewer CPU đã biết.
 | --- | --- |
 | Starter | SDL/OpenGL 3.3 Core context, loader và clear/swap loop |
 | 01 | ViewerScene/ViewerState dùng chung; input và title bar, chưa có geometry |
-| 02 | Loader/dataset Project 21, normalization, position+normal indexed mesh |
+| 02 | Dùng parser Project 21 cho tàu; chuẩn hóa mesh và ghép position/normal/index |
 | 03 | CPU transform/clipping/raster/depth, texture presenter; 1/2/3 chọn model |
 | 04 | GPU mesh/program, EBO và F1/F2 |
 | 05 | Camera orbit/pan/zoom, reset camera; dùng chung MVP |
@@ -55,7 +55,7 @@ tests/tests.cpp                  tests thuần CPU, không tạo window
 starter/ checkpoints/ final/     snapshot được sinh; mỗi bước build độc lập
 ```
 
-Bốn header obj21 giữ ngữ nghĩa parser Project 21; namespace riêng tránh trùng kiểu math. Assets không nhân bản theo checkpoint. ZIP tự chứa toàn bộ dữ liệu, không phụ thuộc checkout project khác.
+Bốn header obj21 giữ ngữ nghĩa parser Project 21; namespace riêng tránh trùng kiểu math. Hình tàu nằm duy nhất trong `assets/low-poly-rocket.obj`. Mũi hướng −Z, +Y là hướng lên và sống bụng chạm y = 0. `ship-palette.hpp` đọc màu nhóm mặt từ chính tệp này; Project 35 dùng lại cả hình lẫn màu. Assets không nhân bản theo checkpoint. ZIP tự chứa toàn bộ dữ liệu, không phụ thuộc checkout project khác.
 
 ## Build và chạy
 
@@ -78,7 +78,7 @@ Final là target mặc định; BUILD_CHECKPOINTS bật starter và project_34_c
 
 ## Điều khiển
 
-- F1 CPU / F2 GPU; 1 rocket, 2 sphere, 3 cube.
+- F1 CPU / F2 GPU; 1 tàu Kestrel, 2 quả cầu, 3 khối lập phương.
 - Kéo trái xoay model; V đổi sang orbit camera. Kéo phải pan, wheel zoom.
 - Mũi tên xoay theo chế độ đã chọn. Home chỉ đặt lại camera/target.
 - Space chạy/pause, N tiến 10°. R reset pose/options, giữ model và backend.
@@ -105,7 +105,7 @@ CTest chỉ CPU: real datasets, bounds/index/normal, camera, clipping, raster/de
 .\build\Release\project_34_final.exe --mesh 2 --benchmark
 .\build\Release\project_34_final.exe --smoke
 .\build\Release\project_34_final.exe --mesh 2 --capture sphere.bmp
-.\build\Release\project_34_final.exe --cpu --mesh 1 --capture rocket-cpu.bmp
+.\build\Release\project_34_final.exe --cpu --mesh 1 --capture kestrel-cpu.bmp
 ```
 
 --smoke/--capture: bốn frame, deadline nội bộ 10 giây. --verify/--benchmark: deadline 15 giây. Chạy tự động phải có process supervisor/watchdog ngoài tiến trình với hard timeout 30 giây để chặn cả lời gọi driver bị treo; deadline trong vòng lặp không ngắt được một API đồng bộ đang mắc kẹt.

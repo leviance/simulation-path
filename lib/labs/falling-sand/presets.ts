@@ -1,6 +1,13 @@
 import { Cell, createGrid, setCell, type Grid, type Material } from "./model.ts";
+import { fillSluice } from "./sluice.ts";
 
-export const presetNames = ["Bậc thềm", "Đồng hồ cát", "Phá đập", "Hỗn hợp", "Lưới trống"] as const;
+export const presetNames = [
+  "Cửa xả qua khe đá",
+  "Đồng hồ cát",
+  "Phá đập",
+  "Hỗn hợp",
+  "Lưới trống",
+] as const;
 
 export function makeSmallScene(stage = 9, empty = false) {
   const grid = createGrid();
@@ -28,6 +35,10 @@ export function makeWorkshopScene(preset = 0, seed = 46, width = 512, height = 3
     throw new Error("Seed phải là số nguyên uint32.");
   const grid = createGrid(width, height);
   if (preset === 4) return grid;
+  if (preset === 0) {
+    fillSluice(grid);
+    return grid;
+  }
   const box = (left: number, top: number, right: number, bottom: number, material: Material) => {
     // Match positive integer divisions in the C++ preset builder.
     for (let y = Math.trunc(top); y < Math.trunc(bottom); y += 1) {
@@ -64,14 +75,6 @@ export function makeWorkshopScene(preset = 0, seed = 46, width = 512, height = 3
     }
     box(Math.trunc(w / 4) - 3, h / 8, w / 4, h - 9, Cell.Wall);
     box((w * 3) / 4, h / 8, Math.trunc((w * 3) / 4) + 3, h - 9, Cell.Wall);
-  } else {
-    box(w / 8, h / 10, (w * 3) / 8, h / 3, Cell.Sand);
-    box(w / 6, h / 2, (w * 5) / 16, Math.trunc(h / 2) + 3, Cell.Wall);
-    box((w * 5) / 16, (h * 2) / 3, (w * 3) / 4, Math.trunc((h * 2) / 3) + 3, Cell.Wall);
-    box((w * 5) / 8, h / 10, (w * 3) / 4, (h * 3) / 10, Cell.Water);
-    box((w * 9) / 16, (h * 3) / 4, (w * 7) / 8, h - 12, Cell.Water);
-    box(Math.trunc((w * 9) / 16) - 3, (h * 3) / 4, (w * 9) / 16, h - 9, Cell.Wall);
-    box((w * 7) / 8, (h * 3) / 4, Math.trunc((w * 7) / 8) + 3, h - 9, Cell.Wall);
   }
   return grid;
 }

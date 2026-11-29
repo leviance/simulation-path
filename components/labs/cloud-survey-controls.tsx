@@ -1,3 +1,4 @@
+import { LabControls } from "@/components/labs/lab-controls";
 import type { ChangeEvent } from "react";
 import type { CloudScene } from "@/lib/labs/cloud-survey/scene";
 import type { Vec3 } from "@/lib/labs/cloud-survey/geometry";
@@ -37,7 +38,7 @@ export function CloudSurveyControls({
   };
   return (
     <>
-      <div className="lab-controls">
+      <LabControls title="Nguồn dữ liệu">
         <label>
           Dataset{" "}
           <select
@@ -78,9 +79,9 @@ export function CloudSurveyControls({
             onChange={open}
           />
         </label>
-      </div>
+      </LabControls>
       {stage >= 2 && (
-        <div className="lab-controls">
+        <LabControls title="Góc nhìn">
           <label>
             Thao tác kéo{" "}
             <select
@@ -98,11 +99,10 @@ export function CloudSurveyControls({
           <button type="button" onClick={frame}>
             Camera về toàn dataset
           </button>
-        </div>
+        </LabControls>
       )}
       {stage >= 3 && (
-        <fieldset className="lab-controls">
-          <legend>Vùng chọn trong world (mét)</legend>
+        <LabControls title="Vùng chọn trong world (mét)">
           <label>
             Kiểu{" "}
             <select
@@ -184,11 +184,10 @@ export function CloudSurveyControls({
               {scene.useTree ? "Đang dùng Octree" : "Đang dùng brute force"}
             </button>
           )}
-        </fieldset>
+        </LabControls>
       )}
       {stage >= 7 && (
-        <fieldset className="lab-controls">
-          <legend>Lọc chiều cao Y (mét)</legend>
+        <LabControls title="Lọc chiều cao Y (mét)">
           <label>
             Y nhỏ nhất{" "}
             <input
@@ -257,9 +256,9 @@ export function CloudSurveyControls({
           >
             Bỏ lọc chiều cao
           </button>
-        </fieldset>
+        </LabControls>
       )}
-      <div className="lab-controls">
+      <LabControls title="Lớp quan sát và xuất dữ liệu">
         {stage >= 4 && (
           <label>
             <input
@@ -293,7 +292,7 @@ export function CloudSurveyControls({
             Xuất selection CSV
           </button>
         )}
-      </div>
+      </LabControls>
     </>
   );
 }

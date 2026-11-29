@@ -12,7 +12,8 @@ struct Camera {
 
     Vec3 eye() const {
         const float horizontal = distance * std::cos(pitch);
-        return target + Vec3{horizontal * std::cos(yaw), distance * std::sin(pitch), horizontal * std::sin(yaw)};
+        // The vertical axis in the atlas is the Z used by the orbital catalog.
+        return target + Vec3{horizontal * std::cos(yaw), horizontal * std::sin(yaw), distance * std::sin(pitch)};
     }
 
     Vec3 forward() const {
@@ -20,7 +21,7 @@ struct Camera {
     }
 
     Vec3 right() const {
-        return normalized(cross(forward(), {0, 1, 0}));
+        return {-std::sin(yaw), std::cos(yaw), 0};
     }
 
     Vec3 up() const {

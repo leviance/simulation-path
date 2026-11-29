@@ -1,4 +1,5 @@
 "use client";
+import { LabControls } from "@/components/labs/lab-controls";
 import {
   INTEGRATOR_KINDS,
   INTEGRATOR_NAMES,
@@ -47,7 +48,7 @@ export default function IntegratorControls({
   ];
   const busy = scene.fastRemaining > 0 || !!scene.benchmark?.running;
   return (
-    <div className="lab-controls">
+    <LabControls>
       <label>
         Preset
         <select
@@ -148,6 +149,6 @@ export default function IntegratorControls({
         </button>
       )}
       <button onClick={() => preset(0)}>Đặt lại</button>
-    </div>
+    </LabControls>
   );
 }

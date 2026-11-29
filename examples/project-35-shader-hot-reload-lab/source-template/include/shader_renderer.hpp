@@ -127,59 +127,73 @@ inline bool findUniform(GlApi& gl, GLuint program, const char* name, GLenum requ
 }
 
 struct UniformLocations {
-    GLint model{-1}, camera{-1}, color{-1}, material{-1}, sun{-1}, light{-1};
+    GLint model{-1}, camera{-1}, color{-1}, material{-1}, lamp{-1}, light{-1};
     GLint shadow{-1}, shadows{-1}, bias{-1}, filter{-1}, mode{-1};
 };
-inline bool resolveRoomUniforms(GlApi& gl, GLuint program, UniformLocations& at, std::string& log) {
+
+inline bool resolveStageUniforms(GlApi& gl, GLuint program, UniformLocations& at, std::string& log) {
     auto need = [&](const char* name, GLenum type, GLint& location) {
         return findUniform(gl, program, name, type, true, location, log);
     };
     if (!need("uModel", GL_FLOAT_MAT4, at.model) || !need("uCameraVP", GL_FLOAT_MAT4, at.camera) ||
-        !need("uColor", GL_FLOAT_VEC3, at.color) || !need("uMaterial", GL_INT, at.material)) return false;
+        !need("uColor", GL_FLOAT_VEC3, at.color) || !need("uMaterial", GL_INT, at.material))
+        return false;
 #if LAB_CHECKPOINT >= 2
-    if (!need("uSun", GL_FLOAT_VEC3, at.sun)) return false;
+    if (!need("uLamp", GL_FLOAT_VEC3, at.lamp))
+        return false;
 #endif
 #if LAB_CHECKPOINT >= 4
     if (!need("uLightVP", GL_FLOAT_MAT4, at.light) || !need("uShadow", GL_SAMPLER_2D, at.shadow) ||
-        !need("uShadows", GL_INT, at.shadows)) return false;
+        !need("uShadows", GL_INT, at.shadows))
+        return false;
 #endif
 #if LAB_CHECKPOINT >= 5
-    if (!need("uBias", GL_FLOAT, at.bias) || !need("uFilter", GL_INT, at.filter)) return false;
+    if (!need("uBias", GL_FLOAT, at.bias) || !need("uFilter", GL_INT, at.filter))
+        return false;
 #endif
 #if LAB_CHECKPOINT >= 7
-    if (!need("uMode", GL_INT, at.mode)) return false;
+    if (!need("uMode", GL_INT, at.mode))
+        return false;
 #endif
     return true;
 }
-struct RoomProgram {
+
+struct StageProgram {
     GLuint active{};
     UniformLocations locations{};
     ReloadState reload{};
+
     bool replace(GlApi& gl, const ShaderSources& sources) {
         ++reload.attempts;
+        // [snippet transactional-reload]
         GLuint candidate = linkShaderProgram(gl, sources, reload.diagnostics);
         UniformLocations next{};
-        if (candidate && !resolveRoomUniforms(gl, candidate, next, reload.diagnostics)) {
+        if (candidate && !resolveStageUniforms(gl, candidate, next, reload.diagnostics)) {
             reload.diagnostics = sources.fragmentLabel + " / " + sources.vertexLabel + "\n" + reload.diagnostics;
             gl.DeleteProgram(candidate);
             candidate = 0;
         }
         reload.lastReloadSucceeded = candidate != 0;
-        if (!candidate) return false;
+        if (!candidate)
+            return false;
         // Không xóa chương trình tốt cho tới khi chương trình mới vẽ được cùng giao diện.
         // [snippet commit-program]
         const GLuint previous = std::exchange(active, candidate);
         locations = next;
         gl.UseProgram(active);
-        if (previous) gl.DeleteProgram(previous);
+        if (previous)
+            gl.DeleteProgram(previous);
         ++reload.generation;
         reload.diagnostics.clear();
         return true;
         // [/snippet commit-program]
+        // [/snippet transactional-reload]
     }
+
     void destroy(GlApi& gl) {
         gl.UseProgram(0);
-        if (active) gl.DeleteProgram(active);
+        if (active)
+            gl.DeleteProgram(active);
         active = 0;
     }
 };

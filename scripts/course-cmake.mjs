@@ -1,4 +1,5 @@
 import { workbookOption } from "../lib/voxel-workbook.ts";
+import { inheritsViewerSpacecraft } from "./course-source-templates.mjs";
 
 export function courseCmake(project, { hasSnapshotShaders = false } = {}) {
   const projectNumber = Number(project.id);
@@ -17,12 +18,17 @@ if(${workOption})
     add_lab_app(project_${projectNumber}_work work)
 endif()
 `;
+  const sharedAsset = 'COURSE_ASSET_DIRECTORY="${CMAKE_CURRENT_SOURCE_DIR}/assets"';
+  const appAssets =
+    inheritsViewerSpacecraft(project.id) ? `    target_compile_definitions(\${name} PRIVATE ${sharedAsset})\n` : "";
   const testAssets =
-    project.sourceSeries === "flock-workbench" && projectNumber >= 68
-      ? "    target_compile_definitions(project_" +
-        projectNumber +
-        '_tests PRIVATE COURSE_TEST_ASSETS="${CMAKE_CURRENT_SOURCE_DIR}/assets")\n'
-      : "";
+    inheritsViewerSpacecraft(project.id)
+      ? `    target_compile_definitions(project_${projectNumber}_tests PRIVATE ${sharedAsset})\n`
+      : project.sourceSeries === "flock-workbench" && projectNumber >= 68
+        ? "    target_compile_definitions(project_" +
+          projectNumber +
+          '_tests PRIVATE COURSE_TEST_ASSETS="${CMAKE_CURRENT_SOURCE_DIR}/assets")\n'
+        : "";
   // Opt-in for rebuilt shader tools: concurrent targets must not overwrite
   // each other's fallback files in a shared runtime/shaders directory.
   const shaderRuntime = project.shaderRuntimePerTarget ? "shaders/${name}" : "shaders";
@@ -118,7 +124,7 @@ function(add_lab_app name source_directory)
     target_include_directories(\${name} PRIVATE \${source_directory}/include)
     target_link_libraries(\${name} PRIVATE SDL3::SDL3)
     add_dependencies(\${name} project_${projectNumber}_runtime_files)
-${shaderSetup}    enable_course_warnings(\${name})
+${appAssets}${shaderSetup}    enable_course_warnings(\${name})
 endfunction()
 
 add_lab_app(project_${projectNumber}_final final)

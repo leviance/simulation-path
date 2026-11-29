@@ -1,5 +1,6 @@
 "use client";
 
+import { LabControls } from "@/components/labs/lab-controls";
 import {
   useCallback,
   useEffect,
@@ -291,7 +292,7 @@ function Workbench({ mode }: { mode?: InteractiveLabMode }) {
   const selectedScene = scene.triangles.find((t) => t.sourceTriangle === selected);
   return (
     <div className="lab-stack">
-      <div className="lab-controls">
+      <LabControls>
         <label>
           OBJ mẫu
           <select
@@ -411,7 +412,7 @@ function Workbench({ mode }: { mode?: InteractiveLabMode }) {
             Kiểm tra thứ tự
           </button>
         )}
-      </div>
+      </LabControls>
       <canvas
         ref={canvasRef}
         style={{ width: "100%", height: "420px", touchAction: "none" }}
@@ -439,15 +440,17 @@ function Workbench({ mode }: { mode?: InteractiveLabMode }) {
           : " Các công cụ chưa học sẽ xuất hiện ở bài sau."}{" "}
         {reducedMotion ? "Đã tắt tự quay theo reduced motion; bạn vẫn có thể tiến từng bước." : ""}
       </p>
-      <label className="lab-source-editor">
-        Nguồn OBJ đang thử
-        <textarea
-          aria-label="Nguồn OBJ"
-          value={draft}
-          maxLength={2 * 1024 * 1024}
-          spellCheck={false}
-          onChange={(e) => setDraft(e.target.value)}
-        />
+      <LabControls title="Nguồn OBJ">
+        <label className="lab-source-editor">
+          Nguồn OBJ đang thử
+          <textarea
+            aria-label="Nguồn OBJ"
+            value={draft}
+            maxLength={2 * 1024 * 1024}
+            spellCheck={false}
+            onChange={(e) => setDraft(e.target.value)}
+          />
+        </label>
         <button
           type="button"
           onClick={() => {
@@ -458,38 +461,38 @@ function Workbench({ mode }: { mode?: InteractiveLabMode }) {
         >
           Nạp source vào parser
         </button>
-      </label>
-      {stage >= 8 && (
-        <label>
-          Mở file OBJ (tối đa 2 MiB / 6.000 triangle trong Canvas)
-          <input
-            aria-label="Mở file OBJ"
-            type="file"
-            accept=".obj"
-            onChange={async (e) => {
-              const file = e.target.files?.[0],
-                epoch = ++fileEpoch.current;
-              e.target.value = "";
-              if (!file) return;
-              pause();
-              if (file.size > 2 * 1024 * 1024) {
-                setNotice("File quá 2 MiB; chưa nạp vào Canvas. Dùng viewer C++.");
-                return;
-              }
-              try {
-                const text = await file.text();
-                if (epoch === fileEpoch.current) {
-                  setPreset("custom");
-                  loadSource(text);
+        {stage >= 8 && (
+          <label>
+            Mở file OBJ (tối đa 2 MiB / 6.000 triangle trong Canvas)
+            <input
+              aria-label="Mở file OBJ"
+              type="file"
+              accept=".obj"
+              onChange={async (e) => {
+                const file = e.target.files?.[0],
+                  epoch = ++fileEpoch.current;
+                e.target.value = "";
+                if (!file) return;
+                pause();
+                if (file.size > 2 * 1024 * 1024) {
+                  setNotice("File quá 2 MiB; chưa nạp vào Canvas. Dùng viewer C++.");
+                  return;
                 }
-              } catch {
-                if (epoch === fileEpoch.current)
-                  setNotice("Không đọc được file OBJ; dữ liệu cũ được giữ nguyên.");
-              }
-            }}
-          />
-        </label>
-      )}
+                try {
+                  const text = await file.text();
+                  if (epoch === fileEpoch.current) {
+                    setPreset("custom");
+                    loadSource(text);
+                  }
+                } catch {
+                  if (epoch === fileEpoch.current)
+                    setNotice("Không đọc được file OBJ; dữ liệu cũ được giữ nguyên.");
+                }
+              }}
+            />
+          </label>
+        )}
+      </LabControls>
       <p role="status">{notice || error || rendered.message || "Parser không phát hiện lỗi."}</p>
       {state.debug && (
         <LabReadout
@@ -549,17 +552,19 @@ function Workbench({ mode }: { mode?: InteractiveLabMode }) {
         />
       )}
       {stage >= 2 && state.debug && (
-        <label>
-          Triangle đang xem
-          <input
-            aria-label="Triangle đang xem"
-            type="range"
-            min="0"
-            max={Math.max(0, parsed.mesh.triangles.length - 1)}
-            value={selected}
-            onChange={(e) => setSelected(Number(e.target.value))}
-          />
-        </label>
+        <LabControls title="Kiểm tra một tam giác">
+          <label>
+            Triangle đang xem
+            <input
+              aria-label="Triangle đang xem"
+              type="range"
+              min="0"
+              max={Math.max(0, parsed.mesh.triangles.length - 1)}
+              value={selected}
+              onChange={(e) => setSelected(Number(e.target.value))}
+            />
+          </label>
+        </LabControls>
       )}
     </div>
   );

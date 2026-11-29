@@ -1,4 +1,5 @@
 "use client";
+import { LabControls } from "@/components/labs/lab-controls";
 import {
   useCallback,
   useEffect,
@@ -281,7 +282,7 @@ function ExperimentLab({ stage }: { stage: number }) {
         Left/Right hoặc kéo thanh dưới Canvas để xem từng đỉnh đã ghi. N thêm một photon vào thống
         kê từ Bài 06; Space chạy/dừng từ Bài 08. R đặt lại. Mở paused, không tự chạy benchmark.
       </p>
-      <div className="lab-controls">
+      <LabControls>
         <label>
           Preset{" "}
           <select
@@ -456,7 +457,7 @@ function ExperimentLab({ stage }: { stage: number }) {
         >
           Kiểm hấp thụ thuần
         </button>
-      </div>
+      </LabControls>
       <canvas
         ref={canvas}
         className="lab-canvas"

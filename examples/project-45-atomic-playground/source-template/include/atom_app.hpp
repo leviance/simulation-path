@@ -61,6 +61,10 @@ class Application {
             draw();
             collectDrawTiming();
             ++frames;
+            if (options_.smoke && frames >= 3 && renderTargetReady_) {
+                std::cout << "SDL smoke PASS frames=3\n";
+                break;
+            }
             const double elapsed = std::chrono::duration<double>(frameStart - started).count();
             bool finished = options_.seconds > 0 && elapsed >= options_.seconds;
             if (options_.verify && options_.seconds == 0 && frames >= 8 &&
@@ -74,10 +78,10 @@ class Application {
 #if LAB_CHECKPOINT >= 4
                 if (!primary_.current() || (config_.comparison && !secondary_.current()))
                     throw std::runtime_error("Bounded run ended without the requested current GPU cloud");
-                if ((options_.verify || options_.benchmark) && !probesFinished())
+                if ((options_.verify || options_.benchmark || !options_.capture.empty()) && !probesFinished())
                     throw std::runtime_error("Bounded validation ended before the current probe revision completed");
 #if LAB_CHECKPOINT >= 11
-                if ((options_.verify || options_.benchmark) && !evaluationsFinished())
+                if ((options_.verify || options_.benchmark || !options_.capture.empty()) && !evaluationsFinished())
                     throw std::runtime_error("Bounded validation ended before field evaluation completed");
 #endif
 #endif
@@ -122,17 +126,47 @@ class Application {
         return config_.secondary;
     }
 
+    int sceneLogicalWidth() const {
+        if (config_.debug)
+            return width_ - nativePanelWidth;
+        return width_;
+    }
+
+    // Camera framing is separate from the integration cutoff Rmax. In particular,
+    // don't shrink a 3d orbital into a dot just because its table includes a long tail.
+    static float framingRadius(const SamplingConfig& model) {
+        const int n = preset(model.orbital).n;
+        if (n == 0)
+            return model.radius;
+        if (n == 1)
+            return std::min(model.radius, 5.2F);
+        return std::min(model.radius, 3.45F * static_cast<float>(n * n));
+    }
+
     void resetCamera() {
         camera_.centerOn({});
-        camera_.yaw = 0.1F;
-        camera_.pitch = 0.18F;
-        cameraScaleRadius_ = config_.primary.radius;
-        float aspect = static_cast<float>(width_ - nativePanelWidth) / height_;
+        camera_.yaw = 0.54F;
+        camera_.pitch = 0.39F;
+#if LAB_CHECKPOINT < 4
+        // Keep the rows visible while comparing the fixed lattice to CPU samples.
+        camera_.yaw = 0.27F;
+        camera_.pitch = 0.06F;
+#endif
+        if (options_.face) {
+            camera_.yaw = 0;
+            camera_.pitch = 0;
+            if (config_.clipAxis == 1)
+                camera_.yaw = static_cast<float>(pi / 2);
+            if (config_.clipAxis == 2)
+                camera_.pitch = static_cast<float>(pi / 2);
+        }
+        cameraScaleRadius_ = framingRadius(config_.primary);
+        float aspect = static_cast<float>(sceneLogicalWidth()) / height_;
         if (config_.comparison) {
-            cameraScaleRadius_ = std::max(cameraScaleRadius_, config_.secondary.radius);
+            cameraScaleRadius_ = std::max(cameraScaleRadius_, framingRadius(config_.secondary));
             aspect /= 2;
         }
-        camera_.distance = cameraScaleRadius_ / std::min(1.0F, aspect);
+        camera_.distance = cameraScaleRadius_ / (camera_.tanHalfFov * std::min(1.0F, aspect));
     }
 
     // A small CPU checkpoint is a reference, not the final million-point path.
@@ -212,6 +246,8 @@ class Application {
                 if (config_.clipEnabled)
                     settings.clipAxis = config_.clipAxis;
                 settings.clipOffset = config_.clipOffset;
+                if (config_.thinSlice)
+                    settings.sliceHalfWidth = config_.sliceHalfWidth;
                 measurement.request(*pane(index).active(), settings);
                 probeJobRevision_[index] = probeRevision_;
                 probeJobGeneration_[index] = pane(index).generation();
@@ -238,6 +274,8 @@ class Application {
         if (config_.clipEnabled)
             result.clipAxis = config_.clipAxis;
         result.clipOffset = config_.clipOffset;
+        if (config_.thinSlice)
+            result.sliceHalfWidth = config_.sliceHalfWidth;
 #endif
 #if LAB_CHECKPOINT >= 8
         result.showProbe = config_.debug || placeProbe_;
@@ -248,14 +286,16 @@ class Application {
     }
 
     Camera viewCamera(int index) {
+        // [snippet atlas-scale]
         Camera result = camera_;
         if (config_.autoFit) {
-            float radius = requestedConfig(index).radius;
+            float radius = framingRadius(requestedConfig(index));
             if (pane(index).active())
-                radius = pane(index).active()->config().radius;
+                radius = framingRadius(pane(index).active()->config());
             result.distance *= radius / cameraScaleRadius_;
         }
         return result;
+        // [/snippet atlas-scale]
     }
 
     // snippet:atom-app-render
@@ -267,7 +307,7 @@ class Application {
         if (drawableWidth_ < 1 || drawableHeight_ < 1)
             return;
 #if LAB_CHECKPOINT >= 1
-        const int sceneWidth = static_cast<int>(static_cast<double>(width_ - nativePanelWidth) * drawableWidth_ / width_);
+        const int sceneWidth = static_cast<int>(static_cast<double>(sceneLogicalWidth()) * drawableWidth_ / width_);
         int count = 1;
 #if LAB_CHECKPOINT >= 9
         if (config_.comparison)
@@ -281,10 +321,12 @@ class Application {
         const auto display = style();
 #if LAB_CHECKPOINT >= 1
         for (int index = 0; index < count; ++index) {
+            // [snippet atlas-first-draw]
             const int left = index * sceneWidth / count;
             const int right = (index + 1) * sceneWidth / count;
             renderer_.draw(pane(index).active(), requestedConfig(index), viewCamera(index), display, left, right - left, drawableHeight_, cpuPoints_.get(), cpuCount_);
             submitted_[index] = 48 * 48 * 48;
+            // [/snippet atlas-first-draw]
             if (pane(index).active())
                 submitted_[index] = pane(index).active()->accepted();
             if (cpuPoints_)
@@ -294,8 +336,14 @@ class Application {
         renderer_.finish(display);
         PanelState state = panelState();
         panel_.build(overlay_, width_, height_, state);
+#if LAB_CHECKPOINT >= 1
+        for (int index = 0; index < count; ++index) {
+            const float paneWidth = static_cast<float>(sceneLogicalWidth()) / count;
+            atlasRuler(overlay_, viewCamera(index), index * paneWidth, paneWidth, static_cast<float>(height_), config_.debug);
+        }
+#endif
 #if LAB_CHECKPOINT >= 8
-        const float logicalPaneWidth = static_cast<float>(width_ - nativePanelWidth) / count;
+        const float logicalPaneWidth = static_cast<float>(sceneLogicalWidth()) / count;
         if (config_.debug || placeProbe_)
             for (int index = 0; index < count; ++index)
                 sphereGuide(overlay_, config_.probeCenter, config_.probeRadius, viewCamera(index), index * logicalPaneWidth, logicalPaneWidth, static_cast<float>(height_));
@@ -423,7 +471,7 @@ class Application {
         const std::array<Camera, 2> cameras{viewCamera(0), viewCamera(1)};
         const std::array<const GpuCloud*, 2> clouds{primary_.active(), secondary_.active()};
         const std::array<std::uint64_t, 2> generations{primary_.generation(), secondary_.generation()};
-        return renderWorkload(config_, style(), cameras, clouds, generations, width_, height_, drawableWidth_, drawableHeight_, width_ - nativePanelWidth);
+        return renderWorkload(config_, style(), cameras, clouds, generations, width_, height_, drawableWidth_, drawableHeight_, sceneLogicalWidth());
     }
 
     void collectDrawTiming() {

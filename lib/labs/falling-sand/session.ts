@@ -14,6 +14,7 @@ import {
   type Point,
 } from "./model.ts";
 import { makeScene } from "./presets.ts";
+import { isGantry, releaseSluice, waterInBasin } from "./sluice.ts";
 import { stepGrid, type StepStats } from "./rules.ts";
 import { planSteps, speeds } from "./timing.ts";
 import { validateSmallScene, type Validation } from "./validation.ts";
@@ -36,6 +37,7 @@ export class SandSession {
   plain = false;
   showMoved = false;
   clean = false;
+  gateOpen = false;
   drawing = false;
   erasing = false;
   previous: Point | null = null;
@@ -49,6 +51,12 @@ export class SandSession {
   note = "Vẽ hoặc chọn một ô; chưa có bước cập nhật nào chạy.";
   disposed = false;
   private readonly now: () => number;
+  private observedRevision = -1;
+  private observed = {
+    counts: [0, 0, 0, 0] as [number, number, number, number],
+    checksum: 0,
+    basinWater: 0,
+  };
 
   constructor(stage: number, now = () => performance.now()) {
     if (!Number.isInteger(stage) || stage < 1 || stage > 9)
@@ -59,6 +67,10 @@ export class SandSession {
     if (stage >= 7) {
       this.radius = 6;
       this.cursor = { x: 256, y: 64 };
+      this.note =
+        stage >= 8
+          ? "Cửa chắn đang giữ nước ở thượng nguồn. Mở cửa rồi cho chạy để thấy nước tràn qua khe đá."
+          : "Lưới đang dừng. Dùng bút tẩy mở một lối dưới cửa chắn, rồi tiến từng tick.";
     }
   }
 
@@ -100,6 +112,7 @@ export class SandSession {
     this.grid = candidate;
     this.preset = preset;
     this.seed = seed;
+    this.gateOpen = clear;
     this.pause();
     this.dropped = 0;
     this.stats = { visited: 0, movable: 0, swaps: 0 };
@@ -112,6 +125,15 @@ export class SandSession {
     };
     this.note = "Đã đặt lại cùng cảnh/seed/order; tick trở về 0 và đang dừng.";
     if (clear) this.note = "Đã xóa vật liệu. Đặt lại sẽ khôi phục cảnh đang chọn.";
+  }
+
+  openGate() {
+    if (this.disposed || this.stage < 8 || this.preset !== 0 || this.gateOpen) return;
+    this.endStroke();
+    const removed = releaseSluice(this.grid);
+    this.gateOpen = true;
+    this.gridRevision += 1;
+    this.note = `Đã nhấc cửa: ${removed} ô tường trở thành ô trống. Không thêm nước, không chạy thêm tick nào.`;
   }
 
   setOrder(order: number) {
@@ -196,6 +218,20 @@ export class SandSession {
     if (!contains(this.grid, point.x, point.y) || this.disposed) return;
     this.cursor = { ...point };
     if (this.stage < 2) return;
+    if (
+      this.stage >= 8 &&
+      this.preset === 0 &&
+      !this.gateOpen &&
+      !erase &&
+      cellAt(this.grid, point.x, point.y) === Cell.Wall &&
+      isGantry(
+        Math.trunc((point.x * 512) / this.grid.width),
+        Math.trunc((point.y * 320) / this.grid.height),
+      )
+    ) {
+      this.openGate();
+      return;
+    }
     this.endStroke();
     this.drawing = true;
     this.erasing = erase;
@@ -226,6 +262,14 @@ export class SandSession {
     this.updateOne();
   }
 
+  // One deliberate, bounded action. Reduced-motion users see only the final
+  // state, not thirty rapidly changing frames. Never fast-forward by a timer.
+  stepThirty() {
+    if (this.disposed || this.stage < 8) return;
+    this.pause();
+    for (let i = 0; i < 30; ++i) this.updateOne();
+  }
+
   advance(elapsed: number) {
     if (this.paused || this.stage < 6 || this.disposed) return 0;
     const plan = planSteps(this.accumulator, elapsed, this.speed);
@@ -247,13 +291,25 @@ export class SandSession {
   }
 
   summary() {
+    // Moving the cursor or changing a control doesn't change the materials:
+    // avoid rescanning a 163,840-cell scene on every pointer move.
+    if (this.observedRevision !== this.gridRevision) {
+      this.observed = {
+        counts: countMaterials(this.grid),
+        checksum: checksum(this.grid),
+        basinWater: this.stage >= 7 && this.preset === 0 ? waterInBasin(this.grid) : 0,
+      };
+      this.observedRevision = this.gridRevision;
+    }
     return {
       stage: this.stage,
       width: this.grid.width,
       height: this.grid.height,
       tick: this.grid.tick,
-      counts: countMaterials(this.grid),
-      checksum: checksum(this.grid),
+      counts: this.observed.counts,
+      checksum: this.observed.checksum,
+      basinWater: this.observed.basinWater,
+      gateOpen: this.gateOpen,
       stats: { ...this.stats },
       gridBytes: this.grid.cells.byteLength + this.grid.moved.byteLength,
       updateMs: this.updateMs,

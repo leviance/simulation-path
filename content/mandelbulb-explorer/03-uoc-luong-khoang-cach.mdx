@@ -1,128 +1,113 @@
 import { InteractiveLab } from "@/components/labs/interactive-lab";
+import { CourseWorkFile } from "@/components/voxel-work-file";
 
+Thời gian gợi ý: 90 phút.
 
-Thời gian gợi ý: đọc 25 phút, tự viết 40 phút, kiểm và thử biến thể 20 phút; không tính setup/build lần đầu.
+## Vấn đề cần giải quyết
 
-## Ta cần giải quyết điều gì?
-
-Bước đều của checkpoint 2 dành nhiều lần hỏi field cho khoảng trống, nhưng vẫn có thể nhảy qua một nhánh mỏng. Ta cần bước dài khi còn xa và ngắn khi tới gần. Giữ renderer, camera và recurrence đang chạy; chỉ bổ sung dữ liệu cho Field và sửa quy tắc tiến ray.
-
-Project 36 đã dùng sphere tracing với SDF của các hình đơn giản. Không được bê nguyên lời bảo đảm “bước bằng distance không vượt mặt” sang Mandelbulb: giá trị ta sắp tính là **distance estimator**, không phải khoảng cách Euclid chính xác tới bề mặt.
+Bước đều buộc ta chọn giữa hai cái dở: bước dài thì mất nhánh mỏng, bước ngắn thì tốn rất nhiều phép tính chỉ để đi qua nền trống. Có dấu hiệu nào trong chính quỹ đạo giúp tia biết lúc nào nên đi nhanh, lúc nào phải chậm lại?
 
 ## Hiểu ý tưởng trước khi viết code
 
-Trong lúc lặp z, ta theo dõi thêm một đạo hàm vô hướng `dr`. Nó mô tả độ nhạy theo công thức estimator, không phải vector vận tốc của z:
+Project 36 dùng những hình có công thức khoảng cách đã biết. Với Mandelbulb, ta dùng **ước lượng khoảng cách** (distance estimator, viết tắt DE). Mỗi vòng giữ thêm một đại lượng $d$ mô tả độ lớn thay đổi của phép lặp: $d_{n+1}=p\,r_n^{p-1}d_n+1$, khởi đầu $d_0=1$. Khi bán kính $r$ vượt ngưỡng, ta lấy xấp xỉ $D=\tfrac12 r\log(r)/d$.
 
-$$dr_{n+1}=p\,r_n^{p-1}dr_n+1,\qquad dr_0=1.$$
-
-Khi orbit thoát bailout, dùng r và dr ở vòng đó:
-
-$$DE(c)=\frac{1}{2}\frac{r\log(r)}{dr}.$$
-
-Mapping và DE tham khảo [Shape Modeling with Fractals — McGraw & Herring](https://web.ics.purdue.edu/~tmcgraw/papers/mcgraw_fractal_2014). Ta dùng công thức để dựng một renderer hữu hạn, không triển khai RBF warping trong bài báo và không suy ra DE là SDF chỉ vì ảnh nhìn giống fractal.
-
-Renderer dừng hit khi DE nhỏ hơn `hitEpsilon`, hoặc khi gặp vùng chưa thoát trong iteration cap. Vì thế ảnh là một **mặt ở độ phân giải epsilon đã chọn**, không phải biên chính xác của tập lặp vô hạn. Bài 6 sẽ đối chiếu cùng định nghĩa mặt này bằng một cách dò chậm hơn.
+Đây không phải thước đo chính xác tới bề mặt gần nhất. Ta tiến một phần của $D$; khi ước lượng nhỏ hơn `epsilon` thì coi như đã đến mặt. Đây là ngưỡng trên **giá trị ước lượng**, không phải lời hứa rằng tia còn cách mặt chính xác từng ấy đơn vị. Cách đặt vấn đề về fractal sinh từ phép lặp và distance estimation có trong [Shape Modeling with Fractals của McGraw và Herring](https://web.ics.purdue.edu/~tmcgraw/papers/mcgraw_fractal_2014.pdf).
 
 <InteractiveLab demo="mandelbulb-explorer" mode="distance" />
 
-Giữ một ray gần rìa và quan sát các vạch bước tụ lại. Tăng epsilon rồi Áp dụng: chi tiết nào biến mất trước? Giảm ray budget: vùng tím có phải lỗ thật của fractal không? Các số Canvas được ghi riêng; không lấy số này làm benchmark GPU.
+## Viết code từng bước
 
-## Bắt tay xây dựng
+### 1. Cập nhật độ biến thiên trước khi đổi z
 
-### 1. Cập nhật dr cùng lần lặp z
+Dùng bán kính của quỹ đạo **hiện tại** khi cập nhật `dr`, rồi mới nâng `z` và cộng `point`. Nếu dùng bán kính của vòng tiếp theo, con số không còn ứng với quỹ đạo vừa lấy mẫu.
 
-Trong `evaluate` ở `shaders/bulb.comp`, trước khi cập nhật z, thêm phép cập nhật dr. Đoạn cuối thân vòng của checkpoint 3 là:
+{/* snippet shaders/bulb.comp#derivative */}
 
-```glsl title="shaders/bulb.comp — cập nhật derivative và orbit trong cùng vòng"
+```glsl title="shaders/bulb.comp — Cập nhật độ biến thiên trước khi đổi z"
 dr = float(power) * pow(r, float(power - 1)) * dr + 1.0;
-z = sphericalPower(z) + point;
-if (bad(z) || bad(dr) || dr <= 0.0)
+```
+
+### 2. Chỉ dùng ước lượng sau khi quỹ đạo thoát
+
+Ví dụ nếu `r = 10` và `dr = 200`, DE xấp xỉ 0,0576 đơn vị. Với `safety = 0.55`, tia chỉ tiến khoảng 0,0317. Ta chỉ tính DE ở nhánh `r > bailout`, khi `r` dương và đủ lớn để dùng `log`. Không chia cho đạo hàm hỏng và không biến một NaN thành khoảng cách 0: 0 sẽ khiến tia tưởng rằng nó vừa gặp mặt.
+
+{/* snippet shaders/bulb.comp#estimate-distance */}
+
+```glsl title="shaders/bulb.comp — Chỉ dùng ước lượng sau khi quỹ đạo thoát"
+distance = 0.5 * log(r) * r / dr;
+if (bad(distance) || distance <= 0.0)
     return invalidResult(trap);
-trap = min(trap, length(z));
 ```
 
-Phải dùng r của z **trước cập nhật** cho cả dr và spherical power. Nếu cập nhật z trước rồi lấy radius mới để sửa dr, bạn đã trộn hai thời điểm. Giữ guard `bad(r)`, `bad(dr)` và `dr<=0` trước khi chia; dr vẫn được khởi tạo 1 như các checkpoint trước.
+### 3. Cho tia bước theo khoảng cách vừa ước lượng
 
-### 2. Chỉ tính DE khi orbit đã thoát
+Nếu ước lượng đã nhỏ hơn `hitEpsilon`, mẫu thuộc lớp bề mặt mà ta chọn để vẽ. Nếu chưa, lấy `safety` nhân với khoảng cách, chặn bước tối đa để không vọt quá xa và giữ một bước tiến dương.
 
-Thay nhánh bailout của evaluator bằng đoạn sau. `log` nhận r đang lớn hơn bailout, không lấy log của z₀=0:
+{/* snippet shaders/bulb.comp#epsilon-step */}
 
-```glsl title="shaders/bulb.comp — DE trong nhánh escaped"
-if (r > bailout) {
-    float distance = 0.0;
-    distance = 0.5 * log(r) * r / dr;
-    if (bad(distance) || distance <= 0.0)
-        return invalidResult(trap);
-    return Field(distance, trap, 0);
-}
-```
-
-Field bounded vẫn trả distance 0, nhưng state của nó cho biết khác escaped có DE rất nhỏ. Invalid là lỗi số học phải hiện bằng màu chẩn đoán; không sửa nó thành distance 0 rồi giả vờ có vật thể. Bản CPU trong `bulb_field.hpp` dùng cùng thứ tự để tests kiểm không cần OpenGL.
-
-### 3. Sửa bước tiến ở đúng vòng ray
-
-Trong `trace`, xử lý invalid/bounded trước. Sau đó thay bước đều của bài trước bằng điều kiện hit và bước DE:
-
-```glsl title="shaders/bulb.comp — epsilon shell và bước DE có giới hạn"
+```glsl title="shaders/bulb.comp — Cho tia bước theo khoảng cách vừa ước lượng"
 if (field.distance < hitEpsilon) {
     // This is an epsilon shell of a capped estimator, not exact membership.
     return RayHit(t, field.trap, 1u);
 }
 float advance = clamp(safety * field.distance, hitEpsilon * 0.1, 0.12);
-previous = t;
-t += advance;
-if (t > farT)
-    return RayHit(t, field.trap, 2u);
 ```
 
-`safety=0.55` giảm độ mạnh của bước nhảy, không tạo một chứng minh không overshoot. Cận dưới tránh đứng yên vì bước bằng 0; cận trên 0,12 tránh một lần đi quá dài. Giữ cả trần ray steps và far bound, không đổi vòng `for` thành `while(true)` rồi chờ hình tự đẹp.
+### 4. Lùi lại nếu vừa bước từ ngoài vào trong
 
-Nếu một bước vào vùng bounded, checkpoint này còn chia đôi khoảng `previous…t` tám lần. Giữ đầu **phía ngoài** làm điểm shading cho bài sau; phần bên trong trả DE=0 nên gradient có thể phẳng. Chia đôi hữu hạn giúp thu hẹp đoạn vừa bước qua, không bảo đảm tìm được nhánh mỏng hơn đã bị bỏ sót từ trước.
+Giữ tham số của bước trước. Khi mẫu mới thuộc vùng chưa thoát, hai mẫu khoanh được một đoạn chứa chỗ chuyển phân loại; chia đôi đoạn này tám lần và lấy đầu ở phía ngoài để rọi đèn ở bài sau. Đoạn mã C++ bên dưới phải phù hợp với cách làm ở GPU.
 
-Thay nhánh bounded của `trace` bằng đoạn dưới, không đặt thêm một vòng chia đôi ở CPU sau khi ảnh đã tính xong:
+{/* snippet include/bulb_trace.hpp#refine-shell */}
 
-```glsl title="shaders/bulb.comp — thu hẹp bước vừa đi vào vùng bounded"
-if (field.state == 1) {
-    float low = previous, high = t;
-    for (int refinement = 0; refinement < 8; ++refinement) {
-        float middle = (low + high) * 0.5;
-        Field candidate = evaluate(origin + direction * middle);
-        if (candidate.state == 2)
-            return RayHit(t, field.trap, 16u);
-        if (candidate.state == 0)
-            low = middle;
-        else
-            high = middle;
+```cpp title="include/bulb_trace.hpp — Lùi lại nếu vừa bước từ ngoài vào trong"
+double low = previous, high = t;
+for (int refinement = 0; refinement < 8; ++refinement) {
+    const double middle = (low + high) * 0.5;
+    const auto candidate = evaluate(origin + direction * middle, s);
+    result.orbitIterations += candidate.iterations;
+    if (candidate.state == OrbitState::invalid) {
+        result.state = invalidFlag;
+        return result;
     }
-    t = low;
-    return RayHit(t, field.trap, 1u);
+    if (candidate.state == OrbitState::escaped)
+        low = middle;
+    else
+        high = middle;
 }
+// Shade the outside of the finite-resolution surface, not its flat interior.
+result.t = low;
 ```
 
-## Chạy thử và quan sát
+### Hoàn thành thay đổi trong `work/`
+
+Cập nhật `evaluate` và `march` cả bên C++ lẫn GLSL. Sau bài này `budget` có nghĩa đã dùng hết số bước trước khi biết đáp án; đừng trả `miss` chỉ vì vòng `for` vừa hết.
+
+<CourseWorkFile project="43" step={3} path="include/bulb_field.hpp" />
+
+<CourseWorkFile project="43" step={3} path="include/bulb_trace.hpp" />
+
+<CourseWorkFile project="43" step={3} path="shaders/bulb.comp" />
+
+## Ghép các phần lại
+
+Chạy hai lệnh dưới đây ở cùng góc nhìn. Chọn một chỗ dễ nhận ra dọc đường bao và xem nó còn liền nét khi tăng `safety` không. Ảnh chụp giúp bạn định vị đường bao; muốn biết riêng tia đó đã đi bao nhiêu bước, hãy đọc biến đếm trong `march`, đừng suy ra từ màu của ảnh.
 
 ```powershell
-cmake --build build --config Debug --parallel 2 --target project_43_checkpoint_2 project_43_checkpoint_3
-.\build\Debug\project_43_checkpoint_2.exe --power 8 --seconds 30
-.\build\Debug\project_43_checkpoint_3.exe --power 8 --seconds 120
+cmake --build build-work --config Release --target project_43_work --parallel 1
+.\build-work\Release\project_43_work.exe --power 8 --safety 0.55
+.\build-work\Release\project_43_work.exe --power 8 --safety 1
 ```
 
-Hai bản vẫn là preview nhỏ và chưa có ánh sáng. So trên cùng camera/power; đừng vừa đổi FOV, power, iteration rồi kết luận DE nhanh hơn từ hai ảnh khác bài toán. Trong panel sửa HIT EPS và SAFETY để thấy hình/stop state đổi. Preview áp epsilon tối thiểu 0,003, nên các yêu cầu nhỏ hơn chưa cho thêm chi tiết ở mốc này; Bài 7 mới render final với epsilon đầy đủ.
+## Thử làm sai để hiểu đúng
 
-`App::tick` vẫn gửi một batch qua `GpuRenderer::submit`; uniforms `hitEpsilon/safety/rayLimit` được đặt trước dispatch. Không có một vòng ray chạy trên CPU thay cho shader vừa sửa. Source C++ `march` chỉ là bản đối chiếu và test.
+Chạy lại mốc này với `--epsilon 0.01`, rồi so với cùng góc ở `--epsilon 0.00035`. Khi cho phép tia dừng xa hơn, đường biên có thể phồng ra và hai nếp gần nhau có thể dính lại. Fractal không đổi; thứ bạn vừa nới là điều kiện chấp nhận một điểm chạm. Ở ảnh xem nhanh, chương trình có mức epsilon tối thiểu riêng.
 
-## Thử tạo lỗi
+## Tự kiểm tra kết quả
 
-Thử riêng hai lỗi, mỗi lần dự đoán rồi khôi phục: bỏ `+1` trong cập nhật dr; sau đó giữ đúng dr nhưng đặt safety=1. So đường bao và vùng budget. Ảnh khác không tự nói được bên nào đúng: ghi c, ray, power và sai khác để Bài 6 dùng oracle kiểm, thay vì chọn bản “đẹp hơn” làm chân lý.
+Có chỗ bước dài qua nền, có chỗ bước ngắn sát mặt. `miss`, `budget` và `invalid` trả lời ba câu khác nhau. Dù ảnh đã mịn hơn, bạn vẫn cần một cách dò chậm độc lập để phát hiện bước nhảy qua mặt; ta sẽ dùng nó ở bài cuối.
 
-## Checklist hoàn thành
+## Bài tập mở rộng
 
-- Dr và z dùng cùng radius trước cập nhật; không tính log tại r=0.
-- Invalid, bounded và escaped gần mặt không bị gộp làm một trạng thái.
-- DE chỉ điều khiển bước ray; renderer vẫn có epsilon, safety, far và step budget.
-- Giải thích được hit nghĩa là gì ở độ phân giải hữu hạn, khác với exact membership thế nào.
-- Bước vào bounded giữ điểm phía ngoài sau chia đôi; không ép normal về một vùng DE phẳng.
+Chọn một tia nào đó chỉ vừa sượt sống gờ. So hai safety bằng số bước và độ sâu điểm chạm. Giá trị cho tia nhanh hơn có nhất thiết cho điểm chạm đáng tin hơn không?
 
-## Hướng mở rộng
-
-Giữ nguyên scene, ghi số bước của một ray khi thay safety 0,3/0,55/0,8. Ít bước hơn đã đủ để kết luận ảnh chính xác hơn chưa? Tiếp theo, [lấy normal từ field để nhìn thấy chiều sâu](/projects/mandelbulb-explorer/04-normal-va-anh-sang).
+Bài tiếp theo: [Rọi đèn để những nếp gấp hiện ra](/projects/mandelbulb-explorer/04-normal-va-anh-sang).

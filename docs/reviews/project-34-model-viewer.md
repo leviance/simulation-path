@@ -1,5 +1,13 @@
 # Project 34 — Kết quả kiểm chứng model viewer
 
+## Mẫu tàu dùng chung với Project 35 — 22/11/2026
+
+Mẫu hiện tại là Kestrel: 63 vị trí, 102 tam giác và sáu màu nhóm mặt trong một tệp OBJ. Quả cầu, khối lập phương và parser của Project 21 không đổi. Mục kiểm tra tháng 10 bên dưới ghi lại kết quả của **mẫu tên lửa cũ**, không phải số đo của Kestrel.
+
+Với mẫu mới, bản Release và CTest (1/1) đã chạy trên Windows. Cả 10 kiểm tra về mesh, phần toán của Canvas và mã nguồn trong chín bài đều đạt. Trên OpenGL 3.3, RTX 3050 Laptop, `--verify` đổi backend 24 lần và kiểm 55.788 pixel phía trong: không có pixel nào vượt ngưỡng cho phép; có 28 sai khác ở vùng biên. Hai lệnh `--mesh 1 --capture` và `--cpu --mesh 1 --capture` chụp hình thực từ từng bộ vẽ.
+
+## Bản kiểm trước khi thay mẫu tàu
+
 Ngày kiểm: 28/10/2026. Sản phẩm được đối chiếu với Project 34 trong đặc tả v4: một viewer OBJ, hai backend, không thu nhỏ sản phẩm cuối thành cube.
 
 ## Phạm vi đã hoàn thiện

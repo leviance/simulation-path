@@ -1,5 +1,6 @@
 "use client";
 
+import { LabControls } from "@/components/labs/lab-controls";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   advancePipeline,
@@ -129,13 +130,13 @@ function MolecularGpu({ mode }: { mode: string }) {
   }
 
   return (
-    <div className="lab-body space-y-4 p-4">
-      <p className="text-sm text-slate-400">
+    <div className="lab-body">
+      <p className="lab-hint">
         Đây là Canvas 2D chạy CPU với 64 hoặc 144 hạt, không phải benchmark GPU. Bản C++ tải về mới
         dùng OpenGL compute. Mỗi lần bấm chỉ đi qua một pha; hạt màu xanh vẫn thuộc bank đã được
         chấp nhận.
       </p>
-      <div className="lab-controls">
+      <LabControls>
         <label>
           Số hạt minh họa{" "}
           <select
@@ -176,10 +177,23 @@ function MolecularGpu({ mode }: { mode: string }) {
             Tái sử dụng grid khi chưa chạm skin/2
           </label>
         )}
-      </div>
+
+        <label>
+          Zoom{" "}
+          <input
+            aria-label="Zoom mô phỏng"
+            type="range"
+            min="0.5"
+            max="4"
+            step="0.1"
+            value={zoom}
+            onChange={(event) => setZoom(Number(event.target.value))}
+          />
+        </label>
+      </LabControls>
       <canvas
         ref={canvasRef}
-        className="lab-canvas w-full rounded-xl border border-slate-700"
+        className="lab-canvas"
         style={{ height: 380, touchAction: "none" }}
         tabIndex={0}
         role="img"
@@ -222,18 +236,6 @@ function MolecularGpu({ mode }: { mode: string }) {
           pointer.current = null;
         }}
       />
-      <label>
-        Zoom{" "}
-        <input
-          aria-label="Zoom mô phỏng"
-          type="range"
-          min="0.5"
-          max="4"
-          step="0.1"
-          value={zoom}
-          onChange={(event) => setZoom(Number(event.target.value))}
-        />
-      </label>
       {stage >= 6 && (
         <ol className="grid gap-2 text-sm sm:grid-cols-5" aria-label="Các pha của một bước GPU">
           {phases.map((phase, i) => (
@@ -249,12 +251,12 @@ function MolecularGpu({ mode }: { mode: string }) {
       )}
       <LabReadout items={readout} />
       {model.error && (
-        <p role="alert" className="text-rose-400">
+        <p role="alert" className="lab-note">
           {model.error} Bấm Reset để tạo lại hệ.
         </p>
       )}
       {stage >= 4 && (
-        <div className="lab-controls">
+        <LabControls title="Kiểm chứng">
           <button
             type="button"
             onClick={() => {
@@ -271,10 +273,10 @@ function MolecularGpu({ mode }: { mode: string }) {
               cặp {audit.bruteChecks}. Đây là số phép kiểm, không phải thời gian GPU.
             </p>
           )}
-        </div>
+        </LabControls>
       )}
       {stage >= 9 && (
-        <div className="lab-controls rounded-xl border border-slate-700">
+        <LabControls title="Ước tính bộ nhớ">
           <label>
             Chỉ ước tính bộ nhớ, không tạo hạt:{" "}
             <select
@@ -295,9 +297,9 @@ function MolecularGpu({ mode }: { mode: string }) {
             preset, peak còn gồm bộ cũ. Vượt khả năng phần cứng hoặc ô chứa hơn 16 hạt phải từ chối
             chạy.
           </p>
-        </div>
+        </LabControls>
       )}
-      <p className="text-sm text-slate-400">
+      <p className="lab-hint">
         Văn bản thay thế: Drift ghi bank ứng viên; grid được kiểm tra trước Force; Kick hoàn tất vận
         tốc; Reduction hợp lệ mới đổi bank. Ô tô xanh là stencil quanh vị trí lúc dựng grid, không
         phải ô hiện tại của hạt.{" "}

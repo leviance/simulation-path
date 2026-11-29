@@ -1,5 +1,6 @@
 "use client";
 
+import { LabControls } from "@/components/labs/lab-controls";
 import {
   useEffect,
   useMemo,
@@ -170,33 +171,7 @@ export default function MillionObjectCityLab({ mode = "city" }: { mode?: Interac
   };
   return (
     <>
-      <canvas
-        ref={canvasRef}
-        className="lab-canvas"
-        style={{ height: "clamp(360px, 56vw, 620px)", touchAction: "none" }}
-        tabIndex={0}
-        aria-label="Canvas Project 39: thành phố 3D, mẫu CPU nhỏ"
-        onKeyDown={key}
-        onPointerDown={down}
-        onPointerMove={(event) => {
-          const p = canvasPoint(event, event.currentTarget);
-          controller.movePointer(event.pointerId, p.x, p.y);
-        }}
-        onPointerUp={(event) => release(event.pointerId, true)}
-        onPointerCancel={(event) => release(event.pointerId)}
-        onLostPointerCapture={(event) => controller.endPointer(event.pointerId)}
-        onBlur={() => {
-          release();
-          controller.pause();
-          controller.cancel();
-        }}
-      />
-      <fieldset
-        className="lab-controls"
-        aria-label="Điều khiển thành phố 3D"
-        disabled={!state.mounted}
-        style={{ border: 0, padding: 0 }}
-      >
+      <LabControls title="Điều khiển thành phố 3D" disabled={!state.mounted}>
         <button
           type="button"
           onClick={() => (state.paused ? controller.resume() : controller.pause())}
@@ -311,7 +286,28 @@ export default function MillionObjectCityLab({ mode = "city" }: { mode?: Interac
         >
           Hủy đối chiếu
         </button>
-      </fieldset>
+      </LabControls>
+      <canvas
+        ref={canvasRef}
+        className="lab-canvas"
+        style={{ height: "clamp(360px, 56vw, 620px)", touchAction: "none" }}
+        tabIndex={0}
+        aria-label="Canvas Project 39: thành phố 3D, mẫu CPU nhỏ"
+        onKeyDown={key}
+        onPointerDown={down}
+        onPointerMove={(event) => {
+          const p = canvasPoint(event, event.currentTarget);
+          controller.movePointer(event.pointerId, p.x, p.y);
+        }}
+        onPointerUp={(event) => release(event.pointerId, true)}
+        onPointerCancel={(event) => release(event.pointerId)}
+        onLostPointerCapture={(event) => controller.endPointer(event.pointerId)}
+        onBlur={() => {
+          release();
+          controller.pause();
+          controller.cancel();
+        }}
+      />
       <Readout state={state} />
       <p className="lab-hint">
         Kéo chuột để nhìn, WASD để đi, Q/E đổi độ cao; mũi tên xoay camera, Shift đi nhanh. Focus

@@ -1,0 +1,151 @@
+{
+  "width": 960,
+  "height": 540,
+  "samplesPerPixel": 4,
+  "views": {
+    "overview": {
+      "file": "toan-canh.png",
+      "pose": "overview",
+      "view": "beauty",
+      "power": 8,
+      "counts": {
+        "samples": 2073600,
+        "hits": 556074,
+        "miss": 1512999,
+        "budget": 4527,
+        "inside": 0,
+        "invalid": 0,
+        "raySteps": 69871345,
+        "orbitIterations": 373074286
+      },
+      "probe": {
+        "x": 480,
+        "y": 270,
+        "samples": 4,
+        "raySteps": 148,
+        "orbitIterations": 1401,
+        "stopMask": 1
+      }
+    },
+    "ridge": {
+      "file": "go-da-chon.png",
+      "pose": "ridge",
+      "view": "beauty",
+      "power": 8,
+      "counts": {
+        "samples": 2073600,
+        "hits": 1634129,
+        "miss": 427987,
+        "budget": 11484,
+        "inside": 0,
+        "invalid": 0,
+        "raySteps": 111264798,
+        "orbitIterations": 818790753
+      },
+      "probe": {
+        "x": 480,
+        "y": 270,
+        "samples": 4,
+        "raySteps": 237,
+        "orbitIterations": 2020,
+        "stopMask": 1
+      }
+    },
+    "fold": {
+      "file": "nep-gap.png",
+      "pose": "fold",
+      "view": "beauty",
+      "power": 8,
+      "counts": {
+        "samples": 2073600,
+        "hits": 2071520,
+        "miss": 0,
+        "budget": 2080,
+        "inside": 0,
+        "invalid": 0,
+        "raySteps": 101102906,
+        "orbitIterations": 949198056
+      },
+      "probe": {
+        "x": 480,
+        "y": 270,
+        "samples": 4,
+        "raySteps": 216,
+        "orbitIterations": 1982,
+        "stopMask": 1
+      }
+    },
+    "steps": {
+      "file": "buoc-tia.png",
+      "pose": "fold",
+      "view": "steps",
+      "power": 8,
+      "counts": {
+        "samples": 2073600,
+        "hits": 2071520,
+        "miss": 0,
+        "budget": 2080,
+        "inside": 0,
+        "invalid": 0,
+        "raySteps": 101102906,
+        "orbitIterations": 949198056
+      },
+      "probe": {
+        "x": 480,
+        "y": 270,
+        "samples": 4,
+        "raySteps": 216,
+        "orbitIterations": 1982,
+        "stopMask": 1
+      }
+    },
+    "orbits": {
+      "file": "vong-lap.png",
+      "pose": "fold",
+      "view": "orbits",
+      "power": 8,
+      "counts": {
+        "samples": 2073600,
+        "hits": 2071520,
+        "miss": 0,
+        "budget": 2080,
+        "inside": 0,
+        "invalid": 0,
+        "raySteps": 101102906,
+        "orbitIterations": 949198056
+      },
+      "probe": {
+        "x": 480,
+        "y": 270,
+        "samples": 4,
+        "raySteps": 216,
+        "orbitIterations": 1982,
+        "stopMask": 1
+      }
+    },
+    "power6": {
+      "file": "power-6.png",
+      "pose": "overview",
+      "view": "beauty",
+      "power": 6,
+      "counts": {
+        "samples": 2073600,
+        "hits": 545567,
+        "miss": 1521975,
+        "budget": 6058,
+        "inside": 0,
+        "invalid": 0,
+        "raySteps": 71112691,
+        "orbitIterations": 396533529
+      },
+      "probe": {
+        "x": 480,
+        "y": 270,
+        "samples": 4,
+        "raySteps": 137,
+        "orbitIterations": 1373,
+        "stopMask": 1
+      }
+    }
+  }
+}

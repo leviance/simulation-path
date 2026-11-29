@@ -17,6 +17,8 @@ import { tryMove, stepGrid } from "../lib/labs/falling-sand/rules.ts";
 import { TICK_SECONDS, planSteps } from "../lib/labs/falling-sand/timing.ts";
 import { gridViewport, pointerCell, sandStage } from "../lib/labs/falling-sand/view.ts";
 import { encodeRgba, overlayMoved } from "../lib/labs/falling-sand/pixels.ts";
+import { releaseSluice, waterInBasin } from "../lib/labs/falling-sand/sluice.ts";
+import { SluiceInk } from "../lib/labs/falling-sand/sluice-ink.ts";
 import { SandSession } from "../lib/labs/falling-sand/session.ts";
 import { validateSmallScene, validationPassed } from "../lib/labs/falling-sand/validation.ts";
 
@@ -162,7 +164,7 @@ test("all four 50-tick fixtures match the native independently ID-checked result
 test("preset generation and uint32 RNG match the native default and high-bit seed arithmetic", () => {
   assert.deepEqual(countMaterials(makeSmallScene(1)), [5929, 80, 135, 0]);
   assert.deepEqual(countMaterials(makeSmallScene(5)), [5257, 80, 135, 672]);
-  assert.deepEqual(countMaterials(makeWorkshopScene()), [136743, 2649, 9472, 14976]);
+  assert.deepEqual(countMaterials(makeWorkshopScene()), [82082, 68115, 5609, 8034]);
   const same = makeWorkshopScene(3, 46);
   assert.deepEqual(makeWorkshopScene(3, 46).cells, same.cells);
   assert.notDeepEqual(makeWorkshopScene(3, 47).cells, same.cells);
@@ -177,6 +179,142 @@ test("preset generation and uint32 RNG match the native default and high-bit see
   }
   assert.throws(() => makeWorkshopScene(3, 0x100000000));
   assert.throws(() => makeWorkshopScene(8));
+});
+
+test("sluice opens by removing gate walls only, even on a scaled or hand-edited map", () => {
+  for (const [w, h] of [
+    [512, 320],
+    [153, 99],
+  ]) {
+    const grid = makeWorkshopScene(0, 46, w, h);
+    assert.equal(waterInBasin(grid), 0);
+    const before = grid.cells.slice();
+    const counts = countMaterials(grid);
+    const removed = releaseSluice(grid);
+    assert.ok(removed > 0);
+    if (w === 512) assert.equal(removed, 578);
+    for (let i = 0; i < before.length; ++i) {
+      const x = Math.trunc(((i % w) * 512) / w),
+        y = Math.trunc((Math.floor(i / w) * 320) / h);
+      if (grid.cells[i] !== before[i]) {
+        assert.equal(before[i], Cell.Wall);
+        assert.equal(grid.cells[i], Cell.Empty);
+        // Independent limits: no bedrock below the gate and no gantry above it.
+        assert.ok(x >= 163 && x <= 169 && y >= 57 && y < 141);
+      }
+    }
+    assert.deepEqual(countMaterials(grid), [
+      counts[0] + removed,
+      counts[1] - removed,
+      counts[2],
+      counts[3],
+    ]);
+    assert.equal(releaseSluice(grid), 0);
+    assert.equal(grid.tick, 0);
+  }
+  const edited = makeWorkshopScene();
+  setCell(edited, 166, 100, Cell.Sand);
+  setCell(edited, 166, 101, Cell.Water);
+  assert.equal(releaseSluice(edited), 576);
+  assert.equal(cellAt(edited, 166, 100), Cell.Sand);
+  assert.equal(cellAt(edited, 166, 101), Cell.Water);
+  assert.equal(cellAt(edited, 166, 55), Cell.Wall); // overhead beam
+  assert.equal(cellAt(edited, 167, 139), Cell.Wall); // rock below the iron gate
+  assert.equal(cellAt(edited, 167, 138), Cell.Empty);
+});
+
+test("stage-gated release is one-shot, safe to paint after opening, and reset restores the dam", () => {
+  const early = new SandSession(7);
+  const untouched = early.summary().checksum;
+  early.openGate();
+  early.stepThirty();
+  assert.equal(early.summary().checksum, untouched);
+  assert.equal(early.grid.tick, 0);
+  const sandbox = new SandSession(8);
+  sandbox.pointerBegin({ x: 155, y: 55 }, false); // left-click on the gantry
+  assert.equal(sandbox.gateOpen, true);
+  assert.equal(sandbox.drawing, false);
+  assert.equal(sandbox.grid.tick, 0);
+  assert.equal(sandbox.summary().counts[Cell.Water], 8034);
+  assert.equal(sandbox.paused, true);
+  sandbox.setMaterial(Cell.Wall);
+  sandbox.setRadius(0);
+  sandbox.pointerBegin({ x: 166, y: 100 }, false);
+  sandbox.endStroke();
+  const edited = sandbox.summary().checksum;
+  sandbox.openGate();
+  assert.equal(sandbox.summary().checksum, edited);
+  assert.equal(cellAt(sandbox.grid, 166, 100), Cell.Wall);
+  sandbox.reset(0, 46, true);
+  sandbox.openGate();
+  assert.equal(sandbox.summary().counts[Cell.Empty], 512 * 320);
+  sandbox.reset();
+  assert.equal(sandbox.gateOpen, false);
+  assert.equal(sandbox.summary().checksum, untouched);
+  sandbox.reset(2);
+  const dam = sandbox.summary();
+  sandbox.openGate();
+  assert.deepEqual(sandbox.summary(), dam);
+});
+
+test("thirty manual ticks use the same rules as thirty single steps and remain paused", () => {
+  const manual = new SandSession(9),
+    grouped = new SandSession(9);
+  manual.openGate();
+  grouped.openGate();
+  grouped.stepThirty();
+  for (let i = 0; i < 30; ++i) manual.singleStep();
+  assert.equal(grouped.grid.tick, 30);
+  assert.deepEqual(grouped.grid.cells, manual.grid.cells);
+  grouped.advance(1);
+  assert.equal(grouped.grid.tick, 30);
+  assert.equal(grouped.paused, true);
+});
+
+test("Canvas matches the native 512×320 closed, release and downstream capture states", () => {
+  // Read from the native framebuffer runs (preset 0, seed 46, alternating scan).
+  // An image alone cannot detect a misplaced cliff cell or a duplicated drop.
+  const grid = makeWorkshopScene(0, 46);
+  assert.equal(checksum(grid), 1367311020);
+  assert.equal(waterInBasin(grid), 0);
+  assert.equal(releaseSluice(grid), 578);
+  const initial = countMaterials(grid);
+  for (let tick = 1; tick <= 480; ++tick) {
+    stepGrid(grid);
+    if (tick === 110 || tick === 480) {
+      const [nativeBasin, nativeHash] = tick === 110 ? [0, 65223402] : [782, 139871228];
+      assert.deepEqual(countMaterials(grid), initial);
+      assert.equal(waterInBasin(grid), nativeBasin);
+      assert.equal(checksum(grid), nativeHash);
+    }
+  }
+});
+
+test("the teaching colors describe the current cells, never animate a stream in an empty bed", () => {
+  const grid = makeWorkshopScene(),
+    source = grid.cells.slice();
+  const renderer = new SluiceInk(grid.width, grid.height);
+  const pixels = new Uint8ClampedArray(source.length * 4);
+  const colorAt = (x, y) =>
+    Array.from(pixels.slice(4 * (grid.width * y + x), 4 * (grid.width * y + x) + 4));
+  renderer.write(grid, pixels, false);
+  const gate = colorAt(166, 96),
+    air = colorAt(185, 96),
+    beam = colorAt(155, 54);
+  const water = colorAt(123, 96),
+    sand = colorAt(381, 230),
+    rock = colorAt(420, 300);
+  assert.ok(water[2] > water[0] && water[1] > water[0]);
+  assert.ok(sand[0] > sand[2] && rock[0] > rock[2]);
+  assert.notDeepEqual(gate, air);
+  assert.notDeepEqual(sand, rock);
+  assert.deepEqual(grid.cells, source);
+  releaseSluice(grid);
+  renderer.write(grid, pixels, true);
+  assert.deepEqual(colorAt(166, 96), air);
+  assert.deepEqual(colorAt(155, 54), beam);
+  assert.equal(cellAt(grid, 166, 96), Cell.Empty); // the gate opened, but time hasn't moved
+  assert.throws(() => renderer.write(createGrid(1, 1), pixels, true));
 });
 
 test("real 512x320 mixture after 120 ticks matches the native benchmark state", () => {

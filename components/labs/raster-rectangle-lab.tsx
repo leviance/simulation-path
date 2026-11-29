@@ -1,5 +1,6 @@
 "use client";
 
+import { LabControls } from "@/components/labs/lab-controls";
 import {
   useEffect,
   useMemo,
@@ -136,7 +137,7 @@ export default function RasterRectangleLab() {
 
   return (
     <div className="lab-body">
-      <div className="lab-controls">
+      <LabControls>
         <label>
           Trường hợp
           <select
@@ -182,7 +183,7 @@ export default function RasterRectangleLab() {
         </button>
         <button onClick={togglePause}>{paused ? "Tiếp tục" : "Tạm dừng"}</button>
         <button onClick={reset}>Đặt lại</button>
-      </div>
+      </LabControls>
       <canvas
         ref={canvasRef}
         tabIndex={0}

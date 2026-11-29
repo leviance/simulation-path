@@ -1,97 +1,118 @@
 import { InteractiveLab } from "@/components/labs/interactive-lab";
+import { CourseWorkFile } from "@/components/voxel-work-file";
 
+Thời gian gợi ý: 80 phút.
 
-Thời gian gợi ý: đọc 20 phút, tự viết 35 phút, kiểm sản phẩm và thử biến thể 35 phút; không tính setup/build lần đầu.
+## Vấn đề cần giải quyết
 
-## Ta cần giải quyết điều gì?
-
-Ta đã có một fractal explorer có camera, ánh sáng và refinement. Bước cuối không phải thêm một hiệu ứng nữa: ta phải biết ảnh được tính đủ, pixel không thuộc nhầm generation, counters đúng và một số ray khớp phương pháp tham chiếu. Đồng thời người nhận ZIP phải build/chạy được toàn bộ dự án, không cần chắp mã từ chín bài.
-
-Giữ riêng ba loại bằng chứng: hành vi sử dụng; kết quả toán/thuật toán; độ phân giải và chi phí. Ảnh đẹp chứng minh được hình thức trực quan, không thay được một trong hai nhóm còn lại.
+Bạn muốn gửi cho người khác một bức cận cảnh kèm mã để họ tự mở đúng chỗ ấy. Mắt thấy ảnh đã nét, nhưng góc cuối cùng đã tính xong chưa? Các ô thật sự thuộc cùng camera và cùng công thức không? Vì vậy, trước khi cho lưu PNG, chương trình phải kiểm được dữ liệu chứ không chỉ nhìn thấy chữ COMPLETE trên cửa sổ.
 
 ## Hiểu ý tưởng trước khi viết code
 
-“Complete” của controller là tổng số sample đã nhận. Verification phải đi xa hơn: đọc mọi record, kiểm generation, sample count, giá trị hữu hạn, normal và canary; cộng steps/iterations của pixel rồi so với GPU stats. Nếu mới xem vài pixel giữa ảnh, chưa đủ để kết luận toàn buffer đã được ghi.
+Một ảnh hoàn chỉnh có lời cam kết cụ thể: 960×540 pixel, cùng thế hệ, mỗi pixel đủ một hoặc bốn mẫu, mọi giá trị đều hữu hạn và không có lần ghi nào vượt khỏi buffer. Ta còn phải kiểm **hình học** riêng: nếu tia từng nhảy qua một gờ, ảnh vẫn có thể đủ pixel và không một giá trị NaN nào.
 
-Ray oracle dùng mapping độc lập và bước đều 0,0005, không gọi lại `march` hoặc đi theo DE-sized steps của shader. Nó dò cùng mặt epsilon và clipping sphere R=2, sau đó chia đôi. Sai số t cho các fixture là 0,006 world units. Feature mỏng hơn bước oracle và độ nhạy sát biên vẫn là giới hạn phải công bố, không biến kết quả PASS thành chứng minh toàn cục.
+Hãy dùng ba góc máy để làm một thí nghiệm. Giữ power 8 khi đi từ toàn cảnh tới sát nếp để chỉ đổi camera. Giữ nguyên góc cận khi chuyển từ ảnh màu sang heatmap để chỉ đổi đại lượng hiển thị. Phím **4** chỉ đổi power thành 6 ngay tại góc đang xem. Để so với cặp ảnh toàn cảnh trong bộ sưu tập, nhấn **1** rồi **4**.
 
 <InteractiveLab demo="mandelbulb-explorer" mode="explorer" />
 
-Tự thực hiện một lượt nghiệm thu: đổi preset, Pause, đổi camera, hủy, tính lại, bật heatmap rồi trở về Beauty. Input sai phải giữ ACTIVE cũ đúng nhãn. Canvas giúp tập quy trình với ảnh CPU nhỏ; quy mô 960×540 và GPU timings phải kiểm ở ứng dụng C++.
+## Viết code từng bước
 
-## Bắt tay xây dựng
+### 1. Tính trước số mẫu mà ảnh phải có
 
-### 1. Kiểm toàn ảnh theo chunk hữu hạn
+Từ snapshot đã công bố, tính số pixel nhân số mẫu. Chỉ cho kiểm ảnh 3D đã hoàn thiện, rồi xem ô canh cuối các buffer trước khi tin vào thống kê. Một cờ `complete` tự nó không chứng minh 518.400 record đều đúng.
 
-`verifyCompleteImage` trong `bulb_verify.hpp` chỉ chạy khi ảnh 3D đã đủ. Sau vòng readback tối đa 4.096 record mỗi chunk, nó so tổng đọc lại với atomics:
+{/* snippet include/bulb_verify.hpp#check-pixels */}
 
-```cpp title="include/bulb_verify.hpp — đối chiếu công việc từ toàn bộ pixel"
+```cpp title="include/bulb_verify.hpp — Tính trước số mẫu mà ảnh phải có"
+const auto& plan = app.plan();
+requireVerification(app.idle() && plan.active() && plan.complete() && !plan.active()->settings.slice, "Verification requires a complete 960x540 3D image");
+requireVerification(app.gpu().canariesIntact(), "Renderer wrote past a buffer tail");
+const auto snapshot = *plan.active();
+const auto expectedSamples = static_cast<std::uint64_t>(imageWidth) * imageHeight * snapshot.settings.samples;
+std::uint64_t sampleSum = 0, stepSum = 0, orbitSum = 0;
+```
+
+### 2. So tổng tự đếm với bộ đếm GPU
+
+Đọc lại record theo từng lô, cộng số mẫu, số bước tia và số vòng quỹ đạo. Đối chiếu với bộ đếm dispatch. Tổng các lý do dừng phải bằng số mẫu, không phải số pixel nếu đang dùng khử răng cưa bốn mẫu.
+
+{/* snippet include/bulb_verify.hpp#readback-sums */}
+
+```cpp title="include/bulb_verify.hpp — So tổng tự đếm với bộ đếm GPU"
 const auto counters = plan.finalCounters();
 requireVerification(sampleSum == expectedSamples && sampleSum == counters.samples && stepSum == counters.steps && orbitSum == counters.iterations, "Per-pixel work differs from dispatch counters");
 requireVerification(counters.samples == counters.hits + counters.misses + counters.budget + counters.inside + counters.invalid, "Stop counters do not partition actual sample work");
 ```
 
-Mỗi chunk có deadline và poll Quit; không readback toàn ảnh mỗi frame. Với samples=1 còn so state của từng pixel với tổng hit/miss/budget/inside. Với samples=4, OR mask không cho biết số hit từng sample; vẫn kiểm toàn mẫu/work nhưng không dùng OR như một phép đếm sai.
+### 3. Dò lại một số tia bằng cách chậm hơn
 
-### 2. Chạy oracle cho đúng ray của ảnh
+Với ảnh một mẫu, đi từng bước đều nhỏ bằng hàm tham chiếu độc lập, đối chiếu trạng thái và vị trí gặp mặt. Cả hai phương pháp phải hỏi cùng lớp epsilon. Một bước tham chiếu hữu hạn vẫn có thể lọt một nếp mảnh hơn chính nó: chín tia không chứng minh đúng mọi pixel.
 
-Chọn tọa độ pixel đã khai báo trong fixture, lấy ray qua tâm và đi bằng scanner độc lập:
+{/* snippet include/bulb_verify.hpp#check-ray */}
 
-```cpp title="include/bulb_verify.hpp — cùng camera, cùng pixel, khác phương pháp dò"
+```cpp title="include/bulb_verify.hpp — Dò lại một số tia bằng cách chậm hơn"
 const auto ray = snapshot.camera.ray(x + 0.5, y + 0.5, imageWidth, imageHeight);
 const auto reference = referenceRay(snapshot.camera.eye(), ray, snapshot.settings, 0.0005);
+std::cout << "GPU RAY x=" << x << " y=" << y << " state=" << pixel.work.z << " t=" << pixel.surface.x << " reference=" << reference.t << " hit=" << reference.hit << '\n';
+requireVerification((pixel.work.z == hitFlag) == reference.hit, "GPU silhouette differs from uniform epsilon-shell oracle");
+if (reference.hit) {
+    requireVerification(std::abs(pixel.surface.x - reference.t) <= 0.006, "GPU ray hit differs by more than 0.006 world units");
+    ++hits;
+} else
+    ++misses;
+++compared;
 ```
 
-Kiểm silhouette hit/miss trước, rồi kiểm khoảng cách t với ngưỡng công bố. Samples=4 có subpixel khác tâm nên suite báo ray-center oracle **SKIPPED** ở lượt đó; chạy riêng samples=1, không nói “mọi ray đã qua” vì bộ đếm toàn ảnh đúng. Camera inside được so bằng orbit độc lập và kiểm toàn ảnh mang state inside, không coi đó là ảnh ngoại cảnh có geometry đã render.
+### 4. Chỉ cho xuất ảnh đã hoàn tất
 
-### 3. Xuất đúng dữ liệu, không chỉ chụp cửa sổ
+Bắt đầu bằng kiểm tra điều kiện chụp; lấy thế hệ và số mẫu của ACTIVE chứ không lấy của hàng điều khiển đang sửa. Nếu tệp đã tồn tại hoặc ảnh chưa hoàn tất, từ chối rõ ràng thay vì ghi đè hay lưu bản xem nhanh giả làm ảnh nét.
 
-`exportImage` đọc SSBO final; trước khi encode từng record phải kiểm generation và sample count:
+{/* snippet include/bulb_export.hpp#export-gate */}
 
-```cpp title="include/bulb_export.hpp — từ chối xuất record cũ hoặc chưa đủ mẫu"
-const auto& pixel = pixels[index];
-if (pixel.work.w != generation || pixel.color.w != static_cast<float>(samples))
-    throw std::runtime_error("Cannot export incomplete or mixed-generation image");
+```cpp title="include/bulb_export.hpp — Chỉ cho xuất ảnh đã hoàn tất"
+if (!app.idle() || !app.plan().active() || app.plan().active()->settings.slice || std::filesystem::exists(path))
+    throw std::invalid_argument("Export needs a complete 3D image and a new output path");
+const auto generation = app.plan().active()->generation;
+const int samples = app.plan().active()->settings.samples;
 ```
 
-Hàm tạo BMP 960×540 từ tổng màu tuyến tính, chia sample count rồi tone-map/gamma encode. Nó từ chối slice debug và đường dẫn đã tồn tại; không ghi đè ảnh người học vừa lưu. `--capture` là tùy chọn khác để chụp cả window/panel, không dùng screenshot bị kéo giãn làm bằng chứng ảnh fractal đúng độ phân giải.
+### Hoàn thành thay đổi trong `work/`
 
-## Chạy thử và quan sát
+Nối bộ kiểm ảnh và xuất ảnh vào phiên bản làm việc của bạn. `work/` đến đây phải tương đương `final/`; `final/` là bản đối chiếu, không phải nơi CTest nên tìm bài làm của bạn. Tệp ZIP còn có starter, chín checkpoint, shader và tests để người khác có thể học hoặc chạy độc lập.
 
-Build và CTest cả Debug lẫn Release. Có thể build từng target khi học, nhưng trước bàn giao hãy build toàn bộ starter, checkpoint 1–9 và final:
+<CourseWorkFile project="43" step={9} path="include/bulb_app.hpp" />
+
+<CourseWorkFile project="43" step={9} path="include/bulb_export.hpp" />
+
+<CourseWorkFile project="43" step={9} path="include/bulb_verify.hpp" />
+
+<CourseWorkFile project="43" step={9} path="src/main.cpp" />
+
+## Ghép các phần lại
+
+Chạy CTest đối với `work/`, sau đó kiểm quỹ đạo trên GPU và toàn ảnh một mẫu. Mỗi lệnh xuất dưới đây dùng một tên mới trong thư mục hiện tại. Không cần chạy máy hàng giờ hoặc đo FPS để biết mình đã lưu đủ một ảnh.
 
 ```powershell
-cmake -S . -B build -DBUILD_CHECKPOINTS=ON -DBUILD_TESTING=ON
-cmake --build build --config Debug --parallel 2
-ctest --test-dir build -C Debug --output-on-failure --timeout 15
-cmake --build build --config Release --parallel 2
-ctest --test-dir build -C Release --output-on-failure --timeout 15
-.\build\Release\project_43_final.exe --hidden --verify --samples 1
-.\build\Release\project_43_final.exe --hidden --verify --power 6 --samples 1
-.\build\Release\project_43_final.exe --hidden --verify --detail --samples 1
-.\build\Release\project_43_final.exe --hidden --verify --distance 0.1 --samples 1
-.\build\Release\project_43_final.exe --hidden --verify --samples 4 --export mandelbulb-aa.bmp
+cmake --build build-work --config Release --target project_43_work project_43_tests --parallel 1
+ctest --test-dir build-work -C Release -L learner --output-on-failure --timeout 30
+.\build-work\Release\project_43_work.exe --hidden --verify-field
+.\build-work\Release\project_43_work.exe --hidden --verify --samples 1
+.\build-work\Release\project_43_work.exe --hidden --pose fold --view beauty --samples 4 --export nep-gap.png
+.\build-work\Release\project_43_work.exe --hidden --pose fold --view orbits --samples 4 --export chi-phi-nep.png
 ```
 
-Lượt bình thường phải có `GPU FIELD PASS`, `GPU IMAGE PASS` và `GPU RAY PASS`; lượt inside báo kiểm camera riêng; lượt 4 sample ghi rõ ray oracle bị bỏ qua. Ghi GPU/driver, build, camera/power/iteration/epsilon và các counter/timing của từng lượt, không chỉ chép chữ PASS.
+Mở hai PNG bạn vừa xuất cạnh nhau: hình gờ và khe phải trùng trên cả hai, còn màu mô tả hai chuyện khác nhau. Trong bộ ảnh đầu bài có đúng cặp này để bạn đối chiếu với kết quả do chương trình của mình dựng.
 
-Mặc định: power 8, 18 orbit iterations, 192 ray steps, epsilon 0,00035, normal H 0,0008, safety 0,55, sphere R=2, far=32. Payload renderer 25.666.752 byte, chưa gồm driver/UI/probe. Hidden run có trần 120 giây; từng GPU batch hữu hạn, fence deadline ba giây, verification/export có deadline riêng. Tự động hóa dùng thêm watchdog ngoài tiến trình và tối đa hai worker, không chạy cả site build lẫn ma trận native cùng lúc trên máy ít RAM.
+## Thử làm sai để hiểu đúng
 
-## Thử tạo lỗi
+Sau khi xuất thành công, thử dùng lại chính tên tệp đó. Lệnh phải báo lỗi và giữ nguyên ảnh cũ. Trong một bản thử của `work/`, bỏ kiểm generation trước khi đọc pixel: viết ra được một PNG vẫn không đủ chứng minh mọi ô thuộc một ảnh. Khôi phục điều kiện kiểm.
 
-Trong bản thực hành, chỉ đổi generation của một record readback trong test, hoặc cố xuất khi mới có preview. Hệ thống phải từ chối, không tự lấp bằng màu cũ rồi lưu file. Sau đó tạo lỗi lệch trục ở riêng shader power: hình có thể còn giống fractal, nhưng field probe phải phát hiện. Khôi phục trước lần kiểm cuối.
+## Tự kiểm tra kết quả
 
-## Checklist hoàn thành
+Từ bản ZIP mới giải nén, một người khác có thể build bản final theo README và các bước của bạn dựng lại được nó từ starter. Bản làm việc của bạn qua CTest ở cả Debug và Release; `--verify-field` và `--verify --samples 1` kiểm hai việc khác nhau. Công bố kích thước, số mẫu và ngân sách đã dùng, không hứa phóng lớn vô hạn.
 
-- Ảnh thật đủ 960×540; đổi power, iteration và zoom tạo thay đổi thấy được, có nhãn chất lượng đúng.
-- Đã thử camera chuột/phím, preset/reset, Pause/Cancel/Restart, focus loss và Showcase; không kẹt capture hoặc khóa UI trong một render cả ảnh.
-- Field so với evaluator độc lập; các ray/silhouette hữu hạn được kiểm với tolerance và giới hạn rõ.
-- Toàn pixel, sample count, work sum và canary đã kiểm; không gọi kiểm vài pixel là kiểm toàn ảnh.
-- Starter, 9 checkpoint, final và tests có trong gói độc lập; build/CTest hoạt động ở Debug/Release.
-- Không hứa chi tiết vô hạn hoặc FPS chung cho mọi máy, không gọi DE là exact SDF.
+## Bài tập mở rộng
 
-## Hướng mở rộng
+Làm một bộ ba ảnh có chú thích: toàn cảnh power 8, một nếp cận, rồi chính nếp ấy ở lớp số vòng quỹ đạo. Mỗi ảnh nên trả lời một câu hỏi; không cần bổ sung fractal khác, vật lý đá hay một renderer mới để hoàn thành học phần này.
 
-Toàn bộ mã nguồn hoàn chỉnh nằm ở thẻ **Mã nguồn checkpoint** cuối bài; có thể mở từng tệp của `final`, không phải ghép các code block trên trang. [Tải ZIP độc lập](/downloads/project-43-mandelbulb-explorer.zip) có README, CMake, starter, chín checkpoint, final, tests và shader tương ứng. Không cần npm để build ứng dụng C++.
-
-Bài tập: chọn một camera nhìn rõ nhánh mỏng, lập bảng thay riêng epsilon/h/iteration rồi so ảnh, work và kết quả oracle. Phân biệt thay đổi do độ phân giải mặt, sai phân normal và precision số học. Nếu muốn đi tiếp, xem [đề bài Project 44 — Xưởng điêu khắc thể tích](/roadmap/44); bản Molecular Dynamics cũ không phải phần tiếp theo của fractal này.
+[Tải mã nguồn Project 43](/downloads/project-43-mandelbulb-explorer.zip) · [Trở về thử thách đầu học phần](/projects/mandelbulb-explorer) · [Sang Project 44](/roadmap/44).

@@ -336,13 +336,13 @@ test("interactive labs expose only the controls needed by each lesson", async ()
     ["dual-renderer-cube/07-dong-bo-winding-va-face-culling.mdx", "culling-contract"],
     ["dual-renderer-cube/08-chuyen-renderer-bang-f1-f2.mdx", "renderer-switch"],
     ["dual-renderer-cube/09-hoan-thien-dual-renderer-cube.mdx", "cube-validation"],
-    ["shader-hot-reload-lab/01-dung-goc-phong-tu-mot-mesh.mdx", "shutter-room"],
-    ["shader-hot-reload-lab/02-nghieng-la-chop-va-day-hop.mdx", "shutter-blades"],
-    ["shader-hot-reload-lab/03-nhin-can-phong-tu-phia-nguon-sang.mdx", "shutter-depth"],
-    ["shader-hot-reload-lab/04-hai-diem-san-mot-diem-co-nang.mdx", "shutter-compare"],
-    ["shader-hot-reload-lab/05-giu-bong-bam-chan-hop.mdx", "shutter-bias"],
-    ["shader-hot-reload-lab/06-sua-shader-khi-cua-so-dang-mo.mdx", "shutter-reload"],
-    ["shader-hot-reload-lab/07-kiem-chung-nang-qua-cua-chop.mdx", "shutter-observer"],
+    ["shader-hot-reload-lab/01-dat-tau-len-san-khau.mdx", "stage-ship"],
+    ["shader-hot-reload-lab/02-keo-den-va-nang-tau.mdx", "stage-lamp"],
+    ["shader-hot-reload-lab/03-ve-do-sau-tu-phia-den.mdx", "stage-depth"],
+    ["shader-hot-reload-lab/04-bong-tau-tren-mat-san.mdx", "stage-shadow"],
+    ["shader-hot-reload-lab/05-phan-biet-do-cao-va-bias.mdx", "stage-bias"],
+    ["shader-hot-reload-lab/06-sua-shader-giu-nguyen-canh.mdx", "stage-reload"],
+    ["shader-hot-reload-lab/07-kiem-chung-bong-bam-san.mdx", "stage-camera"],
   ]);
 
   for (const [lessonPath, mode] of expectedModes) {

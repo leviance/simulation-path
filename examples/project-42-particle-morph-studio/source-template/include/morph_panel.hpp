@@ -9,8 +9,8 @@ namespace morph {
 
 struct PanelLayout {
     UiRect panel;
-    std::array<UiRect, 3> source;
-    std::array<UiRect, 3> target;
+    std::array<UiRect, shapeNames.size()> source;
+    std::array<UiRect, shapeNames.size()> target;
     std::array<UiRect, 5> rows;
     UiRect apply;
     UiRect cancel;
@@ -25,10 +25,14 @@ inline PanelLayout panelLayout(int width, int height) {
     const float inner = panelWidth - 28.0F;
     PanelLayout layout{};
     layout.panel = {width - panelWidth, 0, panelWidth, static_cast<float>(height)};
+    const float cell = (inner - 16.0F) / static_cast<float>(shapeNames.size());
+    for (std::size_t index = 0; index < shapeNames.size(); ++index) {
+        const float x = left + static_cast<float>(index) * (cell + 4.0F);
+        layout.source[index] = {x, 178, cell, 25};
+        layout.target[index] = {x, 222, cell, 25};
+    }
     for (int index = 0; index < 3; ++index) {
         const float x = left + index * (inner + 5.0F) / 3.0F;
-        layout.source[index] = {x, 178, (inner - 10) / 3, 25};
-        layout.target[index] = {x, 222, (inner - 10) / 3, 25};
         layout.transport[index] = {x, 440, (inner - 10) / 3, 26};
     }
     for (int row = 0; row < 5; ++row)
@@ -96,7 +100,7 @@ inline void drawPanel(Overlay &ui, const PanelLayout &layout, const Settings &st
         label(66, "NO ACTIVE / PREPARING", muted);
     label(124, "DRAW " + std::to_string(status.drawn) + " UPDATE " + std::to_string(status.updated));
     label(151, "STAGED SOURCE / NOT ACTIVE", muted);
-    for (int index = 0; index < 3; ++index) {
+    for (std::size_t index = 0; index < shapeNames.size(); ++index) {
         const auto shape = static_cast<Shape>(index);
         button(layout.source[index], shapeName(shape), staged.source == shape);
         button(layout.target[index], shapeName(shape), staged.target == shape);
@@ -177,6 +181,12 @@ inline void drawPanel(Overlay &ui, const PanelLayout &layout, const Settings &st
     label(724, "TAB ROW / LEFT RIGHT / ENTER", muted);
     label(744, "LEFT ORBIT / RIGHT PAN / WHEEL ZOOM", muted);
     label(764, "IJKL CAMERA / PGUP PGDOWN ZOOM", muted);
+#if LAB_CHECKPOINT >= 4
+    if (session.active()) {
+        const auto &data = *session.active();
+        label(788, "AVG CHORD: RANDOM " + number(data.meanRandomChord) + " / SPATIAL " + number(data.meanSpatialChord), accent);
+    }
+#endif
 }
 
 } // namespace morph

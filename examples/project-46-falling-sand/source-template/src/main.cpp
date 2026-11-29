@@ -30,16 +30,22 @@ int run(const sand::Options& options) {
     if (options.hidden) {
         flags |= SDL_WINDOW_HIDDEN;
     }
+    // [snippet sand-window]
     sdl.window = SDL_CreateWindow("Project 46 - Falling Sand Workshop", 1280, 880, flags);
     sand::requireSdl(sdl.window != nullptr, "create window");
     sdl.renderer = SDL_CreateRenderer(sdl.window, nullptr);
     sand::requireSdl(sdl.renderer != nullptr, "create renderer");
+    // [/snippet sand-window]
     const bool vsync = SDL_SetRenderVSync(sdl.renderer, 1);
     sand::Workshop state;
     state.preset = options.preset;
     state.seed = options.seed;
     state.order = options.order;
     state.showcase = options.clean;
+#if LAB_CHECKPOINT >= 8
+    state.showcase = !options.inspect;
+#endif
+    state.plain = options.flat;
 #if LAB_CHECKPOINT >= 6
     state.paused = !options.run;
 #endif
@@ -55,6 +61,9 @@ int run(const sand::Options& options) {
 #endif
 #if LAB_CHECKPOINT >= 8
     grid.order = state.order;
+    if (options.openGate) {
+        sand::applyAction(sand::Action::OpenGate, grid, state);
+    }
 #endif
     sand::setPresentation(sdl.renderer, grid, state.showcase);
     std::cout << "SDL=" << SDL_GetRevision() << " renderer=" << SDL_GetRendererName(sdl.renderer)
@@ -76,7 +85,7 @@ int run(const sand::Options& options) {
     std::cout << "F1: clean view | F2: flat/shaded colors\n";
 #endif
 #if LAB_CHECKPOINT >= 8
-    std::cout << "P: preset | B: seed | O: scan order\n";
+    std::cout << "G / click handle: release water | P: preset | B: seed | O: scan order\n";
 #endif
 #if LAB_CHECKPOINT >= 9
     std::cout << "V: small fixtures | --benchmark: finite CPU measurement without a window\n";
@@ -89,10 +98,13 @@ int run(const sand::Options& options) {
     bool captureSaved = false;
     while (running) {
         const std::uint64_t frameStart = SDL_GetTicksNS();
-        sand::pollInput(sdl.renderer, grid, state, running);
+        if (options.ticks < 0) {
+            sand::pollInput(sdl.renderer, grid, state, running);
+        }
         if (!running) {
             break;
         }
+        // [snippet sand-clock]
         const std::uint64_t now = SDL_GetTicksNS();
         double elapsed = static_cast<double>(now - previousTime) / 1e9;
         previousTime = now;
@@ -100,6 +112,7 @@ int run(const sand::Options& options) {
             elapsed = 0;
             state.restartClock = false;
         }
+        // [/snippet sand-clock]
         int steps = 0;
 #if LAB_CHECKPOINT >= 3
         if (state.singleStep) {
@@ -108,23 +121,31 @@ int run(const sand::Options& options) {
         }
 #endif
 #if LAB_CHECKPOINT >= 6
+        // [snippet sand-schedule]
         if (!state.paused) {
             const auto plan = sand::planSteps(state.accumulator, elapsed, state.speed());
             state.accumulator = plan.remainder;
             state.dropped += plan.dropped;
             steps = plan.steps;
         }
+        // [/snippet sand-schedule]
 #else
         static_cast<void>(elapsed);
 #endif
 #if LAB_CHECKPOINT >= 3
+        // Exact capture advances bounded batches through the same stepGrid as a key press.
+        if (options.ticks >= 0) {
+            steps = std::min(8, options.ticks - static_cast<int>(grid.tick));
+        }
         double updateTotalMs = 0;
         for (int step = 0; step < steps; ++step) {
 #if LAB_CHECKPOINT >= 8
             // Giữ chuột để rót: bổ sung vật liệu theo tick, không theo số frame render.
+            // [snippet sand-pour]
             if (state.drawing && state.previousValid) {
                 sand::stamp(grid, state, state.cursorX, state.cursorY, false);
             }
+            // [/snippet sand-pour]
 #endif
             const std::uint64_t updateStart = SDL_GetTicksNS();
             state.stats = sand::stepGrid(grid);
@@ -154,18 +175,33 @@ int run(const sand::Options& options) {
         if (!state.showcase) {
             sand::drawPanel(sdl.renderer, grid, state);
             sand::drawCursor(sdl.renderer, grid, state);
+        } else {
+            sand::drawShowcaseGuide(sdl.renderer, grid, state);
         }
 #elif LAB_CHECKPOINT >= 1
         sand::drawGrid(sdl.renderer, grid);
 #endif
         state.submitMs = elapsedMs(drawStart);
         const double wallSeconds = static_cast<double>(SDL_GetTicksNS() - started) / 1e9;
-        const bool lastFrame = options.seconds > 0 && wallSeconds >= options.seconds;
+        bool lastFrame = options.seconds > 0 && wallSeconds >= options.seconds;
+        if (options.ticks == 0) {
+            lastFrame = true;
+        }
+#if LAB_CHECKPOINT >= 3
+        if (options.ticks >= 0 && static_cast<int>(grid.tick) == options.ticks) {
+            lastFrame = true;
+        }
+#endif
         if (lastFrame && !options.capture.empty()) {
             // Capture đúng một lần trước present; không đưa readback vào số đo draw.
             SDL_Surface* capture = SDL_RenderReadPixels(sdl.renderer, nullptr);
             sand::requireSdl(capture != nullptr, "capture frame");
-            const bool saved = SDL_SaveBMP(capture, options.capture.c_str());
+            bool saved = false;
+            if (std::filesystem::path(options.capture).extension() == ".png") {
+                saved = SDL_SavePNG(capture, options.capture.c_str());
+            } else {
+                saved = SDL_SaveBMP(capture, options.capture.c_str());
+            }
             SDL_DestroySurface(capture);
             sand::requireSdl(saved, "save capture");
             captureSaved = true;
@@ -196,6 +232,9 @@ int run(const sand::Options& options) {
 #if LAB_CHECKPOINT >= 3
     std::cout << " ticks=" << grid.tick << " last_visited=" << state.stats.visited;
 #endif
+#if LAB_CHECKPOINT >= 8
+    std::cout << " gate_open=" << state.gateOpen << " basin_water=" << sand::waterInReceivingBasin(grid);
+#endif
     std::cout << '\n';
     if (!options.capture.empty() && !captureSaved) {
         throw std::runtime_error("Capture canceled before the finite deadline; no image was saved");
@@ -209,7 +248,8 @@ int main(int argc, char** argv) {
     try {
         const sand::Options options = sand::parseOptions(argc, argv);
         if (options.help) {
-            std::cout << "Falling Sand Workshop: --run --hidden --clean --seconds 0.05..60 --capture frame.bmp\n"
+            std::cout << "Falling Sand Workshop: --run --hidden --clean | --inspect --seconds 0.05..60 --capture frame.png\n"
+                << "--open-gate (preset 0) --flat --ticks 0..600 (exact model time; cannot combine with --run or --seconds)\n"
                 << "--preset 0..4 --seed uint32 --order 0..3 --benchmark --steps 1..600 --repeats 1..15\n";
             return EXIT_SUCCESS;
         }

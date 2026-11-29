@@ -326,6 +326,23 @@ export default function VolumeWorkshop({ mode }: { mode: VolumeMode }) {
   return (
     <div data-volume-mode={mode} data-ready={ready}>
       <p className="lab-fallback">{modeQuestions[mode]}</p>
+      <fieldset
+        disabled={!ready}
+        aria-label="Điều khiển Volume Sculptor"
+        className="lab-ready-gate"
+      >
+        <Suspense fallback={<p className="lab-fallback">Đang tải bảng điều khiển…</p>}>
+          <VolumeControls
+            mode={mode}
+            session={session}
+            view={view}
+            onView={updateView}
+            onAction={act}
+            onReset={reset}
+            onStamp={stamp}
+          />
+        </Suspense>
+      </fieldset>
       <canvas
         ref={canvasRef}
         className="lab-canvas"
@@ -351,23 +368,6 @@ export default function VolumeWorkshop({ mode }: { mode: VolumeMode }) {
         Z/Y undo/redo, R Reset, Home về góc nhìn đầu. Pause hoặc mất focus sẽ hủy nét đang kéo để
         input cũ không nối sang lần làm việc tiếp theo.
       </p>
-      <fieldset
-        disabled={!ready}
-        aria-label="Điều khiển Volume Sculptor"
-        style={{ border: 0, margin: 0, padding: 0, minWidth: 0 }}
-      >
-        <Suspense fallback={<p className="lab-fallback">Đang tải bảng điều khiển…</p>}>
-          <VolumeControls
-            mode={mode}
-            session={session}
-            view={view}
-            onView={updateView}
-            onAction={act}
-            onReset={reset}
-            onStamp={stamp}
-          />
-        </Suspense>
-      </fieldset>
       <Suspense
         fallback={
           <dl className="lab-readout">

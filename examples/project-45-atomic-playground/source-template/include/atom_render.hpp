@@ -8,7 +8,7 @@ namespace atom {
 
 struct ViewStyle {
     int clipAxis{-1}, palette{};
-    float clipOffset{}, pointSize{2}, opacity{0.08F}, exposure{1};
+    float clipOffset{}, sliceHalfWidth{-1}, pointSize{2}, opacity{0.08F}, exposure{1};
     bool densityBoost{};
     bool showProbe{};
     Vec3 probeCenter{};
@@ -138,14 +138,19 @@ class CloudRenderer {
         gl_.Uniform1f(cloud_.uniform("referenceDistance"), camera.distance);
         gl_.Uniform1f(cloud_.uniform("pointSize"), style.pointSize);
         gl_.Uniform1f(cloud_.uniform("rMax"), config.radius);
+#if LAB_CHECKPOINT >= 6
         gl_.Uniform1f(cloud_.uniform("opacity"), style.opacity);
+#endif
         gl_.Uniform1i(cloud_.uniform("orbital"), static_cast<int>(config.orbital));
         int lattice = 0;
         if (!cloud && !cpuPoints)
             lattice = 1;
         gl_.Uniform1i(cloud_.uniform("latticeMode"), lattice);
+#if LAB_CHECKPOINT >= 7
         gl_.Uniform1i(cloud_.uniform("clipAxis"), style.clipAxis);
         gl_.Uniform1f(cloud_.uniform("clipOffset"), style.clipOffset);
+        gl_.Uniform1f(cloud_.uniform("sliceHalfWidth"), style.sliceHalfWidth);
+#endif
         gl_.Uniform1i(cloud_.uniform("palette"), style.palette);
         gl_.Uniform1i(cloud_.uniform("densityBoost"), static_cast<int>(style.densityBoost));
         gl_.Uniform1i(cloud_.uniform("showProbe"), static_cast<int>(style.showProbe));
@@ -161,6 +166,12 @@ class CloudRenderer {
             count = static_cast<GLsizei>(cloud->accepted());
         if (cpuPoints)
             count = static_cast<GLsizei>(cpuCount);
+#if LAB_CHECKPOINT < 6
+        float gain = 0.85F;
+        if (!lattice)
+            gain = std::clamp(8192.0F / std::max(1.0F, static_cast<float>(count)), 0.045F, 0.72F);
+        gl_.Uniform1f(cloud_.uniform("previewGain"), gain);
+#endif
         gl_.DrawArrays(GL_POINTS, 0, count);
     }
 

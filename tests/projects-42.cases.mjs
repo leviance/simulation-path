@@ -8,7 +8,7 @@ import learning from "../course/projects/p42/learning.ts";
 import { particleMorphGlossaryTerms } from "../lib/glossary-particle-morph.ts";
 import { lessonSections } from "../lib/lesson-sections.mjs";
 import { migrateProgressContent } from "../lib/progress-content.ts";
-import { isContiguousCodeExcerpt } from "../scripts/code-snippets.mjs";
+import { markedCodeExcerpt, markedSnippetBlockPattern } from "../scripts/code-snippets.mjs";
 import { interactiveLabUsages, lessonSectionUsages } from "../scripts/mdx-contracts.mjs";
 import { projectCatalog, render, workspace } from "./site-support.mjs";
 
@@ -37,7 +37,7 @@ test("Project 42 replaces only its old content and progress", () => {
     sourceDirectory: directory,
     checkpointCount: 10,
     demoId: slug,
-    contentRevision: 2,
+    contentRevision: 3,
     shaderRuntimePerTarget: true,
   });
   const old = {
@@ -46,12 +46,19 @@ test("Project 42 replaces only its old content and progress", () => {
     lastLesson: { id: "p42-l08", href: "/projects/molecular-dynamics-cpu/08-old", title: "MD" },
     projectContentVersions: { p41: 2 },
   };
-  const migrated = migrateProgressContent(old, { p42: 2 });
-  assert.deepEqual(migrated.completedLessonIds, ["p41-l09", "p43-l01"]);
-  assert.equal(migrated.lastLesson, undefined);
-  assert.equal(migrated.lastLessonId, undefined);
-  const learned = { ...migrated, completedLessonIds: [...migrated.completedLessonIds, "p42-l01"] };
-  assert.deepEqual(migrateProgressContent(learned, { p42: 2 }), learned);
+  for (const previous of [undefined, 2]) {
+    const state = previous ? { ...old, projectContentVersions: { p41: 2, p42: previous } } : old;
+    const migrated = migrateProgressContent(state, { p42: entry.contentRevision });
+    assert.deepEqual(migrated.completedLessonIds, ["p41-l09", "p43-l01"]);
+    assert.deepEqual(migrated.projectContentVersions, { p41: 2, p42: 3 });
+    assert.equal(migrated.lastLesson, undefined);
+    assert.equal(migrated.lastLessonId, undefined);
+    const learned = {
+      ...migrated,
+      completedLessonIds: [...migrated.completedLessonIds, "p42-l01"],
+    };
+    assert.deepEqual(migrateProgressContent(learned, { p42: entry.contentRevision }), learned);
+  }
 });
 
 test("all ten Project 42 lessons teach exact C++/GLSL from their checkpoint", async () => {
@@ -78,11 +85,23 @@ test("all ten Project 42 lessons teach exact C++/GLSL from their checkpoint", as
     assert.deepEqual(interactiveLabUsages(text, file), [{ demo: slug, mode: modes[index] }]);
     const blocks = [...text.matchAll(/^```(?:cpp|glsl)([^\r\n]*)\r?\n([\s\S]*?)\r?\n```$/gm)];
     assert.ok(blocks.length >= 2, file);
-    for (const [, title, code] of blocks) {
-      const relative = /^\s+title="((?:include|src|shaders)\/[\w./-]+) — [^"]+"$/.exec(title)?.[1];
-      assert.ok(relative, file + " needs a source-file title");
-      assert.ok(
-        isContiguousCodeExcerpt(code, await snapshot(index + 1, relative)),
+    const markers = [...text.matchAll(markedSnippetBlockPattern())];
+    assert.equal(
+      markers.length,
+      blocks.length,
+      file + ": every example needs an authored source marker",
+    );
+    for (const [i, [, title, code]] of blocks.entries()) {
+      const [, , relative, marker, language, label] = markers[i];
+      assert.equal(title.trim(), 'title="' + label + '"');
+      assert.equal(label.split(" — ")[0], relative);
+      assert.equal(language, relative.startsWith("shaders/") ? "glsl" : "cpp");
+      const raw = relative.startsWith("tests/")
+        ? await readFile(path.join(source, relative), "utf8")
+        : await snapshot(index + 1, relative);
+      assert.equal(
+        code.replaceAll("\r", ""),
+        markedCodeExcerpt(raw.replaceAll("\r", ""), marker),
         file + " drifts from " + relative,
       );
       snippets++;
@@ -98,7 +117,7 @@ test("all ten Project 42 lessons teach exact C++/GLSL from their checkpoint", as
     const next = project.lessons[index + 1];
     if (next) assert.ok(text.includes("](" + overview + "/" + next.slug + ")"));
   }
-  assert.equal(snippets, 34);
+  assert.ok(snippets >= 34, "Preserve the depth of the worked examples: " + snippets);
 });
 
 test("Project 42 adds sampling, matching, compute and batching at the taught stage", async () => {
@@ -113,6 +132,7 @@ test("Project 42 adds sampling, matching, compute and batching at the taught sta
     [5, "include/morph_timeline.hpp", /3\.0 - 2\.0 \* t/],
     [6, "include/morph_app.hpp", /std::make_unique<GpuParticles>/],
     [7, "include/morph_app.hpp", /activeGpu_->update\(\*compute_/],
+    [7, "shaders/morph_update.comp", /current\[id\]\s*=/],
     [8, "include/morph_preparation.hpp", /if \(candidate_->advance\(\)\)/],
     [9, "include/morph_timing.hpp", /collect\(\);/],
     [10, "include/morph_settings.hpp", /maximumCount = 5000000/],
@@ -144,6 +164,57 @@ test("Project 42 updates and draws actual N with finite readback and transaction
   assert.match(readme, /không.*optimal transport/i);
 });
 
+test("Project 42 ships the Kestrel and sweep sources in its own standalone package", async () => {
+  const examples = path.join(workspace, "examples");
+  const viewer = path.join(examples, "project-34-dual-renderer-cube");
+  const workshop = path.join(
+    examples,
+    "project-41-geometry-workshop",
+    "checkpoints",
+    "09",
+    "include",
+  );
+  const obj = path.join("assets", "low-poly-rocket.obj");
+  assert.deepEqual(await readFile(path.join(source, obj)), await readFile(path.join(viewer, obj)));
+  for (const header of [
+    "geometry_math.hpp",
+    "surface_settings.hpp",
+    "parametric_surfaces.hpp",
+    "sweep_frames.hpp",
+  ]) {
+    const dependency = await readFile(path.join(workshop, header), "utf8");
+    for (const stage of [0, 1, 10])
+      assert.equal(await snapshot(stage, "include/geometry41/" + header), dependency);
+  }
+  const factory = await snapshot(1, "include/morph_sculptures.hpp");
+  assert.match(factory, /geometry::buildSweepFrames/);
+  assert.match(factory, /low-poly-rocket\.obj/);
+});
+
+test("Project 42 publishes a native film and a distinct, equal-size A/B pair", async () => {
+  assert.equal(lab.native.withDemo, true);
+  const dir = path.join(workspace, "public", lab.native.directory.slice(1));
+  const { flow, shell, kestrel, random } = lab.native.takes;
+  assert.equal(flow.video, "vo-oc-den-kestrel.webm");
+  const clip = await readFile(path.join(dir, flow.video));
+  assert.equal(clip.readUInt32BE(0), 0x1a45dfa3);
+  assert.ok(clip.length > 20_000 && clip.length < 5 * 1024 * 1024);
+  const stills = [];
+  for (const take of [shell, flow, random, kestrel]) {
+    const png = await readFile(path.join(dir, take.poster));
+    assert.equal(png.toString("hex", 0, 8), "89504e470d0a1a0a");
+    assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [960, 540]);
+    assert.ok(
+      stills.every((other) => !other.equals(png)),
+      "Repeated native frame: " + take.poster,
+    );
+    stills.push(png);
+  }
+  assert.deepEqual(lab.native.lessons.matching, ["spatial", "random"]);
+  assert.equal(lab.native.takes.spatial.poster, flow.poster);
+  assert.equal(lab.native.takes.spatial.video, undefined);
+});
+
 test("the first three Project 42 checkpoints finish without a shuffle cursor", async () => {
   for (const order of [1, 2, 3]) {
     const text = await snapshot(order, "include/morph_preparation.hpp");
@@ -159,6 +230,14 @@ test("Project 42 roadmap and overview advertise the actual ten-lesson product", 
   assert.equal(response.status, 200);
   const html = (await response.text()).replaceAll("<!-- -->", "");
   assert.match(html, /id="challenge-42"/);
+  assert.ok(html.includes("Kestrel") && html.includes("vỏ ốc"));
+  assert.match(html, /data-native-media/);
+  assert.match(
+    html,
+    /<dl\b[^>]*class="[^"]*\blab-readout\b/,
+    "SSR should explain the Canvas before the first batch finishes",
+  );
+  assert.ok(html.includes(lab.native.directory + "/" + lab.native.takes.flow.video));
   assert.ok(html.includes('href="' + zip + '"'));
   for (const { slug: lesson } of project.lessons)
     assert.ok(html.includes('href="' + overview + "/" + lesson + '"'));

@@ -5,9 +5,9 @@ namespace bulb {
 
 struct Camera {
     Vec3 target{0.0, 0.0, 0.0};
-    double yaw{0.85};
-    double pitch{0.25};
-    double distance{3.4};
+    double yaw{1.22};
+    double pitch{0.22};
+    double distance{3.12};
     double tanHalfFov{std::tan(0.42)};
 
     Vec3 eye() const {
@@ -27,10 +27,13 @@ struct Camera {
         return cross(right(), forward());
     }
 
+#if LAB_CHECKPOINT >= 5
+    // [snippet orbit-target]
     void orbit(double dx, double dy) {
         yaw = std::remainder(yaw - dx * 0.006, 2 * pi);
         pitch = std::clamp(pitch + dy * 0.006, -1.48, 1.48);
     }
+    // [/snippet orbit-target]
 
     void pan(double dx, double dy) {
         target = target + right() * (-dx * distance * 0.0012) + up() * (dy * distance * 0.0012);
@@ -39,17 +42,22 @@ struct Camera {
         target.z = std::clamp(target.z, -2.5, 2.5);
     }
 
+    // [snippet dolly-limits]
     void dolly(double wheel) {
         distance = std::clamp(distance * std::exp(-wheel * 0.12), 0.04, 18.0);
     }
+    // [/snippet dolly-limits]
+#endif
 
     // snippet:bulb-camera-ray
+    // [snippet camera-basis-ray]
     Vec3 ray(double x, double y, int width, int height) const {
         const double aspect = 960.0 / 540.0;
         const double u = (2 * x / width - 1) * aspect * tanHalfFov;
         const double v = (1 - 2 * y / height) * tanHalfFov;
         return unit(forward() + right() * u + up() * v);
     }
+    // [/snippet camera-basis-ray]
 
     // end-snippet:bulb-camera-ray
 };

@@ -9,15 +9,24 @@ import {
   nativeMemory,
   flowPhase,
   flowJitter,
+  sourceStation,
+  targetStation,
+  subtract,
 } from "../lib/labs/particle-morph-studio/math.ts";
 import { makeMesh } from "../lib/labs/particle-morph-studio/mesh.ts";
 import { AreaDistribution } from "../lib/labs/particle-morph-studio/sampler.ts";
 import { SpatialOrder, spatialKey } from "../lib/labs/particle-morph-studio/ordering.ts";
+import { buildMesh as buildWorkshopMesh } from "../lib/labs/geometry-workshop/mesh.ts";
+import { presetSettings } from "../lib/labs/geometry-workshop/settings.ts";
+import { spacecraft } from "../lib/labs/shared-spacecraft.ts";
+import { drawParticlePixels } from "../lib/labs/particle-morph-studio/pixel-frame.ts";
+import { initialView, orbit, projector } from "../lib/labs/particle-morph-studio/view.ts";
 import {
   MorphSession,
   defaultSettings,
   positionAt,
   meanTravel,
+  phaseCounts,
 } from "../lib/labs/particle-morph-studio/session.ts";
 
 const near = (actual, expected, tolerance = 1e-12) =>
@@ -25,6 +34,31 @@ const near = (actual, expected, tolerance = 1e-12) =>
     Number.isFinite(actual) && Math.abs(actual - expected) <= tolerance,
     String(actual) + " differs from " + expected,
   );
+test("P42 keeps the entire source and target framed with the panel open or on a phone", () => {
+  for (const [w, h] of [
+    [390, 510],
+    [924, 820],
+    [960, 540],
+  ]) {
+    const project = projector(initialView("showcase").camera, w, h);
+    for (const [shape, station] of [
+      ["shell", sourceStation],
+      ["kestrel", targetStation],
+    ]) {
+      for (const local of makeMesh(shape).vertices) {
+        const p = project({
+          x: local.x + station.x,
+          y: local.y + station.y,
+          z: local.z + station.z,
+        });
+        assert.ok(
+          p && p.x > w * 0.025 && p.x < w * 0.975 && p.y > h * 0.025 && p.y < h * 0.975,
+          shape,
+        );
+      }
+    }
+  }
+});
 function finish(session, batch = 128) {
   for (let count = 0; session.busy; count++) {
     assert.ok(count < 10000, "A bounded Canvas generation must finish");
@@ -138,6 +172,80 @@ test("P42 spatial counting sort is stable inside Morton cells and preserves ever
   assert.equal(spatialKey({ x: 99, y: 99, z: 99 }), 32767);
 });
 
+test("P42 end sculptures preserve the P41 sweep, Kestrel faces and all six original materials", () => {
+  const shell = makeMesh("shell");
+  const workshop = buildWorkshopMesh({ ...presetSettings("shell"), uSegments: 96, vSegments: 32 });
+  assert.equal(shell.vertices.length, workshop.vertices.length);
+  assert.deepEqual(shell.triangles.flat(), workshop.indices);
+  const ship = makeMesh("kestrel");
+  assert.deepEqual(
+    ship.triangles,
+    spacecraft.faces.map((face) => face.indices),
+  );
+  assert.deepEqual(
+    ship.materials,
+    spacecraft.faces.map((face) => face.material),
+  );
+  assert.equal(new Set(ship.materials).size, 6);
+  function bounds(mesh, expectedSpan) {
+    const spans = ["x", "y", "z"].map((axis) => {
+      const coordinates = mesh.vertices.map((p) => p[axis]);
+      const low = Math.min(...coordinates),
+        high = Math.max(...coordinates);
+      near(low + high, 0);
+      return high - low;
+    });
+    near(Math.max(...spans), expectedSpan);
+  }
+  bounds(shell, 3.75);
+  bounds(ship, 4.3);
+});
+
+test("P42 renders the two exact same opaque endpoints for A/B but visibly different paths between them", () => {
+  const session = new MorphSession();
+  session.request(defaultSettings);
+  const data = finish(session);
+  const view = initialView("showcase");
+  const render = (t, matching, camera = view.camera) => {
+    const rgba = new Uint8ClampedArray(176 * 132 * 4);
+    drawParticlePixels(
+      rgba,
+      new Float32Array(176 * 132),
+      176,
+      132,
+      data,
+      { ...view, camera },
+      t,
+      matching,
+    );
+    return rgba;
+  };
+  const start = render(0, "spatial"),
+    end = render(1, "spatial");
+  assert.deepEqual(start, render(0, "random"));
+  assert.deepEqual(end, render(1, "random"));
+  assert.notDeepEqual(start, end);
+  assert.notDeepEqual(render(0.5, "spatial"), render(0.5, "random"));
+  assert.notDeepEqual(end, render(1, "spatial", orbit(view.camera, 48, 18)));
+  const engineView = render(1, "spatial", { ...view.camera, yaw: Math.PI / 2, pitch: 0.12 });
+  let warmShell = 0,
+    coolShip = 0,
+    orangeShip = 0;
+  for (let i = 0; i < start.length; i += 4) {
+    assert.ok(
+      [0, 255].includes(start[i + 3]) && [0, 255].includes(end[i + 3]),
+      "Material does not use translucent silhouettes",
+    );
+    if (start[i + 3] && start[i] > 1.25 * start[i + 2]) warmShell++;
+    if (end[i + 3] && end[i + 2] > 1.2 * end[i]) coolShip++;
+    if (engineView[i + 3] && engineView[i] > 1.25 * engineView[i + 2]) orangeShip++;
+  }
+  assert.ok(
+    warmShell > 350 && coolShip > 100 && orangeShip > 10,
+    "The two studies carry distinct pigments and Kestrel's accent survives sampling",
+  );
+});
+
 test("P42 generations are reproducible, both mappings are bijections and spatial A/B is real", () => {
   const settings = { ...defaultSettings, source: "sphere", target: "sphere", count: 1021 };
   const a = new MorphSession();
@@ -151,7 +259,15 @@ test("P42 generations are reproducible, both mappings are bijections and spatial
   assert.deepEqual(first.spatial, second.spatial);
   assert.equal(new Set(first.random).size, settings.count);
   assert.equal(new Set(first.spatial).size, settings.count);
-  assert.ok(meanTravel(first, "spatial") < meanTravel(first, "random") * 0.65);
+  // The two physical stations have a compulsory travel distance. Keep the strong
+  // original correspondence check on co-located spheres and also test world distance.
+  const coLocated = {
+    ...first,
+    source: first.source.map((p) => subtract(p, sourceStation)),
+    target: first.target.map((p) => subtract(p, targetStation)),
+  };
+  assert.ok(meanTravel(coLocated, "spatial") < meanTravel(coLocated, "random") * 0.65);
+  assert.ok(meanTravel(first, "spatial") < meanTravel(first, "random"));
   assert.notDeepEqual(
     positionAt(first, 47, 0.5, "random", "linear", "straight"),
     positionAt(first, 47, 0.5, "spatial", "linear", "straight"),
@@ -246,6 +362,24 @@ test("P42 Flow separates individual trajectories without frame randomness or bro
       0,
     ) / middle.length;
   assert.ok(spread > 0.3, "Different IDs must not follow one shared tile trajectory");
+});
+
+test("P42 Flow leaves recognizable source, visible transfer and arrived particles together at mid-time", () => {
+  const session = new MorphSession();
+  session.request(defaultSettings);
+  const data = finish(session);
+  assert.deepEqual(phaseCounts(data, 0, "flow"), { waiting: 4096, moving: 0, arrived: 0 });
+  assert.deepEqual(phaseCounts(data, 1, "flow"), { waiting: 0, moving: 0, arrived: 4096 });
+  const phases = phaseCounts(data, 0.5, "flow");
+  assert.equal(phases.waiting + phases.moving + phases.arrived, data.settings.count);
+  assert.ok(Math.min(phases.waiting, phases.moving, phases.arrived) > data.settings.count * 0.2);
+  const localSource = data.source.map((p) => subtract(p, sourceStation));
+  for (const [id, source] of localSource.entries()) {
+    const phase = flowPhase(0.5, id, source);
+    const p = positionAt(data, id, 0.5, "spatial", "smooth", "flow");
+    if (phase === 0) assert.equal(p, data.source[id]);
+    if (phase === 1) assert.equal(p, data.target[data.spatial[id]]);
+  }
 });
 
 test("P42 native byte accounting includes the canary and the odd dispatch has excess lanes", () => {

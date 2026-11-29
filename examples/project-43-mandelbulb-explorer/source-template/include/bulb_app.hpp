@@ -1,5 +1,6 @@
 #pragma once
 #include "bulb_display.hpp"
+#include "bulb_landmark.hpp"
 #include "bulb_panel.hpp"
 #include "bulb_window.hpp"
 #include <iostream>
@@ -56,9 +57,11 @@ class App {
             if (!gpu_.busy()) {
                 const auto next = plan_.next();
                 if (next) {
+                    // [snippet idle-preview]
                     const auto idle = std::chrono::duration<double>(std::chrono::steady_clock::now() - changed_).count();
                     if (next->preview || idle > 0.16)
                         gpu_.submit(plan_.snapshotFor(*next), *next);
+                    // [/snippet idle-preview]
                 }
             }
         } catch (const std::exception& error) {
@@ -92,21 +95,12 @@ class App {
             std::string_view message = error_;
             if (message.empty() && captureWarning_)
                 message = "CAPTURE OFF / USE IJKL CAMERA";
+            if (message.empty())
+                message = focusNote_;
             drawPanel(overlay_, panelLayout(logicalWidth, logicalHeight), plan_, staged_, selected_, view_, lastKernelMs_, lastSubmitMs_, imageGpuMs_, message);
-        } else {
-            overlay_.rect({8, 8, static_cast<float>(std::min(logicalWidth - 16, 650)), 29}, {0.035, 0.06, 0.09});
-            std::string label = "F CONTROLS / SPACE PAUSE / H VIEW / ";
-#if LAB_CHECKPOINT >= 7
-            if (plan_.complete())
-                label += "960 X 540 COMPLETE";
-            else
-                label += "120 X 68 PREVIEW + PARTIAL REFINE";
-#else
-            label += "120 X 68 PREVIEW ONLY";
-#endif
-            overlay_.text(17, 18, label, {0.70, 0.86, 0.90}, 1.4F, 630);
         }
-        overlayRenderer_.draw(overlay_, width, height);
+        if (showPanel_)
+            overlayRenderer_.draw(overlay_, width, height);
     }
 
     void event(const SDL_Event& e) {
@@ -121,7 +115,7 @@ class App {
         }
         if (e.type == SDL_EVENT_KEY_DOWN && !e.key.repeat)
             key(e.key.key);
-#if LAB_CHECKPOINT >= 5
+#if LAB_CHECKPOINT >= 1
         if (e.type == SDL_EVENT_MOUSE_BUTTON_DOWN) {
             int width{}, height{};
             SDL_GetWindowSize(window_.get(), &width, &height);
@@ -149,6 +143,18 @@ class App {
                     }
                 return;
             }
+#if LAB_CHECKPOINT >= 5
+            if (e.button.button == SDL_BUTTON_LEFT && e.button.clicks >= 2) {
+                release();
+                double sceneWidth = width;
+                if (showPanel_)
+                    sceneWidth -= 310.0;
+                const double scale = std::min(sceneWidth / imageWidth, static_cast<double>(height) / imageHeight);
+                const double sceneX = (sceneWidth - imageWidth * scale) * 0.5;
+                const double sceneY = (height - imageHeight * scale) * 0.5;
+                focusAt((e.button.x - sceneX) / (imageWidth * scale), (e.button.y - sceneY) / (imageHeight * scale));
+                return;
+            }
             if (e.button.button == SDL_BUTTON_LEFT || e.button.button == SDL_BUTTON_RIGHT || e.button.button == SDL_BUTTON_MIDDLE) {
                 dragging_ = true;
                 pan_ = e.button.button != SDL_BUTTON_LEFT;
@@ -157,7 +163,10 @@ class App {
                 capture_ = SDL_CaptureMouse(true);
                 captureWarning_ = !capture_;
             }
+#endif
         }
+#endif
+#if LAB_CHECKPOINT >= 5
         if (e.type == SDL_EVENT_MOUSE_BUTTON_UP)
             release();
         if (e.type == SDL_EVENT_MOUSE_MOTION && dragging_) {
@@ -175,6 +184,10 @@ class App {
             request();
         }
         if (e.type == SDL_EVENT_MOUSE_WHEEL) {
+            int width{}, height{};
+            SDL_GetWindowSize(window_.get(), &width, &height);
+            if (showPanel_ && panelLayout(width, height).panel.contains(e.wheel.mouse_x, e.wheel.mouse_y))
+                return;
             camera_.dolly(e.wheel.y);
             request();
         }
@@ -182,21 +195,34 @@ class App {
     }
 
     void preset(int preset) {
+        if (preset == 3) {
+            // So hai số mũ ngay tại điểm đang quan sát: chỉ đổi hình, không đổi góc nhìn.
+            staged_.power = 6;
+            release();
+            request();
+            return;
+        }
         preset_ = preset;
         staged_ = Settings{};
         camera_ = Camera{};
-        if (preset == 1) {
+        focusNote_.clear();
+#if LAB_CHECKPOINT >= 5
+        if (preset == 1 || preset == 2) {
+            ExpeditionStop stop = ExpeditionStop::ridge;
+            if (preset == 2)
+                stop = ExpeditionStop::fold;
+            camera_ = expeditionCamera(stop, staged_);
+            focusNote_ = "SAME LANDMARK / WHEEL TO APPROACH";
+        }
+#else
+        if (preset == 1)
             staged_.power = 6;
-            camera_.yaw = 1.2;
-        }
-        if (preset == 2) {
-            staged_.iterations = 24;
-            staged_.raySteps = 256;
-            staged_.epsilon = 0.0001;
-            staged_.normalStep = 0.00025;
-            camera_.target = {0.4, 0.2, 0.45};
-            camera_.distance = 1.7;
-        }
+        if (preset == 2)
+            staged_.power = 10;
+#endif
+#if LAB_CHECKPOINT < 2
+        staged_.slice = true;
+#endif
         release();
         request();
     }
@@ -208,15 +234,25 @@ class App {
         }
         if (code == SDLK_SPACE)
             plan_.pause(!plan_.paused());
-        if (code == SDLK_X)
+        if (code == SDLK_X) {
             plan_.cancel();
+            if (plan_.active()) {
+                camera_ = plan_.active()->camera;
+                staged_ = plan_.active()->settings;
+            }
+        }
         if (code == SDLK_RETURN)
             request();
-        if (code == SDLK_F)
+        if (code == SDLK_F) {
             showPanel_ = !showPanel_;
+            if (showPanel_)
+                SDL_SetWindowTitle(window_.get(), "Project 43 - Mandelbulb Field Explorer");
+            else
+                SDL_SetWindowTitle(window_.get(), "Mandelbulb Field Explorer - F: controls");
+        }
         if (code == SDLK_R)
             preset(preset_);
-        if (code >= SDLK_1 && code <= SDLK_3)
+        if (code >= SDLK_1 && code <= SDLK_4)
             preset(static_cast<int>(code - SDLK_1));
         if (code == SDLK_TAB)
             selected_ = (selected_ + 1) % 9;
@@ -229,8 +265,11 @@ class App {
             view_ = (view_ + 1) % 5;
 #endif
 #if LAB_CHECKPOINT >= 5
+        if (code == SDLK_G)
+            focusAt(0.5, 0.5);
         if (code == SDLK_HOME) {
             camera_ = Camera{};
+            focusNote_.clear();
             request();
         }
         if (code == SDLK_I) {
@@ -280,7 +319,7 @@ class App {
 
     bool idle() const {
 #if LAB_CHECKPOINT < 1
-        return true;
+        return !gpu_.busy() && plan_.active().has_value();
 #else
         return !gpu_.busy() && plan_.complete() && !plan_.needsPreview();
 #endif
@@ -314,7 +353,50 @@ class App {
         return lastKernelMs_;
     }
 
+    void setView(int view) {
+        if (view < 0 || view > 4)
+            throw std::invalid_argument("Unknown inspection mode");
+        view_ = view;
+    }
+
+    int view() const {
+        return view_;
+    }
+
+#if LAB_CHECKPOINT >= 9
+    // Xuất qua đúng display shader của cửa sổ: heatmap, gamma và tia không có hai cách tính.
+    void drawCleanFrame() {
+        int width{}, height{};
+        SDL_GetWindowSizeInPixels(window_.get(), &width, &height);
+        if (width < imageWidth || height < imageHeight)
+            throw std::invalid_argument("Export needs a drawable at least 960 x 540");
+        gpu_.display(0, 0, imageWidth, imageHeight, plan_, view_);
+    }
+#endif
+
     private:
+#if LAB_CHECKPOINT >= 5
+    void focusAt(double u, double v) {
+        if (!plan_.active() || plan_.needsPreview() || plan_.cancelled()) {
+            focusNote_ = "WAIT FOR THE ACTIVE VIEW";
+            return;
+        }
+        // Không lấy tia của camera mới từ bức ảnh cũ còn hiển thị lúc chờ preview.
+        const auto& shown = *plan_.active();
+        const auto hit = pickLandmark(shown.camera, shown.settings, u, v);
+        if (!hit) {
+            focusNote_ = "NO SURFACE / FOCUS UNCHANGED";
+            return;
+        }
+        try {
+            camera_ = focusLandmark(shown.camera, *hit);
+            focusNote_ = "FOCUS HIT / WHEEL TO APPROACH";
+            request();
+        } catch (const std::invalid_argument&) {
+            focusNote_ = "CAMERA LIMIT / FOCUS UNCHANGED";
+        }
+    }
+#endif
     void release() {
         dragging_ = false;
         if (capture_)
@@ -366,6 +448,7 @@ class App {
     bool captureWarning_{};
     float lastX_{}, lastY_{};
     std::string error_;
+    std::string focusNote_;
     std::chrono::steady_clock::time_point changed_{std::chrono::steady_clock::now()};
     double lastKernelMs_{}, lastSubmitMs_{}, imageGpuMs_{};
 };

@@ -42,3 +42,21 @@
   border-left: 3px solid var(--lab-accent);
   padding: 0.5rem var(--lab-gutter);
 }
+.references button {
+  flex: 1 1 7rem;
+  display: grid;
+  justify-items: center;
+  gap: 0.25rem;
+}
+.references canvas {
+  width: 100%;
+  max-width: 9rem;
+  height: auto;
+  image-rendering: pixelated;
+}
+.options {
+  margin: 0.5rem var(--lab-gutter);
+}
+.options > summary {
+  cursor: pointer;
+}

@@ -1,3 +1,4 @@
+import { LabControls } from "@/components/labs/lab-controls";
 import { find, locate, contentBox, type Lab } from "@/lib/labs/box-layout";
 export function LayoutInspector({
   lab,
@@ -26,16 +27,18 @@ export function LayoutInspector({
   return (
     <details open>
       <summary>Kiểm tra các hộp</summary>
-      <label>
-        Widget đang xem{" "}
-        <select value={own ? selected : 1} onChange={(e) => onSelect(Number(e.target.value))}>
-          {nodes.map((n) => (
-            <option key={n.id} value={n.id}>
-              {n.text}
-            </option>
-          ))}
-        </select>
-      </label>
+      <LabControls title="Chọn phần tử để xem">
+        <label>
+          Widget đang xem{" "}
+          <select value={own ? selected : 1} onChange={(e) => onSelect(Number(e.target.value))}>
+            {nodes.map((n) => (
+              <option key={n.id} value={n.id}>
+                {n.text}
+              </option>
+            ))}
+          </select>
+        </label>
+      </LabControls>
       {own && <p>Local border box: {rect(own.local)}.</p>}
       {lab.stage >= 2 && view && style && (
         <p>

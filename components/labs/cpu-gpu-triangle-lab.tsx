@@ -1,5 +1,6 @@
 "use client";
 
+import { LabControls } from "@/components/labs/lab-controls";
 import {
   useCallback,
   useEffect,
@@ -521,33 +522,7 @@ export default function CpuGpuTriangleLab({ mode }: { mode?: InteractiveLabMode 
 
   return (
     <>
-      <canvas
-        ref={canvasRef}
-        className="lab-canvas"
-        tabIndex={0}
-        aria-label="Cùng một tam giác được mô phỏng qua CPU rasterizer và OpenGL GPU pipeline"
-        onKeyDown={onKeyDown}
-        onPointerDown={onPointerDown}
-        onPointerMove={(event) => {
-          if (activePointer.current === event.pointerId) setProbeFromPointer(event);
-        }}
-        onPointerUp={releasePointer}
-        onPointerCancel={(event) => {
-          if (activePointer.current !== event.pointerId) return;
-          setProbe(probeBeforeDrag.current);
-          releasePointer(event);
-        }}
-        onLostPointerCapture={() => {
-          activePointer.current = null;
-          setCapturing(false);
-        }}
-        onBlur={stop}
-      />
-      <fieldset
-        className="lab-controls"
-        disabled={!ready}
-        style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}
-      >
+      <LabControls disabled={!ready}>
         {capabilities.canTransform ? (
           <>
             <label>
@@ -653,7 +628,29 @@ export default function CpuGpuTriangleLab({ mode }: { mode?: InteractiveLabMode 
         <button type="button" onClick={reset}>
           Đặt lại
         </button>
-      </fieldset>
+      </LabControls>
+      <canvas
+        ref={canvasRef}
+        className="lab-canvas"
+        tabIndex={0}
+        aria-label="Cùng một tam giác được mô phỏng qua CPU rasterizer và OpenGL GPU pipeline"
+        onKeyDown={onKeyDown}
+        onPointerDown={onPointerDown}
+        onPointerMove={(event) => {
+          if (activePointer.current === event.pointerId) setProbeFromPointer(event);
+        }}
+        onPointerUp={releasePointer}
+        onPointerCancel={(event) => {
+          if (activePointer.current !== event.pointerId) return;
+          setProbe(probeBeforeDrag.current);
+          releasePointer(event);
+        }}
+        onLostPointerCapture={() => {
+          activePointer.current = null;
+          setCapturing(false);
+        }}
+        onBlur={stop}
+      />
       <LabReadout
         items={[
           { label: "Bước đang học", value: modeStage(mode) },

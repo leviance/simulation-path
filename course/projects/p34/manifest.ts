@@ -18,11 +18,11 @@ const project = {
   challenge: {
     timebox: "1.600–2.200 phút",
     mission:
-      "Tự xây dựng một model viewer C++20/SDL3/OpenGL từ Project 21. Nạp rocket và sphere 2.976 tam giác, thêm GPU renderer và cho phép chuyển F1 CPU/F2 GPU trong cùng cửa sổ, ở bất kỳ góc nhìn nào mà không reset scene.",
+      "Tự xây dựng một model viewer C++20/SDL3/OpenGL từ Project 21. Nạp tàu Kestrel và quả cầu 2.976 tam giác, thêm GPU renderer và cho phép chuyển F1 CPU/F2 GPU trong cùng cửa sổ, ở bất kỳ góc nhìn nào mà không reset scene.",
     outcome:
       "Một viewer có orbit, pan, zoom, chọn model, ánh sáng Lambert, depth/culling và các chế độ debug. Model nằm trên lưới 3D; bảng thời gian riêng ở dưới không che hình. Cube chỉ là fixture để tìm lỗi. Source, dataset CC0 và các phép kiểm đi kèm có thể tải và build độc lập.",
     requirements: [
-      "Tái dùng đầy đủ loader/dataset Project 21; giữ rocket 32 tam giác, sphere 2.976 tam giác và cube debug.",
+      "Dùng parser của Project 21 để nạp tàu Kestrel (102 tam giác), quả cầu 2.976 tam giác và khối lập phương để tìm lỗi.",
       "Chỉ một ViewerScene giữ lựa chọn mesh, camera, object transform, ánh sáng và tùy chọn hiển thị; không đặt GLuint hoặc framebuffer pointer trong scene.",
       "Chuẩn bị một indexed ViewerMesh với position xyz/normal xyz dùng chung; normal phẳng cần tách vertex tại cạnh cứng.",
       "CPU tự transform, clip sáu mặt, perspective divide, rasterize và depth-test; presenter chỉ upload ảnh RGBA8 đã hoàn thành.",
@@ -44,7 +44,7 @@ const project = {
       "Không chạy GUI trong CTest; mọi chế độ kiểm tự động có số frame/mẫu và deadline hữu hạn.",
     ],
     definitionOfDone: [
-      "Rocket và sphere 2.976 tam giác xem được bằng hai backend; cube vẫn có để debug.",
+      "Đổi F1/F2 khi đang nhìn buồng lái xanh hoặc hai miệng động cơ: màu và vị trí phải giữ nguyên. Cả hai bộ vẽ đều hiển thị được quả cầu 2.976 tam giác.",
       "Orbit/pan/zoom, ánh sáng, culling và mesh không reset khi đổi F1/F2.",
       "Các vertex mẫu của cả ba mesh được kiểm qua vertex shader thật bằng transform feedback.",
       "So màu/depth ở cùng snapshot: RGB <= 3/255, depth <= 2e-5 ngoài dải cạnh 1,5 pixel; công bố riêng sai khác ở cạnh.",
@@ -72,7 +72,7 @@ const project = {
       slug: "02-xay-indexed-cube-mesh",
       title: "Dùng lại OBJ và chuẩn bị một mesh chung",
       summary:
-        "Dùng nguyên loader và dataset Project 21; chuẩn hóa mesh, tạo normal phẳng và tách vertex tại cạnh cứng để CPU/GPU đọc cùng dữ liệu.",
+        "Nạp tàu bằng parser của Project 21, giữ đúng tỉ lệ hai cánh, rồi tạo normal và index để CPU và GPU dùng chung.",
       order: 2,
       estimatedMinutes: 190,
       demoId: "dual-renderer-cube",

@@ -1,5 +1,7 @@
 # Project 46 — Hộp cát số: tích hợp và nghiệm thu
 
+**Hồ sơ lịch sử — revision 2 (cảnh bậc thềm).** Bản cửa xả trong khe đá là revision 3. Xem [kết quả và hướng dẫn kiểm riêng cho bản đó](project-46-cua-xa.md); xác nhận thủ công bên dưới không áp dụng cho bản mới.
+
 Ngày 15/11/2026 (Asia/Bangkok). Nguồn chuẩn: Project 46 và các hợp đồng chung 0.4, 0.7, 0.9–0.10, 3.4–3.6 trong [Product Specification v4 complete](../specifications/cpp-sdl3-simulation-roadmap-agent-product-spec-v4-complete.md).
 
 **Trạng thái: đã nghiệm thu ngày 15/11/2026.** Người dùng xác nhận trực tiếp: “Tôi đã kiểm tra, project đạt yêu cầu”. Xác nhận này đóng bước kiểm trực tiếp của học phần; không phải trace Computer Use hoặc kết quả Playwright của agent. Đã bỏ nhãn đang nghiệm thu; các kiểm/build chốt tự động đã qua và được ghi riêng bên dưới.

@@ -1,4 +1,5 @@
 "use client";
+import { LabControls } from "@/components/labs/lab-controls";
 import type { ClothController, ClothView, Tool } from "@/lib/labs/cloth-workshop/controller";
 import type { Preset, Settings } from "@/lib/labs/cloth-workshop/math";
 export default function Controls({
@@ -25,9 +26,9 @@ export default function Controls({
     <fieldset
       disabled={!state.ready}
       aria-label="Điều khiển xưởng vải 3D"
-      style={{ border: 0, padding: 0, margin: "1rem 0" }}
+      className="lab-ready-gate"
     >
-      <div className="lab-controls">
+      <LabControls title="Tấm vải và góc nhìn">
         <button
           type="button"
           onClick={() => controller.toggle()}
@@ -83,8 +84,8 @@ export default function Controls({
             <option value="25">25 × 25 — 625 đỉnh</option>
           </select>
         </label>
-      </div>
-      <div className="lab-controls" role="group" aria-label="Công cụ tương tác vải">
+      </LabControls>
+      <LabControls title="Công cụ tương tác vải">
         {(
           [
             ["camera", "Camera"],
@@ -113,7 +114,6 @@ export default function Controls({
             max={state.mesh.vertices.length - 1}
             value={state.selected}
             onChange={(e) => controller.select(Number(e.target.value))}
-            style={{ width: "6rem" }}
           />
         </label>
         <button
@@ -137,10 +137,10 @@ export default function Controls({
         >
           Đích kéo ID +Z 0,1 m và bước
         </button>
-      </div>
+      </LabControls>
       <details open={!["surface", "showcase"].includes(state.mode)}>
         <summary>Vật liệu, lực và lớp kiểm tra</summary>
-        <div className="lab-controls">
+        <LabControls title="Va chạm">
           {numeric.map(({ key, title, min, max, step }) => (
             <label key={key}>
               {title}
@@ -152,7 +152,6 @@ export default function Controls({
                 max={max}
                 step={step}
                 onChange={(e) => controller.setSetting(key, Number(e.target.value))}
-                style={{ width: "7rem" }}
               />
             </label>
           ))}
@@ -176,8 +175,8 @@ export default function Controls({
             />
             Self-contact theo đỉnh
           </label>
-        </div>
-        <div className="lab-controls">
+        </LabControls>
+        <LabControls title="Các lớp quan sát">
           {(
             [
               ["wireframe", "Wireframe"],
@@ -195,9 +194,9 @@ export default function Controls({
               {label}
             </label>
           ))}
-        </div>
+        </LabControls>
       </details>
-      <div className="lab-controls">
+      <LabControls title="Kiểm chứng">
         <button
           type="button"
           onClick={() => {
@@ -215,7 +214,7 @@ export default function Controls({
         >
           Hủy kiểm CPU
         </button>
-      </div>
+      </LabControls>
     </fieldset>
   );
 }

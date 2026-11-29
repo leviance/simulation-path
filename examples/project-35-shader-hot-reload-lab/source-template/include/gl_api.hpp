@@ -8,6 +8,7 @@ namespace lab {
 // Load after the context is current. No GL calls survive its lifetime.
 struct GlApi {
     PFNGLUNIFORMMATRIX4FVPROC UniformMatrix4fv{};
+    PFNGLBLITFRAMEBUFFERPROC BlitFramebuffer{};
     PFNGLGENFRAMEBUFFERSPROC GenFramebuffers{};
     PFNGLBINDFRAMEBUFFERPROC BindFramebuffer{};
     PFNGLFRAMEBUFFERTEXTURE2DPROC FramebufferTexture2D{};
@@ -82,6 +83,7 @@ struct GlApi {
     bool load() {
         missingFunction.clear();
         return loadOne(UniformMatrix4fv, "glUniformMatrix4fv") &&
+            loadOne(BlitFramebuffer, "glBlitFramebuffer") &&
             loadOne(GenFramebuffers, "glGenFramebuffers") &&
             loadOne(BindFramebuffer, "glBindFramebuffer") &&
             loadOne(FramebufferTexture2D, "glFramebufferTexture2D") &&

@@ -1,51 +1,45 @@
 import { InteractiveLab } from "@/components/labs/interactive-lab";
+import { CourseWorkFile } from "@/components/voxel-work-file";
 
+Thời gian gợi ý: 95 phút.
 
-Thời gian gợi ý: đọc 25 phút, tự viết 45 phút, kiểm và thử biến thể 25 phút; không tính setup/build lần đầu.
+## Vấn đề cần giải quyết
 
-## Ta cần giải quyết điều gì?
-
-Các mốc trước cố ý chỉ tính preview 120×68. Phóng ảnh đó lên cửa sổ lớn không làm nó thành ảnh nhiều chi tiết. Bài này thêm buffer final **960×540 thật**, nhưng không gửi cả ảnh trong một dispatch dài khiến camera phải chờ.
-
-Khó nhất không phải chia hình chữ nhật: khi người dùng đổi camera giữa chừng, ta phải biết tile nào còn thuộc ảnh đang xem. Nếu chỉ đổi nhãn power rồi tiếp tục dùng tile cũ, hình có thể nhìn đẹp mà dữ liệu đã sai.
+Ảnh nhỏ đã đủ để xoay tìm đúng nếp, nhưng phóng lớn nó chỉ được những ô vuông lớn hơn. Ta muốn tính ảnh 960×540 thật mà vẫn có thể kéo camera sang chỗ khác giữa chừng. Khó nhất không phải chia màn hình: đó là **không để một ô của góc cũ lọt sang góc mới**.
 
 ## Hiểu ý tưởng trước khi viết code
 
-Mỗi yêu cầu giữ một snapshot bất biến gồm Settings, Camera và generation. Ta tính một preview đầy đủ vào buffer dự phòng; khi preview xong và vẫn là yêu cầu mới nhất, mới đổi ACTIVE. Sau đó final của cùng generation được lấp bằng các tile 32×16. Pixel final chưa có dữ liệu lấy màu từ preview **cùng generation**.
+Hãy coi mỗi lần đổi góc nhìn là một yêu cầu chụp ảnh mới, có số thứ tự `generation`. `REQUEST` là ảnh người dùng vừa yêu cầu; `ACTIVE` là bộ tham số của ảnh đang hiển thị. Hai số có thể khác nhau trong lúc GPU tính bản xem nhanh mới. Không đổi nhãn ACTIVE chỉ vì một lệnh vừa được gửi đi.
 
-Pause ngăn tile final tiếp theo, không ngăn camera hay preview. Cancel không có phép màu ngắt kernel đang chạy: nó ngăn phát thêm batch và không công bố preview đã lỗi thời. Chỉ có một batch đang chờ fence, nên luôn có điểm quay về SDL để nhận input.
+Sau khi có bản xem nhanh, từng ô nét dần thay chỗ các ô nhòe: mỗi pixel mới có tia riêng ở độ phân giải cuối. Dừng tinh chỉnh khác với hủy: Pause không phát thêm ô mới; một lô đã gửi vẫn có thể hoàn tất. Cancel bỏ phần việc còn lại mà không làm mất ảnh đã được công bố đúng.
 
 <InteractiveLab demo="mandelbulb-explorer" mode="refine" />
 
-Tạm dừng refinement, đổi camera rồi thử Tiến 1 batch. Quan sát REQUEST/ACTIVE và tiến độ. Đổi nhanh power 6 rồi 8 trước khi preview xong: generation trung gian có được công bố không? Canvas chỉ dùng 32×18→96×54 và batch tối đa 48 pixel; native dùng các kích thước riêng nêu trong bài.
+## Viết code từng bước
 
-## Bắt tay xây dựng
+### 1. Tính cận công việc trước khi giao một lô
 
-### 1. Chụp cấu hình thành snapshot trước khi tính
+Trước khi chia ảnh, đọc hàm giới hạn công việc đã có trong `bulb_settings.hpp`. Một tile 32×16 có 512 pixel. Mỗi pixel có thể hỏi field trên đường tia, khi chia đôi đoạn vừa đi, lấy normal hoặc tính bóng. Hàm tính mức tối đa từ các giới hạn ấy; bộ đếm ở bài 6 mới cho biết **thực tế** đã chạy bao nhiêu. Ở bước hai, bạn sẽ tự viết hàm chọn ô sao cho không vượt mức này.
 
-Trong `bulb_jobs.hpp`, request phải validate trước khi thay cấu hình hợp lệ đang giữ:
+{/* snippet include/bulb_settings.hpp#batch-ceiling */}
 
-```cpp title="include/bulb_jobs.hpp — một generation chứa trọn camera và cấu hình"
-void request(Settings settings, Camera camera) {
-    validate(settings);
-    validateCamera(camera);
-    batchBound(previewSettings(settings), previewWidth * previewHeight, false);
-    batchBound(settings, tileWidth * tileHeight, true);
-    if (generation_ == UINT32_MAX)
-        throw std::runtime_error("Generation ID exhausted; restart viewer");
-    requested_ = {settings, camera, ++generation_};
-    needsPreview_ = true;
-    cancelled_ = false;
-}
+```cpp title="include/bulb_settings.hpp — Tính cận công việc trước khi giao một lô"
+std::uint64_t fieldCalls = static_cast<std::uint64_t>(s.raySteps) + 1 + 8 + 6;
+if (detailed)
+    fieldCalls += 16 + 4;
+const auto bound = pixels * fieldCalls * static_cast<std::uint64_t>(s.iterations);
+if (pixels > 8160 || bound > maximumBatchWork)
+    throw std::invalid_argument("Batch exceeds the four-million orbit-body work limit");
+return bound;
 ```
 
-Đừng giữ con trỏ tới camera mà UI đang sửa. Mỗi batch phải dùng snapshot từ đầu đến cuối. Nếu generation đã hết miền uint32 thì báo cần mở lại viewer, không wrap về một ID từng được dùng.
+### 2. Tính tọa độ và kích thước thật của tile cuối
 
-### 2. Xin một tile hữu hạn, không render hết ảnh trong tick
+Chia số hiệu công việc thành số lượt lấy mẫu và vị trí tile trong ảnh. Hai phép `min` không thừa: chiều cao 540 không chia hết cho 16 nên dải tile cuối cao 12 pixel, không phải 16. Nhóm shader phải bỏ các invocation nằm ngoài phần này.
 
-`next()` trả preview trước. Chỉ khi ACTIVE đã có, không Pause/Cancel và chưa đủ mẫu, nó mới trả một tile final. Đoạn xác định tile là:
+{/* snippet include/bulb_jobs.hpp#next-tile */}
 
-```cpp title="include/bulb_jobs.hpp — tile cuối dùng đúng phần ảnh còn lại"
+```cpp title="include/bulb_jobs.hpp — Tính tọa độ và kích thước thật của tile cuối"
 const int columns = (imageWidth + tileWidth - 1) / tileWidth;
 const int rows = (imageHeight + tileHeight - 1) / tileHeight;
 const int local = tile_ % (columns * rows);
@@ -53,64 +47,70 @@ const int x = (local % columns) * tileWidth, y = (local / columns) * tileHeight;
 return Tile{x, y, std::min(tileWidth, imageWidth - x), std::min(tileHeight, imageHeight - y), tile_ / (columns * rows), false};
 ```
 
-960/32 chia hết, nhưng 540/16 không chia hết: hàng cuối chỉ cao 12 pixel. Host kiểm tile nằm trong buffer; shader chặn cả invocation thừa ở mép workgroup. Không làm tròn chiều cao ảnh thành 544 rồi ghi sang record canary.
+### 3. Công bố bản xem nhanh chỉ nếu còn đúng yêu cầu
 
-Trong `App::tick`, poll batch đã gửi; nếu hoàn tất thì accept. Khi GPU rảnh, lấy tối đa một `next()` rồi submit; final chỉ bắt đầu sau 160 ms không có thay đổi input. Fence/query chưa sẵn sàng thì trả về vòng SDL, không bận chờ bằng `while` trong tick.
+GPU có thể trả kết quả của góc cũ sau khi chuột đã đi nơi khác. So thế hệ trước khi thay ACTIVE; chỉ khi nhận bản mới hợp lệ mới đưa số tile và bộ đếm ảnh lớn về đầu.
 
-### 3. Kiểm generation ngay lúc hiển thị
+{/* snippet include/bulb_jobs.hpp#publish-preview */}
 
-`display.frag` bắt đầu bằng preview ACTIVE. Chỉ dùng pixel final khi nó đúng generation và đã có sample:
-
-```glsl title="shaders/display.frag — không ghép tile của hai ảnh"
-Pixel candidate = fullPixels[f.y * 960 + f.x];
-if (candidate.work.w == generation && candidate.color.w > 0.0)
-    record = candidate;
+```cpp title="include/bulb_jobs.hpp — Công bố bản xem nhanh chỉ nếu còn đúng yêu cầu"
+if (snapshot.generation != requested_.generation || !needsPreview_)
+    return false;
+active_ = snapshot;
+previewCounters_ = counters;
+finalCounters_ = {};
+tile_ = 0;
+needsPreview_ = false;
+return true;
 ```
 
-Mỗi pixel mới trong compute còn reset tổng màu/work nếu generation khác. Hai lớp kiểm bổ sung nhau: compute không cộng màu cũ vào mẫu mới, display không lấy tile cũ lấp chỗ chưa tính. Với bốn sample ở bài sau, pixel có một sample vẫn được xem là đang refinement, chưa phải ảnh COMPLETE.
+### 4. Vẽ ô mới lên đúng bản xem nhanh
 
-`accept` chỉ đổi ACTIVE khi preview thuộc yêu cầu mới nhất và batch ghi đủ số sample. Một tile cũ đã gửi vẫn có thể hoàn thành; nếu nó còn thuộc ACTIVE đang xem thì đếm đúng work của ảnh cũ, không gán sang REQUEST mới. Preview mới được công bố sẽ reset bộ đếm final cho generation của nó.
+Bắt đầu với pixel của preview đang hoạt động. Khi đọc buffer ảnh lớn, chỉ ghi đè nếu thế hệ khớp và ô đã có mẫu. Dữ liệu của ảnh cũ trong bộ nhớ không phải bằng chứng pixel của ảnh mới đã được tính.
 
-Trong `RenderPlan::accept`, nhánh chốt preview nằm trước nhánh cộng work final. Giữ phép kiểm này ở **lúc nhận kết quả**, không chỉ lúc gửi:
+{/* snippet shaders/display.frag#current-generation */}
 
-```cpp title="include/bulb_jobs.hpp — preview hết hạn không được đổi ACTIVE"
-if (tile.preview) {
-    if (snapshot.generation != requested_.generation || !needsPreview_)
-        return false;
-    active_ = snapshot;
-    previewCounters_ = counters;
-    finalCounters_ = {};
-    tile_ = 0;
-    needsPreview_ = false;
-    return true;
+```glsl title="shaders/display.frag — Vẽ ô mới lên đúng bản xem nhanh"
+Pixel candidate = fullPixels[f.y * 960 + f.x];
+if (candidate.work.w == generation && candidate.color.w > 0.0) {
+    record = candidate;
+    refined = true;
 }
 ```
 
-`App::tick` chỉ gọi `publishPreview(result->destination)` khi accept trả true. Đổi ID trong controller mà quên đổi buffer hiển thị cũng sai như đổi buffer mà quên nhãn. Checkbox “Giữ job Canvas” trong minh họa chỉ để đọc từng batch; khác với Pause native, nó giữ cả preview và cần bạn chủ động tiến batch hoặc bỏ giữ.
+### Hoàn thành thay đổi trong `work/`
 
-## Chạy thử và quan sát
+Giữ snapshot của tham số và camera cho từng yêu cầu. Sắp xếp luồng nhận kết quả và luồng nộp việc: tối đa một lô đang chờ, ưu tiên preview mới, chỉ bắt đầu tính tile khi người dùng đã dừng tay. Ghép nhãn kích thước và tiến độ từ chính snapshot được công bố.
+
+<CourseWorkFile project="43" step={7} path="include/bulb_gpu.hpp" />
+
+<CourseWorkFile project="43" step={7} path="include/bulb_jobs.hpp" />
+
+<CourseWorkFile project="43" step={7} path="include/bulb_panel.hpp" />
+
+<CourseWorkFile project="43" step={7} path="shaders/display.frag" />
+
+<CourseWorkFile project="43" step={7} path="src/main.cpp" />
+
+## Ghép các phần lại
+
+Trong hai ảnh phía trên, hãy nhìn vào mép gờ thay vì chỉ nhìn kích thước cửa sổ: phóng một bản xem nhanh lên không có nghĩa là đã tính đủ pixel. Để kiểm tra quá trình chuyển ảnh, hãy chạy bản C++: xoay camera, buông chuột cho vài ô hiện rõ, rồi xoay lần nữa. Không ô nét nào từ góc cũ được dính sang góc mới. Nhấn **Space** để tạm dừng và đọc `REQUEST` cùng `ACTIVE`; nhấn lần nữa để cho ảnh mới dựng tiếp. Ảnh chụp tĩnh không thể kiểm tra thay bạn bước này.
 
 ```powershell
-cmake --build build --config Release --parallel 2 --target project_43_checkpoint_7
-.\build\Release\project_43_checkpoint_7.exe --seconds 120
+cmake --build build-work --config Release --target project_43_work --parallel 1
+.\build-work\Release\project_43_work.exe --pose ridge --samples 1
 ```
 
-Đổi camera liên tục rồi dừng tay. Bạn phải thấy preview đáp ứng trước và ảnh dần rõ hơn sau đó. Space dừng final; đổi camera khi Pause vẫn phải có preview mới. X hủy, Enter tính lại. F ẩn panel vẫn giữ dòng hướng dẫn và nhãn chất lượng, không biến ảnh partial thành một ảnh “đã xong”.
+## Thử làm sai để hiểu đúng
 
-Giới hạn native: final 32×16 pixel/batch, max 256 bước ray và 24 orbit iterations; mỗi dispatch dưới bốn triệu orbit bodies theo cận bảo thủ của source. GPU fence có deadline ba giây; đây không phải lời bảo đảm mọi API driver sẽ trả về đúng hạn. Khi kiểm tự động vẫn dùng watchdog ngoài tiến trình. Không thêm `glFinish` để làm số liệu có vẻ “ổn định”.
+Tạm bỏ kiểm `candidate.work.w == generation` ở shader hiển thị. Xoay mạnh sau khi một phần ảnh cũ đã nét: vài ô có thể hiện sai cảnh mặc dù GPU từng tính từng pixel đó hoàn toàn đúng. Khôi phục điều kiện và thử lại.
 
-## Thử tạo lỗi
+## Tự kiểm tra kết quả
 
-Tạm bỏ điều kiện `candidate.work.w == generation` ở display. Đổi nhanh power hoặc camera khi mới tính một phần ảnh. Những mảng hình cũ còn lại không phải progressive detail: đó là hai bài toán bị ghép chung. Khôi phục cả guard hiển thị và reset record trước khi thử tiếp.
+UI vẫn nhận kéo chuột giữa các lô. Sau Pause/Cancel không có ảnh mới bị gọi nhầm là hoàn tất. Khi để yên, bản C++ đi hết 518.400 pixel ở một mẫu; hàng cuối không bị bỏ, không đọc hoặc ghi lố sang buffer khác.
 
-## Checklist hoàn thành
+## Bài tập mở rộng
 
-- Final tính đủ 960×540, không chỉ kéo giãn preview.
-- Pause dừng refinement nhưng không khóa camera/preview; Cancel giữ last-good và không phát thêm tile.
-- Preview mới chỉ được công bố khi đủ và còn là yêu cầu mới nhất.
-- Pixel final chỉ được dùng cùng generation; tile mép cao 12 không ghi quá buffer.
-- SDL còn nhận input giữa các batch và mỗi batch có cận công việc hữu hạn.
+Thử đo riêng thời gian đến lúc có preview đầu tiên và đến lúc ảnh nét hoàn toàn. Nếu chỉ được giảm một trong hai khoảng, bạn sẽ chọn khoảng nào cho người đang xoay camera? Câu trả lời có đổi nếu người dùng đang xuất ảnh không?
 
-## Hướng mở rộng
-
-Tính có bao nhiêu tile cho 960×540 và bao nhiêu sample khi chọn 4 mẫu/pixel. Vì sao buffer stats uint32 theo batch vẫn đủ, còn tổng cả ảnh nên cộng bằng uint64? Tiếp theo, [thêm màu, độ sâu và giảm răng cưa mà không giấu chi phí](/projects/mandelbulb-explorer/08-mau-sac-bong-va-khu-rang-cua).
+Bài tiếp theo: [Làm rõ khe sâu và làm mịn đường viền](/projects/mandelbulb-explorer/08-mau-sac-bong-va-khu-rang-cua).

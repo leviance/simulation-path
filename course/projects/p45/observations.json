@@ -1,0 +1,18 @@
+{
+  "orbital": "1s",
+  "seed": 12345,
+  "accepted": 1000003,
+  "rMax": 12,
+  "probeRadius": 2,
+  "sectionHalfWidth": 0.419999987,
+  "whole": {
+    "visible": 1000003,
+    "inSphere": 761934,
+    "intersection": 761934
+  },
+  "sectionZ": {
+    "visible": 386749,
+    "inSphere": 761934,
+    "intersection": 348469
+  }
+}

@@ -1,5 +1,6 @@
 import { OBJ_PRESETS } from "../obj-presets.ts";
 import { parseObjSource } from "../obj-parser.ts";
+import { spacecraft, spacecraftObj } from "../shared-spacecraft.ts";
 import { normalizeObjMesh, objCross, objNormalize, objSubtract } from "../obj-geometry.ts";
 import type { ViewerMesh } from "./types.ts";
 
@@ -60,10 +61,10 @@ export function prepareViewerMesh(source: string, name: string): ViewerMesh {
 
 let cached: ViewerMesh[] | undefined;
 export function viewerModels() {
-  cached ??= [
-    prepareViewerMesh(OBJ_PRESETS.rocket, "low-poly-rocket"),
-    prepareViewerMesh(viewerSphereSource(), "faceted-sphere"),
-    prepareViewerMesh(OBJ_PRESETS.cube, "cube (fixture)"),
-  ];
+  if (!cached) {
+    const ship = prepareViewerMesh(spacecraftObj, "Kestrel");
+    ship.faceColors = spacecraft.faces.map(face => spacecraft.palette[face.material]);
+    cached = [ship, prepareViewerMesh(viewerSphereSource(), "faceted-sphere"), prepareViewerMesh(OBJ_PRESETS.cube, "cube (fixture)")];
+  }
   return cached;
 }

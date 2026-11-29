@@ -1,5 +1,6 @@
 "use client";
 
+import { LabControls } from "@/components/labs/lab-controls";
 import {
   useEffect,
   useRef,
@@ -166,7 +167,7 @@ export default function VectorLab({ mode }: { mode?: InteractiveLabMode }) {
   const cursorWorld = cursorScreen ? vectorScreenToWorld(cursorScreen) : null;
   return (
     <div className="lab-body">
-      <div className="lab-controls">
+      <LabControls>
         <label>
           Trường hợp
           <select
@@ -267,7 +268,7 @@ export default function VectorLab({ mode }: { mode?: InteractiveLabMode }) {
         )}
         <button onClick={togglePause}>{paused ? "Tiếp tục" : "Tạm dừng"}</button>
         <button onClick={reset}>Đặt lại</button>
-      </div>
+      </LabControls>
       <p className="control-hint">
         {layers.canDrag
           ? "Kéo điểm cuối A/B hoặc chọn vector trong danh sách rồi dùng mũi tên. Nhấn vùng trống không tạo vector mới. Trùng điểm thì ưu tiên vector đang chọn."

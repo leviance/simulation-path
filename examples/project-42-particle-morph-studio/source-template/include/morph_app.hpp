@@ -22,11 +22,7 @@ class App {
 
     void start(Settings settings) {
         staged_ = settings;
-#if LAB_CHECKPOINT >= 1
         apply();
-#else
-        message_ = "STARTER / ADD TWO POINT CLOUDS";
-#endif
     }
     void apply() {
         releasePointer();
@@ -55,6 +51,8 @@ class App {
                 publishCpu();
 #endif
             }
+#if LAB_CHECKPOINT >= 6
+            // [snippet publish-generation]
             if (uploading_ && uploading_->uploadNext()) {
                 if (session_.active())
                     timeline.reset();
@@ -64,6 +62,8 @@ class App {
                 dirty_ = true;
                 message_ = "ACTIVE READY / SAME IDS FOR A AND B";
             }
+            // [/snippet publish-generation]
+#endif
         } catch (const std::exception &error) {
             uploading_.reset();
             session_.reject(error.what());
@@ -177,6 +177,12 @@ class App {
     void frameMilliseconds(double value) {
         status_.frameMs = value;
     }
+    bool panelVisible() const {
+        return panelVisible_;
+    }
+    void showPanel(bool visible) {
+        panelVisible_ = visible;
+    }
     void forceUpdate() {
         dirty_ = true;
     }
@@ -229,7 +235,7 @@ class App {
         if (panelVisible_ && current.panel.contains(event.x, y)) {
             if (event.button != SDL_BUTTON_LEFT)
                 return;
-            for (int index = 0; index < 3; ++index) {
+            for (std::size_t index = 0; index < current.source.size(); ++index) {
                 if (current.source[index].contains(event.x, y)) {
                     staged_.source = static_cast<Shape>(index);
                     return;
@@ -238,6 +244,8 @@ class App {
                     staged_.target = static_cast<Shape>(index);
                     return;
                 }
+            }
+            for (std::size_t index = 0; index < current.transport.size(); ++index) {
                 if (current.transport[index].contains(event.x, y)) {
                     if (index == 0)
                         timeline.paused = !timeline.paused;
@@ -324,7 +332,7 @@ class App {
             timeline.scrub(timeline.normalized() + direction * 0.025);
     }
     void key(SDL_Keycode code, SDL_Keymod modifiers) {
-        if (code >= SDLK_1 && code <= SDLK_3) {
+        if (code >= SDLK_1 && code <= SDLK_5) {
             const auto shape = static_cast<Shape>(code - SDLK_1);
             if (modifiers & SDL_KMOD_SHIFT)
                 staged_.source = shape;

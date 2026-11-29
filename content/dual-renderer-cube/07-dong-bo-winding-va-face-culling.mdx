@@ -27,7 +27,7 @@ Chọn sphere và bật/tắt Lambert. Xoay model, rồi đổi sang orbit camer
 ### 1. Tính màu mặt bằng C++
 
 ```cpp title="include/viewer-cpu.hpp — Rgb viewerFaceColor"
-inline Rgb viewerFaceColor(const MeshVertex& vertex, const ViewerScene& scene, const ViewerMatrices& matrices) {
+inline Rgb viewerFaceColor(const MeshVertex& vertex, const ViewerScene& scene, const ViewerMatrices& matrices, ship::Color base) {
     float intensity = 1;
     if (scene.lit) {
         const Vec4 rotated = transform(matrices.model, {vertex.normalX, vertex.normalY, vertex.normalZ, 0});
@@ -35,7 +35,7 @@ inline Rgb viewerFaceColor(const MeshVertex& vertex, const ViewerScene& scene, c
         const Vec3 light = unitVector({scene.lightX, scene.lightY, scene.lightZ});
         intensity = 0.22F + 0.78F * std::max(0.0F, dotVector(normal, light));
     }
-    return {std::uint8_t(std::lround(std::clamp(scene.baseRed * intensity, 0.0F, 1.0F) * 255)), std::uint8_t(std::lround(std::clamp(scene.baseGreen * intensity, 0.0F, 1.0F) * 255)), std::uint8_t(std::lround(std::clamp(scene.baseBlue * intensity, 0.0F, 1.0F) * 255))};
+    return {std::uint8_t(std::lround(std::clamp(base[0] * intensity, 0.0F, 1.0F) * 255)), std::uint8_t(std::lround(std::clamp(base[1] * intensity, 0.0F, 1.0F) * 255)), std::uint8_t(std::lround(std::clamp(base[2] * intensity, 0.0F, 1.0F) * 255))};
 }
 ```
 
@@ -80,7 +80,7 @@ cmake --build build --config Debug --target project_34_checkpoint_7 --parallel 2
 .\build\Debug\project_34_checkpoint_7.exe
 ```
 
-L bật/tắt ánh sáng, W wireframe, H normals, G grid. Các tùy chọn nằm trong scene nên F1/F2 giữ nguyên. Thử sphere để đọc hình khối, cube để xem normal của từng mặt, rocket để quan sát phần mũi và đáy.
+L bật/tắt ánh sáng, W wireframe, H normals, G grid. Các tùy chọn nằm trong scene nên F1/F2 giữ nguyên. Thử quả cầu để thấy độ sáng đổi theo hướng mặt; dùng khối lập phương để đếm normal. Với tàu, hãy so cánh gần và cánh xa, rồi xoay ra sau xem hai miệng động cơ. Khi tắt ánh sáng, các bộ phận vẫn giữ màu vật liệu.
 
 Xem sạch bằng solid, tắt normals và grid. Xem debug bằng wireframe/normals/grid. Không để một lớp đường dày che mất model hoặc che lỗi culling.
 

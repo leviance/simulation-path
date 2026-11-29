@@ -210,6 +210,13 @@ export default function ChargedParticleChamberLab({
   };
   return (
     <>
+      <Controls
+        key={mode}
+        controller={controller}
+        state={state}
+        reducedMotion={reducedMotion}
+        reset={reset}
+      />
       <canvas
         ref={canvasRef}
         className="lab-canvas"
@@ -226,13 +233,6 @@ export default function ChargedParticleChamberLab({
         onPointerCancel={(event) => release(event.pointerId)}
         onLostPointerCapture={(event) => controller.endPointer(event.pointerId)}
         onContextMenu={(event) => event.preventDefault()}
-      />
-      <Controls
-        key={mode}
-        controller={controller}
-        state={state}
-        reducedMotion={reducedMotion}
-        reset={reset}
       />
       {paintFailed && (
         <p role="alert">

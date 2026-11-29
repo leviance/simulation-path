@@ -1,5 +1,6 @@
 "use client";
 
+import { LabControls } from "@/components/labs/lab-controls";
 import { useEffect, useRef, useState } from "react";
 import { worldToCamera } from "@/lib/labs/projection-point";
 import type { PointScene } from "@/lib/labs/projection-scene";
@@ -73,7 +74,7 @@ export function ProjectionGeometry({ scene }: { scene: PointScene }) {
   return (
     <figure>
       <figcaption>Nhìn ngang để hiểu phép chia cho Z</figcaption>
-      <div className="lab-controls">
+      <LabControls title="Quan sát mặt cắt">
         <label>
           Mặt cắt
           <select
@@ -85,7 +86,7 @@ export function ProjectionGeometry({ scene }: { scene: PointScene }) {
             <option value="y">YZ — độ lệch dọc</option>
           </select>
         </label>
-      </div>
+      </LabControls>
       <canvas
         ref={canvasRef}
         style={{ height: 260 }}

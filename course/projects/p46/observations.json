@@ -1,0 +1,51 @@
+{
+  "width": 512,
+  "height": 320,
+  "seed": 46,
+  "order": "alternating",
+  "initial": {
+    "tick": 0,
+    "gateOpen": false,
+    "sand": 5609,
+    "water": 8034,
+    "walls": 68115,
+    "basinWater": 0,
+    "checksum": 1367311020
+  },
+  "opened": {
+    "tick": 0,
+    "gateOpen": true,
+    "sand": 5609,
+    "water": 8034,
+    "walls": 67537,
+    "basinWater": 0,
+    "checksum": 3385435728
+  },
+  "stream": {
+    "tick": 110,
+    "gateOpen": true,
+    "sand": 5609,
+    "water": 8034,
+    "walls": 67537,
+    "basinWater": 0,
+    "checksum": 65223402
+  },
+  "basin": {
+    "tick": 480,
+    "gateOpen": true,
+    "sand": 5609,
+    "water": 8034,
+    "walls": 67537,
+    "basinWater": 782,
+    "checksum": 139871228
+  },
+  "sealed": {
+    "tick": 480,
+    "gateOpen": false,
+    "sand": 5609,
+    "water": 8034,
+    "walls": 68115,
+    "basinWater": 0,
+    "checksum": 1367311020
+  }
+}

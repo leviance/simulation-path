@@ -4,143 +4,156 @@ const learning = {
   guides: {
     "p35-l01": {
       focus:
-        "Từ một tấm sàn, ghép bốn mảng tường thành ô cửa thật và đặt chiếc hộp xuống đất. Chưa vẽ bóng để kiểm riêng hình học.",
+        "Đem đúng mẫu tàu từ Project 34 sang. Ta sẽ kê tàu lên một bệ thấp, đủ để nhìn ra mũi nhọn, hai cánh và cặp động cơ trước khi bật bóng.",
       expected:
-        "Từ góc chéo nhìn thấy nền trời qua khung, bệ có chiều dày và hộp đứng sát sàn. Xoay camera không làm mất phần tường tiếp giáp. Chưa có lá chớp hoặc bóng đổ là đúng ở bài này.",
-      files: ["include/shutter_scene.hpp", "shaders/room.frag"],
+        "Từ góc chéo thấy mũi nhọn, hai cánh xuôi về sau và buồng lái nhô lên. Tàu đặt trên bệ, không chôn trong sàn. Đổi góc nhìn vẫn thấy cùng một thân tàu; không có bóng ở mốc này là đúng.",
+      files: ["include/shadow_stage.hpp", "include/stage_drawing.hpp", "include/stage_mesh.hpp"],
       steps: [
         {
-          title: "Chừa một lỗ trên tường",
-          explanation: "Ghép hai mảng bên, một mảng phía dưới và một mảng phía trên.",
+          title: "Đọc hình và giữ màu các mặt",
+          explanation:
+            "Mở ZIP, tìm `assets/low-poly-rocket.obj`. Dòng `v` là một đỉnh; dòng `f` ghép các đỉnh thành mặt. Loader đã có từ bài trước. Phần bạn thêm là chuyển kết quả của loader sang đỉnh vẽ sân khấu. Đừng bỏ chỉ số mặt nguồn: nhờ nó mà kính buồng lái không bị tô giống vỏ tàu.",
         },
         {
-          title: "Dùng lại lệnh vẽ của starter",
-          explanation: "Đọc vòng lặp có sẵn trước khi thêm bệ cửa và hộp.",
+          title: "Kê đúng đáy tàu",
+          explanation:
+            "Tại chỗ dựng `model`, cộng chiều cao mặt bệ với độ nâng. Ban đầu độ nâng bằng 0. Hãy để tỉ lệ ở ba trục bằng nhau: hạ riêng trục Y có thể làm tàu trông như đã đứng đúng chỗ nhưng buồng lái bị bẹp.",
         },
         {
-          title: "Để chất liệu giúp đọc hình",
-          explanation: "Sàn và bệ cửa đều là gỗ nhưng vân chạy theo hướng khác nhau.",
+          title: "Đưa các bộ phận vào lượt vẽ",
+          explanation:
+            "Gửi ma trận model của từng vật rồi vẽ đúng dải đỉnh. Sàn, bệ và tàu có tọa độ riêng nhưng cùng dùng một camera. Bóng chưa xuất hiện ở checkpoint này; đừng vẽ một vệt đen để bù vào.",
         },
       ],
     },
     "p35-l02": {
       focus:
-        "Chọn trục quay đi qua giữa mỗi lá, rồi dịch chiếc hộp theo sàn. Vì sao lá đã xoay mà vệt nắng vẫn chưa xuất hiện?",
+        "Cho đèn đi một vòng quanh bệ. Sau đó giữ đèn tại chỗ và nâng tàu thẳng đứng. Hai thao tác trông khác nhau vì chúng sửa hai phần khác nhau của cảnh.",
       expected:
-        "Tám trục vẫn ở trong khung khi đổi preset. A/D chỉ di chuyển hộp; Q/E không xoay camera; chân hộp không xuyên sàn. Đổi lá chưa tạo sọc nắng giả trong vật liệu.",
+        "Kéo đèn một vòng thì nó về chỗ cũ; nâng rồi hạ tàu không đổi góc đèn. Tàu dừng tại bệ khi hạ hết cỡ. Sàn chưa có bóng ở checkpoint 2.",
       files: [
-        "include/room_drawing.hpp",
         "include/shader_application.hpp",
         "include/shader_input.hpp",
         "include/shader_renderer.hpp",
-        "include/shutter_scene.hpp",
-        "shaders/room.frag",
+        "include/shadow_stage.hpp",
+        "include/stage_drawing.hpp",
+        "shaders/stage.frag",
       ],
       steps: [
         {
-          title: "Giữ trục của từng lá ngay trong khung",
-          explanation: "Chiều cao tâm lá đầu là 1,27 m; cứ thêm 0,345 m lại có một lá.",
-        },
-        {
-          title: "Đưa hộp tới vị trí có thể lặp lại",
+          title: "Đưa đèn đi quanh bệ",
           explanation:
-            "Mỗi lần nhấn A hoặc D, tâm hộp nhích sang một bên. Đặt giới hạn để không đẩy hộp ra khỏi vùng quan sát.",
+            "Viết vị trí đèn từ một góc duy nhất. Ở góc 0 đèn nằm về phía +Z; ở 90° nó nằm về +X. Hàm lượng giác nhận radian, còn người dùng đọc độ, vì thế cần đổi đơn vị trước khi gọi.",
         },
         {
-          title: "Phân biệt hướng tới Mặt Trời và chiều tia truyền",
-          explanation: "Vector trong hàm này đi từ sàn về nguồn sáng.",
+          title: "Nâng tàu mà không đẩy nó sang bên",
+          explanation:
+            "Giới hạn lift để đáy tàu không xuyên bệ, trong khi góc đèn có thể quay hết vòng. Không đưa tọa độ camera vào hai thao tác này.",
+        },
+        {
+          title: "Gắn phím vào đúng trạng thái",
+          explanation:
+            "Để điều khiển đèn và độ nâng sửa trạng thái sân khấu, không sửa ma trận camera. Trong bản C++, thử lần lượt ←/→ rồi ↑/↓. Trên Canvas dùng thanh có nhãn hoặc chọn thao tác kéo tương ứng.",
         },
       ],
     },
     "p35-l03": {
       focus:
-        "Đặt một camera trực giao phía ngoài cửa. Thứ cần giữ lại từ góc nhìn ấy không phải màu gỗ mà là khoảng sâu tới bề mặt đầu tiên.",
+        "Nếu nhìn từ đèn xuống sàn, ta gặp nóc buồng lái trước hay gặp sàn trước? Ghi câu trả lời vào một texture độ sâu trên GPU.",
       expected:
-        "V chuyển được giữa phòng và texture vuông. Nhìn từ đèn thấy cả nền trống lẫn các mặt che; nghiêng lá làm dấu vết trong texture thay đổi. Chỉ xoay camera thì ảnh độ sâu đứng yên.",
+        "Xem được vùng trống lẫn hình tàu trong chế độ depth. Kéo đèn hoặc nâng tàu làm ảnh đổi. Giữ đèn và tàu, chỉ xoay camera: ảnh độ sâu không đổi.",
       files: [
-        "include/room_drawing.hpp",
         "include/shader_application.hpp",
         "include/shader_input.hpp",
+        "include/shadow_stage.hpp",
         "include/shadow_target.hpp",
-        "include/shutter_scene.hpp",
+        "include/stage_drawing.hpp",
         "shaders/depth.frag",
         "shaders/depth.vert",
       ],
       steps: [
         {
-          title: "Đặt mắt nhìn từ ngoài cửa",
-          explanation: "Từ tâm vùng cần chiếu, đi ngược chiều tia nắng 15 đơn vị rồi nhìn về tâm.",
+          title: "Đặt góc nhìn tại nguồn sáng",
+          explanation:
+            "Tạo `view` từ vị trí đèn hướng vào giữa sân khấu. Ghép với phép chiếu vuông ứng với texture vuông. Hàm này không nhận yaw, pitch hay zoom của người xem làm đầu vào cho phép tính.",
         },
         {
-          title: "Tạo nơi ghi độ sâu",
-          explanation: "Gắn texture 1024×1024 vào GL_DEPTH_ATTACHMENT của framebuffer.",
+          title: "Gắn texture độ sâu vào framebuffer",
+          explanation:
+            "Cần dữ liệu đọc lại được trong shader, nên dùng depth texture thay vì chỉ lấy depth buffer của cửa sổ. Kiểm framebuffer đã đầy đủ trước khi thử tìm lỗi ở model hoặc camera.",
         },
         {
-          title: "Hỏi nguồn sáng trước khi vẽ từ mắt",
-          explanation: "Dùng đúng danh sách room đã dựng.",
+          title: "Vẽ lại đúng các mặt từ phía đèn",
+          explanation:
+            "Chuyển sang framebuffer và viewport của shadow map; xóa độ sâu cũ trước khi vẽ. Dùng lại model của tàu ở bài trước. Nếu chỉ vẽ sàn hoặc quên độ nâng, bản đồ vẫn có dữ liệu nhưng không thể cho bóng đúng.",
         },
       ],
     },
     "p35-l04": {
       focus:
-        "Đưa điểm trên sàn vào cùng hệ tọa độ với bản đồ độ sâu. So hai giá trị để nắng xuyên khe, dừng trên hộp và không xuyên tường.",
+        "Lấy một điểm trên sàn, tìm nó trong ảnh độ sâu của đèn rồi so hai giá trị. Từ đó hiện ra bóng có mũi và hai cánh, không cần vẽ đường viền bóng.",
       expected:
-        "Cùng sàn có cả dải sáng và dải tối. Khép lá làm vùng nhận nắng thu hẹp; xoay camera không làm bóng trượt trên sàn; khi hộp đi ngang, vùng phía sau hộp thay đổi chứ không bám vào màn hình.",
+        "Có bóng mang hình dáng của tàu, đổi phía khi đèn đổi phía. Chọn hai điểm cùng nằm trên mặt sàn: một điểm có đường nhìn thẳng tới đèn, điểm kia bị cánh tàu che. Tắt H phải làm mất khác biệt do che khuất.",
       files: [
-        "include/room_drawing.hpp",
         "include/shader_application.hpp",
         "include/shader_input.hpp",
         "include/shader_renderer.hpp",
-        "shaders/room.frag",
-        "shaders/room.vert",
+        "include/stage_drawing.hpp",
+        "shaders/stage.frag",
+        "shaders/stage.vert",
       ],
       steps: [
         {
-          title: "Chuyển điểm nhìn thấy sang ảnh của nguồn sáng",
+          title: "Đặt điểm sàn vào đúng texel",
           explanation:
-            "Trong room.vert, dùng cùng model matrix cho cả gl_Position của mắt và tọa độ clip của đèn.",
+            "Biến tọa độ clip nhìn từ đèn thành tọa độ texture: chia cho w trước, rồi mới đổi miền từ −1…1 sang 0…1. Điểm ngoài vùng phủ không được lấy mẫu ở mép rồi kết luận có bóng.",
         },
         {
-          title: "So với vật đầu tiên trên đường nắng",
-          explanation: "Đọc đúng một texel.",
+          title: "Quyết định tia có bị chặn không",
+          explanation:
+            "Đọc độ sâu gần nhất. Kết quả so sánh điều khiển phần ánh sáng trực tiếp, chứ không xóa màu vật liệu. Vì vậy trong bóng tối ta vẫn phân biệt được gờ bệ và các đường kẻ trên sàn.",
         },
         {
-          title: "Nối hai lượt vẽ với nhau",
-          explanation: "Lượt camera cần texture vừa ghi xong, không phải depth buffer của cửa sổ.",
+          title: "Đưa kết quả lượt đèn sang lượt mắt",
+          explanation:
+            "Ngay trước khi vẽ cảnh từ camera, gắn texture vừa ghi và gửi đúng ma trận của đèn. Điểm đưa lên màn hình dùng ma trận camera; địa chỉ dùng để hỏi xem có bóng phải dùng ma trận đèn.",
         },
       ],
     },
     "p35-l05": {
       focus:
-        "Tăng dần bias để phân biệt vết tự đổ bóng với bóng bị nhấc khỏi sàn. So đường biên cứng với phép lọc chín mẫu.",
+        "Giữ tàu trên bệ để chỉnh bias, rồi mới nhấc tàu lên. Hai cách đều có thể làm hở chân bóng, nhưng chỉ một cách là chuyển động thật.",
       expected:
-        "Phím F đổi phần chuyển tiếp ở biên mà không biến cả vùng râm thành sáng. R trả bias và góc lá về mặc định. Bạn giải thích được tại sao trung bình chín giá trị độ sâu rồi so một lần không cho kết quả như chín phép so.",
+        "Bạn chỉ ra được một thay đổi làm tàu thực sự cao hơn, một thay đổi chỉ làm phép so dễ vượt qua hơn và một thay đổi chỉ làm mềm đường biên. Cả ba đều có thể hoàn tác để so ở cùng góc.",
       files: [
-        "include/room_drawing.hpp",
         "include/shader_input.hpp",
         "include/shader_renderer.hpp",
-        "shaders/room.frag",
+        "include/stage_drawing.hpp",
+        "shaders/stage.frag",
       ],
       steps: [
         {
-          title: "Nhìn chân hộp trước khi đổi ngưỡng",
-          explanation: "Dừng ở góc cửa hé.",
+          title: "Tìm chỗ bias tham gia phép so",
+          explanation:
+            "Theo dấu giá trị độ sâu của điểm nhận bóng. Bias chỉ nới điều kiện so, không đổi vị trí đèn, không nhấc tàu và cũng không đẩy các đỉnh của mesh ra xa.",
         },
         {
-          title: "Lấy chín quyết định thay vì chín độ sâu trung bình",
-          explanation: "Cho chín texel trong một ô 3×3 bỏ phiếu.",
+          title: "So từng mẫu rồi lấy trung bình",
+          explanation:
+            "Lấy chín quyết định sáng/tối ở lân cận 3×3. Nếu chỉ ba mẫu nhìn thấy đèn, phần ánh sáng trực tiếp lấy hệ số 3/9. Trung bình chín độ sâu trước khi so là một thuật toán khác.",
         },
         {
-          title: "Cho hai cách nhìn dùng cùng shader",
-          explanation: "Phím F quyết định so một hay chín mẫu; ngoặc vuông thay bias.",
+          title: "Chỉnh bias mà không sửa chiều cao",
+          explanation:
+            "Tách phím chỉnh bias ra khỏi phím nâng tàu. Sau mỗi thay đổi hãy nhìn sát chỗ đáy tàu kê lên bệ, rồi mới nhìn đường viền xa bệ.",
         },
       ],
     },
     "p35-l06": {
       focus:
-        "Đổi chất liệu của căn phòng, thử gõ sai GLSL rồi sửa lại. Cửa chớp và hộp không được quay về vị trí ban đầu.",
+        "Giữ tàu đang lơ lửng, sửa shader ngay trong lúc chạy. Thử cố ý viết sai GLSL: ảnh cũ phải còn đó để bạn còn biết mình đang sửa điều gì.",
       expected:
-        "Bản sửa hợp lệ làm màu thay đổi; bản lỗi không làm mất hình hoặc reset camera. Sau khi sửa lại, generation tăng. Chỉ xoay lá hoặc nhấn H không tạo program mới.",
+        "Sửa GLSL hợp lệ làm ảnh đổi, sửa sai báo log mà ảnh cũ vẫn vẽ được; khi sửa đúng lại, ảnh cập nhật. Tàu, góc đèn và camera không bị đưa về trạng thái mặc định.",
       files: [
         "include/shader_application.hpp",
         "include/shader_files.hpp",
@@ -149,47 +162,52 @@ const learning = {
       ],
       steps: [
         {
-          title: "Tìm đúng cặp file để sửa",
-          explanation: "Mở thư mục in sau chữ Shaders trong terminal của bản work.",
-        },
-        {
-          title: "Thử, rồi mới đổi program",
+          title: "Đợi file được ghi xong",
           explanation:
-            "Lần theo RoomProgram::replace: compile từng stage, link, hỏi driver về các active uniform.",
+            "Một lần nhấn Save có thể cập nhật file qua nhiều bước. Gom chúng lại trước khi đọc; nếu không, thỉnh thoảng trình biên dịch gặp một shader mới ghi được một nửa.",
         },
         {
-          title: "Đừng biên dịch một file đang ghi dở",
-          explanation: "Editor có thể lưu bằng cách đổi tên file tạm.",
+          title: "Thử program mới mà vẫn giữ bản cũ",
+          explanation:
+            "Theo dõi thời điểm handle đang dùng được thay. Nếu ứng viên không link được hoặc có uniform sai kiểu, quay về vòng lặp vẽ bằng program cũ; không xóa program cũ ngay khi phát hiện file thay đổi.",
+        },
+        {
+          title: "Nối thao tác nạp vào vòng chạy",
+          explanation:
+            "Nạp lại từ thư mục shader mà target đang dùng. Người sửa `work/` phải sửa `work/shaders/stage.frag`, không sửa shader của `final/`. Phần giao diện cần báo lỗi đủ để lần về đúng file.",
         },
       ],
     },
     "p35-l07": {
       focus:
-        "Giữ cùng điểm trên sàn khi đổi camera hoặc di chuyển hộp. So ảnh thành phẩm với độ sâu phía đèn, vùng bị che và độ sáng Lambert.",
+        "Dùng chính mũi tàu làm mốc: đánh dấu chỗ tia từ đèn qua mũi chạm sàn, rồi đi vòng sang bên kia. So tọa độ trên sàn thay vì so hai pixel trên màn hình.",
       expected:
-        "V và M cho thấy dữ liệu khác nhau nhưng giải thích được cùng cảnh. Khép cửa làm dải sàn thử tối đi, di chuyển hộp làm điểm cũ sáng lại. Bản work đạt CTest và --verify; bạn nhận ra được ảnh nào chụp từ C++ và hình nào là mặt cắt Canvas.",
+        "Giữ đèn và tàu: mốc trên sàn và depth map không đổi, ảnh từ mắt thay đổi. Giữ camera mà kéo đèn: mốc bóng dịch sang chỗ khác. Có thể chạy bản cuối từ ZIP độc lập và lặp lại cả hai phép thử.",
       files: [
-        "include/room_drawing.hpp",
         "include/shader_application.hpp",
         "include/shader_input.hpp",
         "include/shader_overlay.hpp",
         "include/shader_renderer.hpp",
         "include/shader_validation.hpp",
-        "shaders/room.frag",
+        "include/shadow_stage.hpp",
+        "include/stage_drawing.hpp",
+        "shaders/stage.frag",
       ],
       steps: [
         {
-          title: "Đọc cùng cảnh theo ba câu hỏi",
-          explanation: "V xem độ sâu phía đèn.",
-        },
-        {
-          title: "Trở lại đúng điểm dưới bóng hộp",
+          title: "Tính mốc ngay trên sàn",
           explanation:
-            "Hàm kiểm đặt camera và trạng thái ban đầu, cho GPU vẽ cả căn phòng rồi đọc dữ liệu thật.",
+            "Dùng vị trí thế giới của mũi sau khi đã đặt tàu, không dùng số đo trong OBJ thô. Công thức áp dụng khi điểm nằm thấp hơn đèn; giới hạn độ nâng trong sân khấu giữ điều kiện ấy.",
         },
         {
-          title: "Hỏi cả lượt đèn lẫn lượt mắt",
-          explanation: "Đổi camera rồi chiếu lại điểm sàn lên ảnh mới.",
+          title: "Đọc lại dữ liệu của đèn",
+          explanation:
+            "Vẽ cùng trạng thái đèn và tàu ở hai góc camera. Đọc lại depth framebuffer, không phải chỉ đọc ảnh màu của cửa sổ: dữ liệu của lượt đèn phải không đổi.",
+        },
+        {
+          title: "Kiểm riêng chuyển động thật và đổi chỗ đứng",
+          explanation:
+            "Lấy cảnh tàu đã nâng làm mốc. Đầu tiên chỉ đổi camera; sau đó giữ camera và đổi đèn. Phép kiểm tốt phải phân biệt được trường hợp nào cần giữ nguyên kết quả và trường hợp nào phải làm bóng đổi. Bản kiểm GPU chọn thêm một mốc bên trong bóng thân tàu: ngay trên viền mũi, chỉ nửa pixel cũng có thể làm kết quả đổi.",
         },
       ],
     },

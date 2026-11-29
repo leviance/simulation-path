@@ -132,6 +132,7 @@
   margin-top: 0.3rem;
 }
 .comparisonGrid {
+  width: 100%;
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 0.75rem;

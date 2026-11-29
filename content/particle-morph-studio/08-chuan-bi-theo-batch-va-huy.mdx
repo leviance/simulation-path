@@ -1,36 +1,31 @@
 import { InteractiveLab } from "@/components/labs/interactive-lab";
+import { CourseWorkFile } from "@/components/voxel-work-file";
 
-# Đổi cấu hình mà không làm cửa sổ đứng lại
+# Dựng một cặp hình mới mà không làm đứng cửa sổ
 
-Thời gian gợi ý: đọc 20 phút, viết 35 phút, kiểm 15 phút.
+Thời gian gợi ý: 85 phút để đọc, thực hành và thử lại.
 
-## Ta cần giải quyết điều gì?
+## Vấn đề cần giải quyết
 
-Compute đã cập nhật được cả mảng. Nhưng khi đổi source, target hoặc seed, CPU còn phải dựng mesh/CDF, lấy mẫu và ghép điểm. Một shader nhanh không cứu được giao diện nếu preparation giữ main thread quá lâu.
-
-Ta không đưa toàn bộ công việc vào một lời gọi khổng lồ rồi hy vọng nút Cancel chen vào được. Cũng không đổi nhãn sang target mới trong khi vẫn vẽ buffer của yêu cầu trước. Từ checkpoint này, candidate tiến qua nhiều frame; ACTIVE cũ vẫn giữ nguyên cho đến khi có một bộ hoàn chỉnh.
+Bạn đang ngắm cánh Kestrel, gõ một số N lớn hơn rồi đổi ý. Nếu chương trình xóa ngay cảnh cũ, bạn chỉ còn nhìn một màn hình trống trong lúc đợi. Tệ hơn, một lần cấp phát thất bại có thể làm mất luôn cả cấu hình từng chạy tốt.
 
 ## Hiểu ý tưởng trước khi viết code
 
-Hãy phân biệt ba thứ:
+Phân biệt ba trạng thái. STAGED là những gì đang sửa trên bảng. Sau Apply, một candidate nhận bản sao của chúng và bắt đầu làm việc. ACTIVE vẫn là bộ đang vẽ. Có thể ví candidate như một tác phẩm đang ráp ở bàn bên: chưa lắp đủ, chưa được treo biển tên của nó lên cảnh trước mặt.
 
-- **STAGED:** các lựa chọn bạn đang sửa.
-- **Candidate:** bộ mẫu/buffer đang được chuẩn bị cho một generation cụ thể.
-- **ACTIVE:** dữ liệu đủ điều kiện để cập nhật và vẽ.
-
-Preparation có các pass lấy mẫu, tính mật độ, shuffle, xếp nguồn, xếp đích, ghi mapping. Mỗi lần advance xử lý tối đa 32.768 phần tử; upload nhận tối đa 4 MiB một lần. Chia batch không làm tổng công việc ít đi, nhưng trả quyền điều khiển về event loop giữa các phần.
+Chia công việc CPU thành lô hữu hạn và upload từng phần giúp vòng SDL quay lại nhận sự kiện. Đó là chia thời gian cho từng việc, không nhất thiết là tạo thêm luồng. Hủy chỉ bỏ candidate; không nhuộm nhãn ACTIVE theo các ô còn đang sửa.
 
 <InteractiveLab demo="particle-morph-studio" mode="generation" />
 
-Bật tạm dừng chuẩn bị, đổi seed rồi Áp dụng. Tiến một batch và nhìn cả nhãn candidate lẫn ACTIVE. Sau đó Hủy: hình và generation đang xem có được giữ nguyên không? Đừng dùng nút Pause timeline để suy ra preparation cũng phải ngừng; hai trạng thái phục vụ hai việc khác nhau.
+## Viết code từng bước
 
-## Bắt tay xây dựng
+### 1. Chụp cấu hình tại thời điểm bấm Apply
 
-### 1. Một yêu cầu mới thay candidate cũ, không thay ACTIVE
+Kiểm giới hạn, tạo một Preparation riêng với số generation mới, không sửa các mảng của ACTIVE. Người học có thể sửa tiếp ô seed: lần gõ tiếp theo không được âm thầm đi vào candidate đang chạy.
 
-Trong `PreparationSession::request`, validate và memory preflight đi trước allocation. Sau đó:
+{/* snippet include/morph_preparation.hpp#request-candidate */}
 
-```cpp title="include/morph_preparation.hpp — thay đúng phần chưa công bố"
+```cpp title="include/morph_preparation.hpp — Chụp cấu hình tại thời điểm bấm Apply"
 candidate_.reset();
 ready_.reset();
 candidate_ = std::make_unique<Preparation>(settings, ++generation_);
@@ -38,13 +33,13 @@ error_.clear();
 return true;
 ```
 
-Hủy candidate trước khi tạo bộ mới cũng giúp peak memory không vô tình chứa ACTIVE cộng hai candidate. `settings` được chép vào Prepared; về sau sửa STAGED không được sửa ngược cấu hình của job đang chạy.
+### 2. Mỗi khung hình chỉ làm thêm một lô
 
-Nếu input không hợp lệ, session hủy phần đang chuẩn bị và ghi lý do; `active_` không bị xóa. “Giữ last-good” không có nghĩa giả vờ Apply thành công.
+Lấy mẫu, lập cặp và upload là những bước khác nhau. Gọi advance một nhịp, rồi trả vòng lặp về cho SDL. Khi lô cuối đã xong, ready giữ dữ liệu đợi upload; nó vẫn chưa phải bộ đang hiển thị.
 
-### 2. Cho event loop gọi một batch
+{/* snippet include/morph_preparation.hpp#advance-batch */}
 
-```cpp title="include/morph_preparation.hpp — advance từ checkpoint 8"
+```cpp title="include/morph_preparation.hpp — Mỗi khung hình chỉ làm thêm một lô"
 void advance() {
     if (!candidate_ || ready_)
         return;
@@ -58,15 +53,13 @@ void advance() {
 }
 ```
 
-Ở các mốc nhỏ trước đó, session chạy tới xong trong setup. Mốc 8 bỏ vòng while ấy: main poll sự kiện, gọi `app.advance(dt)`, vẽ một frame, rồi mới quay lại. Counting sort cũng dùng cursor riêng cho từng pass; không giấu một sort O(N log N) lớn trong “batch cuối”.
+### 3. Chuyển cả dữ liệu và nhãn cùng lúc
 
-Job kiểm deadline 30 giây giữa các lượt. Bảng prefix có đúng 32³ ô và cũng có giới hạn. Nếu một driver giữ CPU bên trong một lệnh GL, các kiểm tra này không thể tự cắt lệnh ấy; lượt chạy tự động vẫn cần process watchdog ngoài app.
+Chỉ khi buffer cuối đã upload thành công mới thay GPU đang vẽ rồi nhận cả bộ CPU tương ứng. Nếu nhận hai phần ở khác frame, inspector có thể đọc ID từ seed mới còn màu trên hình lại thuộc seed cũ.
 
-### 3. Chốt cả CPU và GPU cùng generation
+{/* snippet include/morph_app.hpp#publish-generation */}
 
-CPU ready chưa có nghĩa GPU đã ready. `GpuParticles::uploadNext` tải lần lượt các mảng vào một bộ buffer riêng. Chỉ khi nó báo xong:
-
-```cpp title="include/morph_app.hpp — công bố sau chunk upload cuối"
+```cpp title="include/morph_app.hpp — Chuyển cả dữ liệu và nhãn cùng lúc"
 if (uploading_ && uploading_->uploadNext()) {
     if (session_.active())
         timeline.reset();
@@ -78,27 +71,33 @@ if (uploading_ && uploading_->uploadNext()) {
 }
 ```
 
-`session_.accept` chuyển đúng Prepared đã dùng để tạo bộ GPU này. Source/target/N/seed và nhãn ACTIVE chỉ đổi ở đây. Với yêu cầu thay thế, timeline về đầu và Pause; trước lúc ấy, bạn vẫn đang xem và điều khiển generation cũ.
+### Áp dụng vào mã của bạn
 
-## Chạy thử và quan sát
+Tách lượt làm việc ngắn khỏi vòng lặp làm tới khi xong, sau đó nâng giới hạn N của mốc này. Thử hủy khi còn đang lấy mẫu lẫn khi đã bắt đầu upload.
 
-Build `project_42_checkpoint_8`, chọn N lớn hơn rồi Enter. Trong lúc PREPARING, orbit và zoom. Sau đó đổi target và Enter lần nữa; job cũ không được xuất hiện dưới tên job mới. Nhấn X ở các phase khác nhau, cả lúc upload.
+<CourseWorkFile project="42" step={8} path="include/morph_preparation.hpp" />
 
-Thử input lỗi bằng cách đặt N ngoài miền trong bản thực hành hoặc dùng kiểm thuần `PreparationSession`. Không cần cố xin lượng RAM khổng lồ để tạo lỗi. Những test hiện có kiểm invalid request, cancel và giữ con trỏ ACTIVE, thay vì chỉ kiểm một thông báo trên panel.
+<CourseWorkFile project="42" step={8} path="include/morph_settings.hpp" />
 
-Phân biệt thời gian CPU thực làm việc với wall time của job qua nhiều frame. Vì còn chờ event loop và vẽ, preparation wall time có thể lớn hơn setup + sampling + matching. Không gọi khoảng chờ ấy là thuật toán lấy mẫu chậm.
+## Ghép các phần lại
 
-## Thử tạo lỗi
+Chạy ứng dụng, thay seed nhưng chưa Apply. Ghi seed và generation phía ACTIVE. Apply, xoay camera, rồi hủy khi còn thấy tiến độ. Lặp lại, lần này chờ hoàn tất. Hai lượt có cùng STAGED nhưng chỉ một lượt được làm đổi ACTIVE.
 
-Trong bản nhỏ, cập nhật nhãn ACTIVE ngay khi nhấn Enter nhưng hoãn swap buffer. Bạn sẽ có một thời điểm hình của sphere bị gọi là knot. Sau đó thử xóa `active_` ở đầu request: nút Cancel không còn bản nào để quay lại. Hai lỗi đều là lỗi công bố dữ liệu, không phải lỗi shader.
+```powershell
+cmake --build build-work --config Release --target project_42_work --parallel 1
+.\build-work\Release\project_42_work.exe --source shell --target kestrel --count 100003 --t 0.5
+```
 
-## Checklist hoàn thành
+## Thử làm sai để hiểu đúng
 
-- Các pass theo N và các chunk upload đều có giới hạn; camera dùng được giữa các batch.
-- Yêu cầu mới thay candidate cũ; input lỗi và cancel giữ ACTIVE đúng nhãn.
-- Không accept CPU trước khi GPU chứa đủ dữ liệu.
-- Có deadline trong app và watchdog cho chạy tự động; không hứa Cancel ngắt được một API driver đang treo.
+Thử nhập N ngoài miền hợp lệ, hoặc hủy ngay sau Apply. Đừng mô phỏng lỗi bằng cách xin một buffer khổng lồ ngoài giới hạn. Nếu đổi nhãn ACTIVE ngay khi Apply, hãy chỉ ra khoảnh khắc người xem được báo rằng đã thấy cảnh mới trong khi vẫn đang thấy cảnh cũ.
 
-## Hướng mở rộng
+## Tự kiểm tra kết quả
 
-Thêm thanh tiến độ theo từng phase thay vì một tỷ lệ giả gộp mọi việc. Nếu muốn một phần trăm tổng, cần biết chi phí các phase phụ thuộc N ra sao? Tiếp theo: [đọc đường đi và đo đúng công việc](/projects/particle-morph-studio/09-doc-duong-di-va-do-chi-phi).
+Tải thành công thay cả hình và nhãn đúng một lần; đầu vào sai hoặc hủy giữa chừng giữ tác phẩm gần nhất. Đổi Matching, t hoặc camera trên ACTIVE không khởi động lấy mẫu mới.
+
+## Bài tập mở rộng
+
+Apply seed A, lập tức sửa sang B rồi Apply lần nữa. Chụp lại số generation trước và sau. Cần so những giá trị nào để biết bạn không nhìn nhầm một candidate bị hủy?
+
+Bài tiếp theo: [Theo chân một hạt rồi đo đúng công việc làm chậm khung hình](/projects/particle-morph-studio/09-doc-duong-di-va-do-chi-phi).

@@ -2,22 +2,28 @@
 #include "commands.hpp"
 #include "layout.hpp"
 #include "pixels.hpp"
+#include "sluice_checks.hpp"
 #include "timing.hpp"
 #include "validation.hpp"
 #include <array>
 #include <iostream>
 #include <limits>
 #include <set>
+#include <string>
 #include <string_view>
 
 namespace {
 
 int failures = 0;
+std::set<std::string> reportedFailures;
 
 void check(bool condition, std::string_view description) {
     if (!condition) {
         ++failures;
-        std::cerr << "FAIL: " << description << '\n';
+        // Một luật sai có thể làm hỏng cả trăm tick. Báo từng nguyên nhân một lần để dễ tìm.
+        if (reportedFailures.emplace(description).second) {
+            std::cerr << "FAIL: " << description << '\n';
+        }
     }
 }
 
@@ -342,7 +348,9 @@ int main() {
     testPixelsAndLayout();
     testScaleAndReset();
     testCommandsAndOptions();
+    verification::checkSluiceWorkshop(check);
     if (failures != 0) {
+        std::cerr << failures << " failed checks across " << reportedFailures.size() << " distinct conditions\n";
         return EXIT_FAILURE;
     }
     std::cout << "P46 CPU checks passed; includes 512x320 x120 ticks and explicit order fixtures\n";

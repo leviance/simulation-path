@@ -1,4 +1,5 @@
 "use client";
+import { LabControls } from "@/components/labs/lab-controls";
 import {
   useCallback,
   useEffect,
@@ -236,7 +237,7 @@ function Workbench({ mode }: { mode?: InteractiveLabMode }) {
         : "";
   return (
     <div className="lab-body">
-      <div className="lab-controls">
+      <LabControls>
         {stage >= 6 && (
           <label>
             Kéo chuột
@@ -337,23 +338,23 @@ function Workbench({ mode }: { mode?: InteractiveLabMode }) {
         <button type="button" onClick={reset}>
           Đặt lại
         </button>
-      </div>
-      {scene.debug && (
-        <label>
-          Tam giác đang xem
-          <select
-            aria-label="Face đang theo dõi"
-            value={scene.selectedFace}
-            onChange={(e) => change({ ...current.current, selectedFace: Number(e.target.value) })}
-          >
-            {frame.faces.map((f) => (
-              <option key={f.index} value={f.index}>
-                {f.index} · {faceNames[f.side]}
-              </option>
-            ))}
-          </select>
-        </label>
-      )}
+        {scene.debug && (
+          <label>
+            Tam giác đang xem
+            <select
+              aria-label="Face đang theo dõi"
+              value={scene.selectedFace}
+              onChange={(e) => change({ ...current.current, selectedFace: Number(e.target.value) })}
+            >
+              {frame.faces.map((f) => (
+                <option key={f.index} value={f.index}>
+                  {f.index} · {faceNames[f.side]}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+      </LabControls>
       <canvas
         ref={canvasRef}
         className="lab-canvas"

@@ -1,3 +1,4 @@
+import { LabControls } from "@/components/labs/lab-controls";
 import type { Vec3 } from "@/lib/labs/ray-intersections";
 
 export function TranslationControls({
@@ -10,8 +11,7 @@ export function TranslationControls({
   move: (delta: Vec3) => void;
 }) {
   return (
-    <fieldset className="lab-controls" disabled={disabled}>
-      <legend>{label} — mỗi lần 0,1 đơn vị world</legend>
+    <LabControls title={label + " — mỗi lần 0,1 đơn vị world"} disabled={disabled}>
       {(["x", "y", "z"] as const).flatMap((axis) =>
         [-1, 1].map((sign) => (
           <button
@@ -25,6 +25,6 @@ export function TranslationControls({
           </button>
         )),
       )}
-    </fieldset>
+    </LabControls>
   );
 }

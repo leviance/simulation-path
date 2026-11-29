@@ -1,57 +1,58 @@
 import { InteractiveLab } from "@/components/labs/interactive-lab";
+import { CourseWorkFile } from "@/components/voxel-work-file";
 
-# Ghép điểm thế nào để chuyển động bớt rối?
+# Cùng hai hình ở hai đầu, khác hẳn ở giữa
 
-Thời gian gợi ý: đọc 20 phút, viết 40 phút, kiểm 15 phút.
+Thời gian gợi ý: 65 phút để đọc, thực hành và thử lại.
 
-## Ta cần giải quyết điều gì?
+## Vấn đề cần giải quyết
 
-Nguồn và đích đã được lấy mẫu đúng. Nhưng ở giữa lượt morph, hình vẫn có thể co thành một cục đặc rồi mới mở ra. Không phải sampler tự nhiên hỏng ở `t=0.5`: hai đầu vẫn đúng, còn đường đi phụ thuộc vào **điểm nguồn nào được ghép với điểm đích nào**.
-
-Ta sẽ chuẩn bị hai mapping cho cùng một bộ mẫu. A/B chỉ đổi mapping đang đọc; không thay N, seed hay vị trí nguồn/đích. Nhờ vậy khác biệt nhìn thấy thực sự đến từ correspondence.
+Tới cuối hành trình, cả hai chế độ đều vẽ đúng chiếc tàu. Vậy vì sao ở giữa một chế độ thành đám điểm khó đọc, còn chế độ kia giữ được vài đường cong? Câu trả lời không nằm ở việc rải thêm hạt: nó nằm trong địa chỉ đích của từng ID.
 
 ## Hiểu ý tưởng trước khi viết code
 
-Một mapping hợp lệ là permutation của `0..N-1`. Mỗi nguồn chọn một đích và mỗi đích được dùng đúng một lần. Đừng chọn riêng một số ngẫu nhiên cho từng nguồn: cách đó có thể bỏ sót vài đích và dùng lặp vài đích khác.
+Hình dung ba vị trí đích đánh số 0, 1, 2. Danh sách `[2,0,1]` cho mỗi ID đúng một chỗ tới; danh sách `[2,2,1]` bỏ trống đích 0. Vì vậy ta xáo một danh sách có đủ các ID, không bốc đích độc lập cho từng hạt. Đây là [phép ghép điểm](/glossary#morph-correspondence).
 
-Random dùng Fisher–Yates để xáo các ID. Spatial làm việc khác: xếp nguồn và đích theo vị trí, rồi ghép các phần tử cùng hạng. Ta dùng hộp `[-3.5,3.5]` trên mỗi trục, chia thành 32 ô và xen kẽ 5 bit tọa độ để có Morton key.
+Để thử cách ít rối hơn, xếp mỗi tập theo vùng trong không gian, rồi ghép phần tử thứ k ở hai danh sách. Lân cận thường gần nhau trong thứ tự này, nhưng không phải luôn luôn; ranh giới ô vẫn có thể làm đường đi nhảy xa.
 
-Morton order thường giữ được tính gần nhau ở mức ô, nhưng vẫn có bước nhảy. Hình có thể xuất hiện các mảng đứt trong lúc biến đổi. Ta không đang giải bài toán ghép có tổng quãng đường nhỏ nhất, cũng không bảo đảm mesh trung gian giữ topology.
+Có hai hệ tọa độ cần phân biệt. Khi xếp thứ tự, trừ vị trí trạm để ô lưới mô tả *chỗ trên vật*. Khi đưa hạt lên màn hình và đo AVG CHORD, dùng *vị trí trong cảnh*, kể cả khoảng cách giữa hai trạm. Hai giá trị trung bình có thể rất gần nhau: mục tiêu của Spatial là thử một cách ghép dễ đọc hơn, không hứa giảm mạnh quãng đường.
 
 <InteractiveLab demo="particle-morph-studio" mode="matching" />
 
-Giữ `t` ở khoảng 0,5–0,7 và đổi random/spatial. Kiểm generation không thay đổi. So cả hình, các đường nối mẫu và độ dài đoạn nối trung bình; một con số nhỏ hơn không tự chứng minh chuyển động đẹp hơn ở mọi thời điểm.
+## Viết code từng bước
 
-## Bắt tay xây dựng
+### 1. Xáo cả danh sách, không bốc trùng đích
 
-### 1. Xáo ID thay vì rút đích có hoàn lại
+Mỗi bước Fisher–Yates chỉ đổi chỗ hai ID trong hoán vị đang có. Không xóa hay thêm ID nào. Dùng một RNG khác với hai RNG lấy mẫu để thao tác A/B không làm đổi vị trí nguồn hoặc đích.
 
-`mapping[id].random` ban đầu bằng `id`. Pass shuffle đổi chỗ hai giá trị trong mảng:
+{/* snippet include/morph_preparation.hpp#shuffle-ids */}
 
-```cpp title="include/morph_preparation.hpp — một phần của Fisher–Yates"
+```cpp title="include/morph_preparation.hpp — Xáo cả danh sách, không bốc trùng đích"
 const std::uint32_t other = shuffleRandom_.index(static_cast<std::uint32_t>(cursor_ + 1));
 std::swap(output_->mapping[cursor_].random, output_->mapping[other].random);
 --cursor_;
 ```
 
-`cursor_` đi từ N−1 về 1. `Random::index` trả một số trong `[0,cursor_]`; nó dùng rejection cho phần dư thay vì mặc định mọi phép modulo đều cho xác suất đều. Đổi chỗ không thể tạo thêm hoặc làm mất ID.
+### 2. Tìm ô của mỗi điểm
 
-### 2. Biến vị trí thành key có giới hạn
+Lượng tử hóa mỗi trục thành 32 ô. Việc chặn giá trị ở mép là cần thiết: một điểm đúng biên trên không được thành ô thứ 33. Hai hình phải được đặt trong cùng hệ tọa độ trước khi so thứ tự.
 
-Mở `spatial_order.hpp`. Phần lượng tử hóa được tách thành một hàm bình thường để có thể tự thế số:
+{/* snippet include/spatial_order.hpp#grid-cell */}
 
-```cpp title="include/spatial_order.hpp — một trục thành ô 0 tới 31"
+```cpp title="include/spatial_order.hpp — Tìm ô của mỗi điểm"
 inline std::uint32_t quantizeAxis(double value) {
     const double normalized = std::clamp((value + 3.5) / 7.0, 0.0, 1.0);
     return static_cast<std::uint32_t>(std::min(31.0, std::floor(normalized * 32.0)));
 }
 ```
 
-Ở mép trên, `normalized=1` phải về ô 31, không tạo ô 32 ngoài bảng. Các mesh cấp sẵn nằm trong hộp này. Nếu thay bằng một mesh lớn hơn, hãy công bố việc chuẩn hóa hoặc đổi hộp; clamp không phải cách tự động bảo toàn mọi khoảng cách ngoài miền.
+### 3. Gài các bit tạo một khóa Morton
 
-`spread5` đặt các bit vào vị trí cách nhau ba bước:
+Đọc `spread5` với một giá trị rất nhỏ, chẳng hạn 3. Các bit ban đầu được tách chỗ để sau đó gài bit X, Y, Z vào giữa nhau. Ta xếp theo khóa của ô chứ không tính khoảng cách từ mỗi hạt tới tất cả hạt còn lại.
 
-```cpp title="include/spatial_order.hpp — xen kẽ bit cho Morton key"
+{/* snippet include/spatial_order.hpp#morton-bits */}
+
+```cpp title="include/spatial_order.hpp — Gài các bit tạo một khóa Morton"
 inline std::uint32_t spread5(std::uint32_t value) {
     std::uint32_t result = 0;
     for (std::uint32_t bit = 0; bit < 5; ++bit)
@@ -60,38 +61,52 @@ inline std::uint32_t spread5(std::uint32_t value) {
 }
 ```
 
-`spatialKey` ghép X ở các bit 0,3,6…, Y dịch thêm 1 bit, Z dịch thêm 2 bit. Có `32³=32768` key khả dĩ, vì vậy ta dùng counting sort hữu hạn thay cho một lời gọi sort khó chia nhỏ.
+### 4. Nối cùng hạng nhưng viết về đúng ID
 
-### 3. Ghép cùng hạng, ghi về đúng nguồn
+`cursor_` lúc này là thứ hạng trong danh sách đã xếp. Trước khi ghi, tìm lại ID nguồn ở hạng đó. Ghi nhầm trực tiếp vào slot `cursor_` vẫn có thể vẽ được hai hình ở hai đầu, nhưng các đường ở giữa sẽ đi sai.
 
-`SpatialOrder` đi qua ba bước: đếm số ID trong mỗi ô, prefix sum để biết ô bắt đầu ở đâu, rồi scatter. Các ID được đi theo thứ tự tăng nên việc phá hòa trong cùng ô ổn định.
+{/* snippet include/morph_preparation.hpp#mate-ranks */}
 
-```cpp title="include/morph_preparation.hpp — đưa kết quả xếp hạng về mapping"
+```cpp title="include/morph_preparation.hpp — Nối cùng hạng nhưng viết về đúng ID"
 const auto id = sourceOrder_.order()[cursor_];
 output_->mapping[id].spatial = targetOrder_.order()[cursor_];
+const Vec3 origin = xyz(output_->source[id]);
+const Mapping pair = output_->mapping[id];
+output_->meanRandomChord += length(xyz(output_->target[pair.random]) - origin);
+output_->meanSpatialChord += length(xyz(output_->target[pair.spatial]) - origin);
 ```
 
-Đây là chỗ dễ đảo nhầm ý nghĩa: `cursor_` là **hạng sau khi xếp**, còn `id` là **ID nguồn ban đầu**. Mảng source không bị reorder. Khi vẽ một nguồn, `positionAt` dùng ID ấy đọc `mapping.spatial` và đi tới đúng target.
+### Áp dụng vào mã của bạn
 
-## Chạy thử và quan sát
+Làm việc trên mảng mapping khi chuẩn bị, không trong vòng lặp vẽ. Sau đó để renderer và nút đổi matching cùng đọc mapping đang chọn; nếu chỉ đổi nhãn, hai hình ở giữa sẽ không khác.
 
-Build `project_42_checkpoint_4`. Home/End phải cho đúng hai bộ điểm ở cả A lẫn B; chỉ ở giữa đường mới thấy phép ghép tác động tới hình. Nhấn M nhiều lần khi Pause: generation, N và seed giữ nguyên.
+<CourseWorkFile project="42" step={4} path="include/morph_app.hpp" />
 
-Chạy tests. Ngoài kiểm mỗi mapping có đủ `N` ID, fixture spatial còn dùng một bộ điểm có quan hệ đã biết rồi đảo thứ tự ở đích. Nó kiểm key tăng, ID không mất và kết quả tốt hơn random trên **fixture ấy**. Không lấy test này làm lời hứa spatial luôn thắng cho mọi cặp hình.
+<CourseWorkFile project="42" step={4} path="include/morph_panel.hpp" />
 
-Ở mức hiện tại N còn nhỏ, preparation có thể hoàn tất trong một lượt setup. Các pass đã có cursor/batch; Bài 8 sẽ nối chúng thành công việc chạy qua nhiều frame.
+<CourseWorkFile project="42" step={4} path="include/morph_preparation.hpp" />
 
-## Thử tạo lỗi
+<CourseWorkFile project="42" step={4} path="include/morph_renderer.hpp" />
 
-Trong bản thực hành, ghi kết quả vào `mapping[cursor_]` thay vì `mapping[id]`. Hai đầu vẫn có thể trông đúng vì target còn được dùng đủ một lần, nhưng phép ghép không còn tương ứng với thứ tự nguồn đã xếp. Kiểm độ dài đoạn nối và một ID cụ thể sẽ phát hiện điều mà chỉ nhìn endpoints dễ bỏ qua.
+## Ghép các phần lại
 
-## Checklist hoàn thành
+Giữ t ở giữa, Pause rồi so Random với Spatial. Trên Canvas, bật một nhóm đường đi để nhìn được hạt nào phải băng ngang qua hình. Đưa timeline về đầu, rồi tới cuối: đường đi thay đổi, nhưng bộ vị trí ở mỗi đầu phải như cũ.
 
-- Random và spatial đều dùng mỗi target ID đúng một lần.
-- A/B không sinh lại sample; source ID và generation giữ nguyên.
-- Key nằm trong `0..32767`; ID trong cùng ô giữ thứ tự ổn định.
-- Nêu được giới hạn ô thô và bước nhảy Morton; không gọi thuật toán là optimal transport.
+```powershell
+cmake --build build-work --config Release --target project_42_work --parallel 1
+.\build-work\Release\project_42_work.exe --source shell --target kestrel --count 4096 --t 0.5
+```
 
-## Hướng mở rộng
+## Thử làm sai để hiểu đúng
 
-Thử ghép hai bộ lấy mẫu từ cùng hình sphere để có đối chứng dễ hiểu. Sau đó đổi sang knot và tìm một vùng trung gian bị đứt. Có phải giảm tổng khoảng cách là đủ để loại hiện tượng này? Tiếp theo: [thêm model time, easing và đường cong](/projects/particle-morph-studio/05-model-time-easing-va-duong-cong).
+Cho từng nguồn bốc đại một đích với hoàn lại. Khi hai ID cùng tới một chỗ thì hình cuối dày bất thường, còn đích không ai tới thành lỗ. Hãy kiểm số **địa chỉ đích duy nhất** chứ không chỉ kiểm số lần vẽ.
+
+## Tự kiểm tra kết quả
+
+Hai mapping đều là hoán vị của đủ N ID. Tại một t giữa đường, A/B đổi đường đi mà generation và seed đứng yên. Spatial là cách ghép hữu hạn, không phải optimal transport và không hứa đẹp hơn ở mọi cặp mesh.
+
+## Bài tập mở rộng
+
+Chọn xuyến và nút thắt, tìm một ID vẫn đi khá xa trong Spatial. Nhìn tọa độ ở hai hình để giải thích vì sao ghép cùng thứ hạng không đồng nghĩa với chọn điểm gần nhất.
+
+Bài tiếp theo: [Để từng hạt rời vỏ ốc, không kéo cả mảng đi](/projects/particle-morph-studio/05-model-time-easing-va-duong-cong).

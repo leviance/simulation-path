@@ -9,6 +9,7 @@ namespace morph {
 struct RenderPoint {
     Vec4 position;
     Vec4 path;
+    std::array<float, 4> inks{};
 };
 struct View {
 #if LAB_CHECKPOINT >= 4
@@ -44,8 +45,10 @@ class Renderer {
         gl_.BindBuffer(GL_ARRAY_BUFFER, pointsBuffer_);
         gl_.VertexAttribPointer(0, 4, GL_FLOAT, GL_FALSE, sizeof(RenderPoint), nullptr);
         gl_.VertexAttribPointer(1, 4, GL_FLOAT, GL_FALSE, sizeof(RenderPoint), reinterpret_cast<void *>(sizeof(Vec4)));
+        gl_.VertexAttribPointer(2, 4, GL_FLOAT, GL_FALSE, sizeof(RenderPoint), reinterpret_cast<void *>(2 * sizeof(Vec4)));
         gl_.EnableVertexAttribArray(0);
         gl_.EnableVertexAttribArray(1);
+        gl_.EnableVertexAttribArray(2);
 #endif
         gl_.BindVertexArray(lineVao_);
         gl_.BindBuffer(GL_ARRAY_BUFFER, lineBuffer_);
@@ -66,7 +69,15 @@ class Renderer {
         points.reserve(data.settings.count);
         for (std::uint32_t id = 0; id < data.settings.count; ++id) {
             const Vec4 position = pack(positionAt(data, id, t, view.matching, view.easing, view.path), static_cast<float>(id));
-            points.push_back({position, data.path[id]});
+            auto paired = data.mapping[id].random;
+            if (view.matching == Matching::spatial)
+                paired = data.mapping[id].spatial;
+            double local = t;
+#if LAB_CHECKPOINT >= 5
+            if (view.path == Path::flow)
+                local = flowPhase(t, id, xyz(data.source[id]) - sourceStation);
+#endif
+            points.push_back({position, data.path[id], {data.source[id].w, data.target[paired].w, static_cast<float>(paired), static_cast<float>(local)}});
         }
         gl_.BindBuffer(GL_ARRAY_BUFFER, pointsBuffer_);
         gl_.BufferData(GL_ARRAY_BUFFER, static_cast<GLsizeiptr>(points.size() * sizeof(RenderPoint)), points.data(), GL_DYNAMIC_DRAW);
@@ -79,29 +90,50 @@ class Renderer {
     void scene(const Prepared *data, const GpuParticles *gpu, double t, const View &view, const OrbitCamera &camera, int width, int height) {
         drawn_ = 0;
         gl_.Viewport(0, 0, width, height);
+        gl_.Disable(GL_DEPTH_TEST);
+        gl_.Disable(GL_BLEND);
+        // Nền xanh mực sáng nhẹ ở tâm; tất cả điểm hạt nhìn thấy vẫn là mẫu thật.
+        static const auto backdrop = [] {
+            const Vec3 edge{0.028, 0.054, 0.092};
+            const Vec3 center{0.075, 0.123, 0.166};
+            const std::array<Vec3, 5> corners{{{-1, -1, 0}, {1, -1, 0}, {1, 1, 0}, {-1, 1, 0}, {-1, -1, 0}}};
+            std::vector<LineVertex> fill;
+            for (std::size_t index = 0; index < 4; ++index) {
+                fill.push_back(lineVertex({0, 0.05, 0}, center));
+                fill.push_back(lineVertex(corners[index], edge));
+                fill.push_back(lineVertex(corners[index + 1], edge));
+            }
+            return fill;
+        }();
+        constexpr Mat4 screen{1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
+        drawLines(backdrop, screen, GL_TRIANGLES);
         gl_.Enable(GL_DEPTH_TEST);
         gl_.Disable(GL_BLEND);
         const Mat4 transform = camera.viewProjection(static_cast<double>(width) / std::max(1, height));
         std::vector<LineVertex> guides;
         if (view.grid) {
-            for (int step = -16; step <= 16; ++step) {
-                const double value = step * 0.4;
-                Vec3 tint{0.070, 0.105, 0.14};
-                if (step == 0)
-                    tint = {0.12, 0.22, 0.26};
-                guides.push_back(lineVertex({value, -2.15, -6.4}, tint));
-                guides.push_back(lineVertex({value, -2.15, 6.4}, tint));
-                guides.push_back(lineVertex({-6.4, -2.15, value}, tint));
-                guides.push_back(lineVertex({6.4, -2.15, value}, tint));
+            // Hai vạch ngắn đánh dấu hai trạm trên bàn. Không dùng vòng lớn cắt mép hình.
+            const Vec3 tint{0.15, 0.24, 0.30};
+            for (const Vec3 station : {sourceStation, targetStation}) {
+                const Vec3 floor = station + Vec3{0.0, -1.74, 0.0};
+                guides.push_back(lineVertex(floor - benchRight * 0.49, tint));
+                guides.push_back(lineVertex(floor + benchRight * 0.49, tint));
+                for (int tick = -2; tick <= 2; ++tick) {
+                    const Vec3 foot = floor + benchRight * (tick * 0.22);
+                    guides.push_back(lineVertex(foot, tint));
+                    guides.push_back(lineVertex(foot + Vec3{0.0, 0.05, 0.0}, tint));
+                }
             }
         }
 #if LAB_CHECKPOINT >= 9
         if (data && view.paths) {
             const std::uint32_t subset = std::min(32U, data->settings.count);
             for (std::uint32_t item = 0; item < subset; ++item) {
+                // [snippet path-subset]
                 std::uint32_t id = 0;
                 if (subset > 1)
                     id = static_cast<std::uint32_t>(static_cast<std::uint64_t>(item) * (data->settings.count - 1) / (subset - 1));
+                // [/snippet path-subset]
                 for (int segment = 0; segment < 16; ++segment) {
                     guides.push_back(lineVertex(positionAt(*data, id, segment / 16.0, view.matching, view.easing, view.path), {0.12, 0.31, 0.37}));
                     guides.push_back(lineVertex(positionAt(*data, id, (segment + 1) / 16.0, view.matching, view.easing, view.path), {0.38, 0.28, 0.15}));
@@ -115,19 +147,26 @@ class Renderer {
         points_.use();
         gl_.UniformMatrix4fv(points_.uniform("transform"), 1, GL_FALSE, transform.data());
         gl_.Uniform1f(points_.uniform("viewportHeight"), static_cast<float>(height));
-        gl_.Uniform1f(points_.uniform("pointScale"), view.pointScale);
+        const float footprint = std::clamp(std::sqrt(8192.0F / static_cast<float>(data->settings.count)), 0.52F, 2.5F);
+        gl_.Uniform1f(points_.uniform("pointScale"), view.pointScale * footprint);
+#if LAB_CHECKPOINT >= 6
         gl_.Uniform1f(points_.uniform("phase"), static_cast<float>(t));
+#endif
         gl_.Uniform1i(points_.uniform("heatmap"), static_cast<int>(view.heatmap));
 #if LAB_CHECKPOINT >= 6
         if (!gpu)
             throw std::logic_error("SSBO renderer has no ACTIVE generation");
         gpu->bind();
+        gl_.Uniform1i(points_.uniform("matchingMode"), static_cast<int>(view.matching));
+        gl_.Uniform1i(points_.uniform("pathMode"), static_cast<int>(view.path));
 #else
         (void)gpu;
 #endif
         gl_.BindVertexArray(pointsVao_);
+        // [snippet draw-count]
         gl_.DrawArrays(GL_POINTS, 0, static_cast<GLsizei>(data->settings.count));
         drawn_ = data->settings.count;
+        // [/snippet draw-count]
     }
     void overlay(const std::vector<LineVertex> &vertices, int width, int height) {
         gl_.Viewport(0, 0, width, height);

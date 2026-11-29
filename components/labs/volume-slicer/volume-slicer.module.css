@@ -52,19 +52,6 @@
 .onlySlices .slices {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
 }
-.sliders {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 0.875rem;
-  margin: 1rem 0;
-}
-.sliders label {
-  display: grid;
-  gap: 0.5rem;
-}
-.sliders input {
-  width: 100%;
-}
 .status,
 .probe,
 .hint,
@@ -117,9 +104,6 @@
   }
 }
 @media (max-width: 600px) {
-  .sliders {
-    grid-template-columns: minmax(0, 1fr);
-  }
   .sceneCanvas {
     height: 340px;
   }

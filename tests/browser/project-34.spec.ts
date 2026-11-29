@@ -32,8 +32,19 @@ test("P34 Canvas keeps pose across backend switches, orbit, pan, zoom, reset and
   await page.goto(finalRoute);
   const canvas = page.locator("canvas[aria-label^='Model viewer OBJ']");
   await canvas.scrollIntoViewIfNeeded();
-  await page.getByRole("combobox", { name: "Model", exact: true }).selectOption("1");
-  await expect(page.getByText("faceted-sphere ·", { exact: false })).toBeVisible();
+  // A cold Vite transform may finish after the server-rendered controls are visible.
+  await expect(canvas).toHaveAttribute("data-rendered", "true", { timeout: 15_000 });
+  const meshSelect = page.getByRole("combobox", { name: "Model", exact: true });
+  const meshReadout = page.getByText("Indexed mesh", { exact: true }).locator("..").locator("dd");
+  await expect(meshReadout).toHaveText(/Kestrel · \d+ vertices · 102 tam giác/);
+  const shipFrame = await canvas.evaluate((node) => (node as HTMLCanvasElement).toDataURL());
+  await meshSelect.selectOption("2");
+  await expect(meshReadout).toHaveText(/cube \(fixture\) · 24 vertices · 12 tam giác/);
+  await meshSelect.selectOption("1");
+  await expect(meshReadout).toHaveText(/faceted-sphere · \d+ vertices · 2976 tam giác/);
+  await expect
+    .poll(() => canvas.evaluate((node) => (node as HTMLCanvasElement).toDataURL()))
+    .not.toBe(shipFrame);
   const pose = page.getByText("Tư thế chung", { exact: true }).locator("..").locator("dd");
   const original = await pose.innerText();
   await canvas.focus();

@@ -6,7 +6,7 @@ namespace atom {
 
 struct ProbeSettings {
     int clipAxis{-1};
-    float clipOffset{};
+    float clipOffset{}, sliceHalfWidth{-1};
     Vec3 center{};
     float radius{2};
 };
@@ -104,6 +104,7 @@ class GpuProbe {
         if (settings_.clipAxis == 2)
             normal.z = 1;
         gl_.Uniform1i(program_.uniform("clipEnabled"), settings_.clipAxis >= 0);
+        gl_.Uniform1f(program_.uniform("sliceHalfWidth"), settings_.sliceHalfWidth);
         gl_.Uniform4f(program_.uniform("clipPlane"), normal.x, normal.y, normal.z, settings_.clipOffset);
         gl_.Uniform4f(program_.uniform("regionSphere"), settings_.center.x, settings_.center.y, settings_.center.z, settings_.radius);
         gl_.BeginQuery(GL_TIME_ELAPSED, query_);

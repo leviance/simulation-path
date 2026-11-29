@@ -1,4 +1,5 @@
 "use client";
+import { LabControls } from "@/components/labs/lab-controls";
 import { presets, type Layer, type Potential, type Preset } from "@/lib/labs/wind-map/model";
 import type { WindSession } from "@/lib/labs/wind-map/session";
 
@@ -21,7 +22,7 @@ export function WindControls({
 }) {
   const stage = app.stage;
   return (
-    <div className="lab-controls">
+    <LabControls>
       <label>
         Trường mẫu{" "}
         <select
@@ -194,6 +195,6 @@ export function WindControls({
           Kiểm chứng trường chuẩn
         </button>
       )}
-    </div>
+    </LabControls>
   );
 }

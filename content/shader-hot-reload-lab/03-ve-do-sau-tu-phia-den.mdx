@@ -1,0 +1,115 @@
+import { CourseWorkFile } from "@/components/voxel-work-file";
+import { InteractiveLab } from "@/components/labs/interactive-lab";
+
+# Đứng vào chỗ của đèn
+
+## Vấn đề cần giải quyết
+
+Nhìn qua kính buồng lái từ phía khán giả không giúp ta biết đèn có chiếu tới ô sàn sau cánh hay không. Hãy tạm rời chỗ đứng và nhìn từ chính bóng đèn. Ở mỗi hướng, ta chỉ cần biết **vật đầu tiên** tia sáng gặp.
+
+## Hiểu ý tưởng trước khi viết code
+
+Cách làm giống Z-buffer ở Project 17. Khác ở chỗ camera của lượt này là đèn và ta giữ ảnh độ sâu lại cho lượt vẽ sau. Đèn ở một vị trí hữu hạn: càng xa đèn, một ô trên bản đồ càng phủ vùng rộng. Vì vậy dùng phép chiếu phối cảnh nhìn vào sân khấu, không dùng phép chiếu trực giao của Mặt Trời. Đây là một đèn sân khấu, không phải đèn soi mọi hướng.
+
+<InteractiveLab demo="shader-hot-reload" mode="stage-depth" />
+
+## Viết code từng bước
+
+### Bước 1. Đặt góc nhìn tại nguồn sáng
+
+Tạo `view` từ vị trí đèn hướng vào giữa sân khấu. Ghép với phép chiếu vuông ứng với texture vuông. Hàm này không nhận yaw, pitch hay zoom của người xem làm đầu vào cho phép tính.
+
+{/* snippet include/shadow_stage.hpp#light-view */}
+
+```cpp title="include/shadow_stage.hpp — Đặt góc nhìn tại nguồn sáng"
+inline Mat4 lightVP(const StageState& state) {
+    const Mat4 view = lookAt(lampPosition(state), {0, 0.30F, 0});
+    return mul(perspective(78.0F, 1.0F, 1.30F, 15.0F), view);
+}
+```
+
+<CourseWorkFile project="35" step={3} path="include/shadow_stage.hpp" />
+
+### Bước 2. Gắn texture độ sâu vào framebuffer
+
+Cần dữ liệu đọc lại được trong shader, nên dùng depth texture thay vì chỉ lấy depth buffer của cửa sổ. Kiểm framebuffer đã đầy đủ trước khi thử tìm lỗi ở model hoặc camera.
+
+{/* snippet include/shadow_target.hpp#depth-target */}
+
+```cpp title="include/shadow_target.hpp — Gắn texture độ sâu vào framebuffer"
+gl.GenTextures(1, &texture);
+gl.BindTexture(GL_TEXTURE_2D, texture);
+gl.TexImage2D(GL_TEXTURE_2D, 0, GL_DEPTH_COMPONENT24, side, side, 0, GL_DEPTH_COMPONENT, GL_FLOAT, nullptr);
+gl.TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+gl.TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+gl.TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+gl.TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+gl.GenFramebuffers(1, &fbo);
+gl.BindFramebuffer(GL_FRAMEBUFFER, fbo);
+gl.FramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, texture, 0);
+gl.DrawBuffer(GL_NONE);
+gl.ReadBuffer(GL_NONE);
+const GLenum status = gl.CheckFramebufferStatus(GL_FRAMEBUFFER);
+gl.BindFramebuffer(GL_FRAMEBUFFER, 0);
+```
+
+<CourseWorkFile project="35" step={3} path="include/shadow_target.hpp" />
+
+### Bước 3. Vẽ lại đúng các mặt từ phía đèn
+
+Chuyển sang framebuffer và viewport của shadow map; xóa độ sâu cũ trước khi vẽ. Dùng lại model của tàu ở bài trước. Nếu chỉ vẽ sàn hoặc quên độ nâng, bản đồ vẫn có dữ liệu nhưng không thể cho bóng đúng.
+
+{/* snippet include/stage_drawing.hpp#shadow-pass */}
+
+```cpp title="include/stage_drawing.hpp — Vẽ lại đúng các mặt từ phía đèn"
+gl.BindFramebuffer(GL_FRAMEBUFFER, shadow.fbo);
+gl.Viewport(0, 0, ShadowTarget::side, ShadowTarget::side);
+gl.Enable(GL_DEPTH_TEST);
+gl.Clear(GL_DEPTH_BUFFER_BIT);
+gl.UseProgram(shadow.writer);
+gl.UniformMatrix4fv(shadow.light, 1, GL_FALSE, light.m.data());
+gl.BindVertexArray(vao);
+for (const Piece& part : parts) {
+    if (!part.castsShadow)
+        continue;
+    gl.UniformMatrix4fv(shadow.model, 1, GL_FALSE, part.model.m.data());
+    gl.DrawArrays(GL_TRIANGLES, part.geometry.first, part.geometry.count);
+}
+```
+
+<CourseWorkFile project="35" step={3} path="include/stage_drawing.hpp" />
+
+### Nối vào chương trình đang viết
+
+Các tệp sau nối phần vừa viết với vòng lặp, điều khiển hoặc shader của checkpoint này. Mở từng tệp để xem đúng dòng cần sửa trong `work/`.
+
+<CourseWorkFile project="35" step={3} path="include/shader_application.hpp" />
+
+<CourseWorkFile project="35" step={3} path="include/shader_input.hpp" />
+
+<CourseWorkFile project="35" step={3} path="shaders/depth.frag" />
+
+<CourseWorkFile project="35" step={3} path="shaders/depth.vert" />
+
+## Ghép các phần lại
+
+Ở checkpoint 3, dùng V để xem độ sâu. Nếu ảnh chỉ có một màu, kiểm framebuffer, khoảng near/far và việc khôi phục viewport trước khi đổi hệ số sáng. Chỗ trống và chỗ có vật che phải phân biệt được.
+
+```sh title="Terminal — chạy mã của bạn trong work/"
+cmake --build build-work --config Release --target project_35_work --parallel 1
+.\build-work\Release\project_35_work.exe
+```
+
+## Thử làm sai để hiểu đúng
+
+Tạm thay ma trận của đèn bằng ma trận người xem. Đứng im có thể tưởng là đúng; vừa đổi góc nhìn thì dữ liệu lẽ ra thuộc về đèn cũng trượt theo. Bỏ thay đổi để trả ảnh này về đúng chủ của nó.
+
+## Tự kiểm tra kết quả
+
+Xem được vùng trống lẫn hình tàu trong chế độ depth. Kéo đèn hoặc nâng tàu làm ảnh đổi. Giữ đèn và tàu, chỉ xoay camera: ảnh độ sâu không đổi.
+
+## Bài tập mở rộng
+
+Giữ nguyên cảnh rồi thu hẹp trường nhìn của đèn. Mép sân khấu nào rớt ra ngoài trước? Phân biệt điểm nằm ngoài ảnh đèn với điểm bị cánh tàu che.
+
+Tiếp theo: [Để cánh tàu in bóng xuống sàn](/projects/shader-hot-reload-lab/04-bong-tau-tren-mat-san).

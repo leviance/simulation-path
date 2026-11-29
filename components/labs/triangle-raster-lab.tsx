@@ -1,5 +1,6 @@
 "use client";
 
+import { LabControls } from "@/components/labs/lab-controls";
 import {
   useEffect,
   useCallback,
@@ -539,7 +540,7 @@ function TriangleRasterWorkbench({ mode }: { mode?: InteractiveLabMode }) {
 
   return (
     <div className="lab-stack">
-      <div className="lab-controls">
+      <LabControls>
         <label>
           Tình huống
           <select
@@ -636,7 +637,7 @@ function TriangleRasterWorkbench({ mode }: { mode?: InteractiveLabMode }) {
         <button type="button" onClick={reset}>
           Đặt lại
         </button>
-      </div>
+      </LabControls>
       <canvas
         ref={canvasRef}
         tabIndex={0}

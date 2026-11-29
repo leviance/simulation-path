@@ -1,0 +1,97 @@
+import { CourseWorkFile } from "@/components/voxel-work-file";
+import { InteractiveLab } from "@/components/labs/interactive-lab";
+
+# Kéo đèn quanh tàu, nhấc tàu khỏi bệ
+
+## Vấn đề cần giải quyết
+
+Hãy giữ mắt đứng yên và kéo đèn vòng qua mũi tàu. Cánh đang sáng đổi sang cánh còn lại. Tiếp đó nhấc tàu lên: hình dáng vẫn như cũ nhưng đã thấy khoảng hở phía dưới. Ta muốn điều khiển được hai việc ấy riêng rẽ trước khi viết một dòng shadow mapping.
+
+## Hiểu ý tưởng trước khi viết code
+
+Đèn chạy trên vòng tròn nằm ngang: với góc $a$, dùng $x=r\sin a$ và $z=r\cos a$. Bán kính là 4, độ cao đèn là 4,7; chỉ góc thay đổi. Trái lại, khi nâng tàu ta chỉ thay đổi Y của model. Ở đây màu sáng tối trên **thân tàu** thay đổi theo hướng mặt quay về đèn. Màu ấy chưa cho ta biết cánh tàu che chỗ nào trên **sàn**.
+
+<InteractiveLab demo="shader-hot-reload" mode="stage-lamp" />
+
+## Viết code từng bước
+
+### Bước 1. Đưa đèn đi quanh bệ
+
+Viết vị trí đèn từ một góc duy nhất. Ở góc 0 đèn nằm về phía +Z; ở 90° nó nằm về +X. Hàm lượng giác nhận radian, còn người dùng đọc độ, vì thế cần đổi đơn vị trước khi gọi.
+
+{/* snippet include/shadow_stage.hpp#lamp-position */}
+
+```cpp title="include/shadow_stage.hpp — Đưa đèn đi quanh bệ"
+inline Vec3 lampPosition(const StageState& state) {
+    const float angle = radians(state.lampAngle);
+    return {4.0F * std::sin(angle), 4.7F, 4.0F * std::cos(angle)};
+}
+```
+
+<CourseWorkFile project="35" step={2} path="include/shadow_stage.hpp" />
+
+### Bước 2. Nâng tàu mà không đẩy nó sang bên
+
+Hàm `shipModel` ở bài trước đã biết đặt tàu tại chiều cao bệ cộng với `lift`. Việc mới là thay đổi chính `lift`: chặn nó giữa 0 và mức nâng tối đa để tàu không xuyên bệ. Góc đèn thì có thể quay tròn: hết một vòng chưa phải là hết đường.
+
+{/* snippet include/shader_input.hpp#independent-controls */}
+
+```cpp title="include/shader_input.hpp — Nâng tàu mà không đẩy nó sang bên"
+inline void orbitLamp(StageState& scene, float degrees) {
+    scene.lampAngle = std::remainder(scene.lampAngle + degrees, 360.0F);
+}
+
+inline void raiseShip(StageState& scene, float delta) {
+    scene.lift = std::clamp(scene.lift + delta, 0.0F, maxLift);
+}
+```
+
+### Bước 3. Gắn phím vào đúng trạng thái
+
+Để điều khiển đèn và độ nâng sửa trạng thái sân khấu, không sửa ma trận camera. Trong bản C++, thử lần lượt ←/→ rồi ↑/↓. Trên Canvas dùng thanh có nhãn hoặc chọn thao tác kéo tương ứng.
+
+{/* snippet include/shader_input.hpp#ship-controls */}
+
+```cpp title="include/shader_input.hpp — Gắn phím vào đúng trạng thái"
+else if (key == SDLK_UP)
+    raiseShip(s, 0.10F);
+else if (key == SDLK_DOWN)
+    raiseShip(s, -0.10F);
+```
+
+<CourseWorkFile project="35" step={2} path="include/shader_input.hpp" />
+
+### Nối vào chương trình đang viết
+
+Các tệp sau nối phần vừa viết với vòng lặp, điều khiển hoặc shader của checkpoint này. Mở từng tệp để xem đúng dòng cần sửa trong `work/`.
+
+<CourseWorkFile project="35" step={2} path="include/shader_application.hpp" />
+
+<CourseWorkFile project="35" step={2} path="include/shader_renderer.hpp" />
+
+<CourseWorkFile project="35" step={2} path="include/stage_drawing.hpp" />
+
+<CourseWorkFile project="35" step={2} path="shaders/stage.frag" />
+
+## Ghép các phần lại
+
+Giữ nguyên loader và hàm vẽ của bài 1. Nối xử lý input vào vòng sự kiện, tính lại vị trí đèn cho khung hình kế tiếp rồi truyền vị trí đó cho shader. Build lại ứng dụng và thử từng trục điều khiển riêng.
+
+```sh title="Terminal — chạy mã của bạn trong work/"
+cmake --build build-work --config Release --target project_35_work --parallel 1
+.\build-work\Release\project_35_work.exe
+```
+
+## Thử làm sai để hiểu đúng
+
+Thử đưa `lift` vào tọa độ Y của cả đèn lẫn tàu. Nhìn chiếc tàu thôi có thể khó nhận ra, nhưng dấu mốc của đèn cũng dâng lên dù bạn không chạm vào nó. Sửa lại để một thao tác chỉ có một tác dụng.
+
+## Tự kiểm tra kết quả
+
+Kéo đèn một vòng thì nó về chỗ cũ; nâng rồi hạ tàu không đổi góc đèn. Tàu dừng tại bệ khi hạ hết cỡ. Sàn chưa có bóng ở checkpoint 2.
+
+## Bài tập mở rộng
+
+Dừng đèn ở góc 90°. Hãy đoán phía nào của bệ sẽ có bóng khi ta viết xong bài 4; ghi lại dự đoán trước khi xem đáp án.
+
+Tiếp theo: [Đứng vào chỗ của đèn](/projects/shader-hot-reload-lab/03-ve-do-sau-tu-phia-den).

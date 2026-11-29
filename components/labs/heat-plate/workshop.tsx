@@ -213,7 +213,7 @@ export default function HeatWorkshop({ stage }: { stage: number }) {
         disabled={!ready}
         aria-label="Điều khiển trường nhiệt"
         data-heat-ready={ready}
-        style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}
+        className="lab-ready-gate"
       >
         <HeatControls
           session={session}

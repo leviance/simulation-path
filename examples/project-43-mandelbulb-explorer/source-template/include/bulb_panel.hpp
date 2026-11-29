@@ -43,11 +43,12 @@ inline void drawPanel(Overlay& ui, const PanelLayout& layout, const RenderPlan& 
     const auto label = [&](float y, std::string_view s, Vec3 color = Vec3{0.83, 0.89, 0.94}) {
         ui.text(left, y * ys, s, color, 1.4F * ys, 282);
     };
-    label(18, "PROJECT 43 / MANDELBULB", accent);
-    std::uint32_t active = 0;
+    label(18, "43 / MANDELBULB FIELD EXPLORER", accent);
+    std::string model = "NO ACTIVE IMAGE";
     if (plan.active())
-        active = plan.active()->generation;
-    label(43, "ACTIVE " + std::to_string(active) + " / REQUEST " + std::to_string(plan.requested().generation));
+        model = "P" + std::to_string(plan.active()->settings.power) + "  ACTIVE " + std::to_string(plan.active()->generation)
+              + " / REQUEST " + std::to_string(plan.requested().generation);
+    label(43, model);
     std::string state = "PREVIEW 120 X 68";
     if (plan.complete())
         state = "COMPLETE 960 X 540";
@@ -73,19 +74,36 @@ inline void drawPanel(Overlay& ui, const PanelLayout& layout, const RenderPlan& 
         ui.rect(layout.rows[row], background);
         ui.text(left + 7, layout.rows[row].y + 7 * ys, values[row], text, 1.35F * ys, 268);
     }
-    const std::array<std::string, 3> presets{"1 OVERVIEW", "2 POWER 6", "3 DETAIL"};
+#if LAB_CHECKPOINT >= 5
+    const std::array<std::string, 3> presets{"1 WHOLE", "2 RIDGE", "3 FOLD"};
+#else
+    const std::array<std::string, 3> presets{"1 P 8", "2 P 6", "3 P 10"};
+#endif
     for (int id = 0; id < 3; ++id) {
         ui.rect(layout.presets[id], {0.08, 0.14, 0.19});
         ui.text(layout.presets[id].x + 6, layout.presets[id].y + 8 * ys, presets[id], text, 1.3F * ys, 83);
     }
-    const std::array<std::string, 5> buttons{"SPACE PAUSE", "X CANCEL", "ENTER RESTART", "F SHOWCASE", "H VIEW " + std::to_string(view)};
+    const std::array<std::string, 5> views{"BEAUTY", "RAY STEPS", "ORBIT WORK", "STATES", "NORMALS"};
+    const std::array<std::string, 5> buttons{"SPACE PAUSE", "X CANCEL", "ENTER RESTART", "F CLEAN VIEW", "H " + views.at(view)};
     for (int id = 0; id < 5; ++id) {
         ui.rect(layout.buttons[id], {0.08, 0.14, 0.19});
         ui.text(layout.buttons[id].x + 7, layout.buttons[id].y + 8 * ys, buttons[id], text, 1.3F * ys, 125);
     }
+    if (view == 1 || view == 2)
+        label(485, "LOW: INK / HIGH: AMBER-PALE", accent);
+    if (view == 3)
+        label(485, "TEAL HIT / AMBER BUDGET / PINK INVALID", accent);
+#if LAB_CHECKPOINT >= 7
     const auto& counts = plan.finalCounters();
     label(505, "FINAL SAMPLES " + std::to_string(counts.samples));
-    label(527, "HIT " + std::to_string(counts.hits) + " MISS " + std::to_string(counts.misses));
+#else
+    const auto& counts = plan.previewCounters();
+    label(505, "PREVIEW SAMPLES " + std::to_string(counts.samples));
+#endif
+    if (plan.active() && plan.active()->settings.slice)
+        label(527, "BOUNDED " + std::to_string(counts.hits) + " ESCAPED " + std::to_string(counts.misses));
+    else
+        label(527, "HIT " + std::to_string(counts.hits) + " MISS " + std::to_string(counts.misses));
     label(549, "BUDGET " + std::to_string(counts.budget) + " INSIDE " + std::to_string(counts.inside));
     label(571, "INVALID " + std::to_string(counts.invalid) + " NORMAL FB " + std::to_string(counts.fallbacks));
     label(595, "RAY STEPS " + std::to_string(counts.steps));
@@ -94,9 +112,14 @@ inline void drawPanel(Overlay& ui, const PanelLayout& layout, const RenderPlan& 
     label(665, "SUBMIT CPU " + number(submitMs) + " MS", muted);
     label(687, "IMAGE GPU SUM " + number(imageGpuMs, 1) + " MS", muted);
     label(711, "FAR 32 / BOUND R2 / F32", muted);
+#if LAB_CHECKPOINT >= 5
     label(733, "L DRAG ORBIT / R DRAG PAN", muted);
     label(755, "WHEEL DOLLY / IJKL / PGUP DN", muted);
-    label(777, "R RESET / HOME CAMERA / Q QUIT", muted);
+    label(777, "DBL CLICK / G FOCUS / 4 POWER 6", muted);
+#else
+    label(733, "1/2/3 SELECT POWER 8/6/10", muted);
+    label(755, "ORBIT AND FOCUS: CHECKPOINT 05", muted);
+#endif
     if (!error.empty())
         label(800, error, {1.0, 0.38, 0.28});
     Settings previewSource = staged;

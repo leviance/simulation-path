@@ -25,6 +25,8 @@ const outputs = [
   "examples/project-78-floating-point/checkpoints/12/include/math.hpp",
   "examples/project-78-floating-point/final/src/main.cpp",
   "examples/project-78-floating-point/CMakeLists.txt",
+  "examples/project-35-shader-hot-reload-lab/assets/low-poly-rocket.obj",
+  "examples/project-42-particle-morph-studio/assets/low-poly-rocket.obj",
   "public/downloads/project-78-floating-point.zip",
   "public/downloads/manifest.json",
   "public/project-sources/78/manifest.json",
@@ -33,6 +35,7 @@ const outputs = [
 const authored = [
   "course/projects.json",
   "course/projects/p78/manifest.ts",
+  "examples/project-34-dual-renderer-cube/assets/low-poly-rocket.obj",
   "content/floating-point/01-intro.mdx",
   "examples/project-78-floating-point/source-template/src/main.cpp",
   "examples/project-78-floating-point/source-template/include/final/math.hpp",

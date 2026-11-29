@@ -1,4 +1,5 @@
 "use client";
+import { LabControls } from "@/components/labs/lab-controls";
 import { useEffect } from "react";
 import type { MapScene } from "@/lib/labs/map-scene";
 import { viewportBox } from "@/lib/labs/map-geometry";
@@ -47,7 +48,7 @@ export default function MapEditorDiagnostics({ scene, getScene, publish, stop }:
   };
   return (
     <>
-      <div className="lab-controls" aria-label="Kiểm chứng và đo hiệu năng">
+      <LabControls title="Kiểm chứng và đo hiệu năng">
         <button type="button" onClick={validate}>
           Kiểm reference và topology
         </button>
@@ -56,7 +57,7 @@ export default function MapEditorDiagnostics({ scene, getScene, publish, stop }:
             Đo query Tree / Brute
           </button>
         )}
-      </div>
+      </LabControls>
       {scene.validation && (
         <p role="status">
           Reference: {scene.validation.checked}/{scene.validation.boxes.length} query ·{" "}

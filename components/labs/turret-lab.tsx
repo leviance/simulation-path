@@ -1,5 +1,6 @@
 "use client";
 
+import { LabControls } from "@/components/labs/lab-controls";
 import {
   useEffect,
   useRef,
@@ -241,7 +242,7 @@ export default function TurretLab({ mode }: { mode?: InteractiveLabMode }) {
   const undefinedDirection = "Không xác định (vùng tâm)";
   return (
     <div className="lab-body">
-      <div className="lab-controls">
+      <LabControls>
         <label>
           Vị trí mẫu
           <select
@@ -325,7 +326,7 @@ export default function TurretLab({ mode }: { mode?: InteractiveLabMode }) {
         )}
         {layers.rotation && (paused || reducedMotion) && <button onClick={step}>Tiến 0,1 s</button>}
         <button onClick={reset}>Đặt lại</button>
-      </div>
+      </LabControls>
       <p>
         Di chuột trong bảng để đặt mục tiêu; bỏ Theo chuột để giữ vị trí và đọc số. Chạm/kéo hoặc
         phím mũi tên cũng đặt mục tiêu. Pause chỉ dừng nòng quay, vẫn cho sửa mục tiêu. A/D đổi góc

@@ -127,11 +127,13 @@ class GpuRenderer {
         vector("forward", snapshot.camera.forward());
         vector("right", snapshot.camera.right());
         vector("up", snapshot.camera.up());
+        // [snippet elapsed-query]
         gl_.BeginQuery(GL_TIME_ELAPSED, query_);
         gl_.DispatchCompute((tile.width + 7) / 8, (tile.height + 7) / 8, 1);
         gl_.MemoryBarrier(GL_SHADER_STORAGE_BARRIER_BIT | GL_BUFFER_UPDATE_BARRIER_BIT);
         gl_.EndQuery(GL_TIME_ELAPSED);
         fence_ = gl_.FenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
+        // [/snippet elapsed-query]
         if (!fence_)
             throw std::runtime_error("Could not fence GPU batch");
         gl_.Flush();
@@ -142,6 +144,7 @@ class GpuRenderer {
     std::optional<BatchResult> poll() {
         if (!fence_)
             return std::nullopt;
+        // [snippet poll-query]
         const GLenum status = gl_.ClientWaitSync(fence_, 0, 0);
         if (status == GL_WAIT_FAILED)
             throw std::runtime_error("GPU fence wait failed");
@@ -151,12 +154,15 @@ class GpuRenderer {
             if (std::chrono::steady_clock::now() > deadline_)
                 throw std::runtime_error("GPU batch exceeded three-second deadline");
             return std::nullopt;
+        // [/snippet poll-query]
         }
         gl_.DeleteSync(fence_);
         fence_ = nullptr;
+        // [snippet consume-query]
         GLuint64 elapsed{};
         gl_.GetQueryObjectui64v(query_, GL_QUERY_RESULT, &elapsed);
         pending_.gpuMs = static_cast<double>(elapsed) / 1000000.0;
+        // [/snippet consume-query]
         std::array<std::uint32_t, 12> values{};
         gl_.BindBuffer(GL_SHADER_STORAGE_BUFFER, buffers_[3]);
         gl_.GetBufferSubData(GL_SHADER_STORAGE_BUFFER, 0, sizeof(values), values.data());
@@ -187,14 +193,16 @@ class GpuRenderer {
             settings = plan.active()->settings;
         }
         gl_.Uniform1ui(display_.uniform("generation"), generation);
+#if LAB_CHECKPOINT >= 6
         gl_.Uniform1i(display_.uniform("viewMode"), mode);
-        int finalEnabled = 0;
-#if LAB_CHECKPOINT >= 7
-        finalEnabled = 1;
-#endif
-        gl_.Uniform1i(display_.uniform("useFinal"), finalEnabled);
-        gl_.Uniform1i(display_.uniform("maximumSteps"), settings.raySteps);
         gl_.Uniform1i(display_.uniform("maximumIterations"), settings.iterations);
+#else
+        (void)mode;
+#endif
+#if LAB_CHECKPOINT >= 7
+        gl_.Uniform1i(display_.uniform("maximumSteps"), settings.raySteps);
+        gl_.Uniform1i(display_.uniform("useFinal"), 1);
+#endif
         gl_.BindVertexArray(vao_);
         gl_.DrawArrays(GL_TRIANGLES, 0, 3);
     }

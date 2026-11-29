@@ -1,3 +1,4 @@
+import { LabControls } from "@/components/labs/lab-controls";
 import {
   amber,
   cyan,
@@ -24,7 +25,7 @@ export function FluidControls({ session, snapshot: s, reducedMotion, change }: P
     });
   return (
     <>
-      <div className="lab-controls">
+      <LabControls title="Cảnh và thời gian">
         <label>
           Cảnh mẫu{" "}
           <select
@@ -92,10 +93,10 @@ export function FluidControls({ session, snapshot: s, reducedMotion, change }: P
           />{" "}
           Hiện số đo
         </label>
-      </div>
+      </LabControls>
       <details>
         <summary>Tham số và công cụ thí nghiệm</summary>
-        <div className="lab-controls">
+        <LabControls title="Bút và lớp hiển thị">
           {stage >= 2 && (
             <label>
               Bán kính: {s.radius} ô{" "}
@@ -369,7 +370,7 @@ export function FluidControls({ session, snapshot: s, reducedMotion, change }: P
               Kiểm chứng ca chuẩn
             </button>
           )}
-        </div>
+        </LabControls>
       </details>
     </>
   );

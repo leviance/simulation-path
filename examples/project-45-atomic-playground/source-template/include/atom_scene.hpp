@@ -75,12 +75,14 @@ class CloudPane {
         if (candidate_) {
             candidate_->tick();
             if (candidate_->ready() && allowPublish) {
+// [snippet atlas-batch-publish]
                 if (candidateGeneration_ == requested_ && !queued_) {
                     active_ = std::move(candidate_);
                     generation_ = candidateGeneration_;
                     notice_.clear();
                     return true;
                 }
+// [/snippet atlas-batch-publish]
                 candidate_.reset();
             } else if ((candidate_->phase() == CloudPhase::cancelled || candidate_->phase() == CloudPhase::failed) && !candidate_->busy()) {
                 if (candidate_->phase() == CloudPhase::failed)

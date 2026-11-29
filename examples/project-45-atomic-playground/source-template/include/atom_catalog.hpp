@@ -145,6 +145,7 @@ inline DensityValue evaluateDensity(Orbital id, Vec3 point) {
         y = point.y / r;
         z = point.z / r;
     }
+// [snippet atlas-field-sign]
     const double amplitude = radialAmplitude(id, r) * angularAmplitude(id, x, y, z);
     double sign = 0;
     if (amplitude > 0)
@@ -152,6 +153,7 @@ inline DensityValue evaluateDensity(Orbital id, Vec3 point) {
     if (amplitude < 0)
         sign = -1;
     return {amplitude * amplitude, sign};
+// [/snippet atlas-field-sign]
 }
 
 // end-snippet:atom-density

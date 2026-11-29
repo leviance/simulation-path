@@ -3,13 +3,54 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 import * as viewer from "../lib/labs/dual-renderer-cube.ts";
 import { parseObjSource } from "../lib/labs/obj-parser.ts";
+import { spacecraft, spacecraftObj } from "../lib/labs/shared-spacecraft.ts";
 
-test("viewer preserves canonical rocket, sphere and cube datasets", async () => {
+test("viewer draws the downloadable Kestrel rather than a second mesh, and keeps P21's validation models", async () => {
   const models = viewer.viewerModels();
   assert.deepEqual(
     models.map((m) => m.indices.length / 3),
-    [32, 2976, 12],
+    [102, 2976, 12],
   );
+  const obj = await readFile(
+    new URL(
+      "../examples/project-34-dual-renderer-cube/assets/low-poly-rocket.obj",
+      import.meta.url,
+    ),
+    "utf8",
+  );
+  assert.equal(spacecraftObj, obj.replaceAll("\r\n", "\n"));
+  assert.equal(spacecraft.positions.length, 63);
+  assert.deepEqual(
+    models[0].faceColors,
+    spacecraft.faces.map((face) => spacecraft.palette[face.material]),
+  );
+  assert.deepEqual([...new Set(spacecraft.faces.map((face) => face.material))].sort(), [
+    "canopy",
+    "engine",
+    "hull",
+    "nozzle",
+    "trim",
+    "wing",
+  ]);
+  for (const [axis, low, high] of [
+    ["x", -1.8, 1.8],
+    ["y", 0, 0.86],
+    ["z", -2.2, 1.72],
+  ]) {
+    assert.equal(Math.min(...spacecraft.positions.map((p) => p[axis])), low);
+    assert.equal(Math.max(...spacecraft.positions.map((p) => p[axis])), high);
+  }
+  // A metadata-only palette would pass the checks above but leave the entire ship blue.
+  const unlit = viewer.initialViewerScene();
+  unlit.lit = false;
+  unlit.view.grid = false;
+  unlit.view.angleY = 0.32; // look at the rear so the two exhausts are visible
+  const image = viewer.renderViewer(models[0], unlit, 180, 120);
+  const visible = new Set();
+  for (let offset = 0; offset < image.rgba.length; offset += 4)
+    visible.add(image.rgba.slice(offset, offset + 3).join(","));
+  for (const [name, rgb] of Object.entries(spacecraft.palette))
+    assert.ok(visible.has(rgb.join(",")), name);
   assert.equal(models[2].vertices.length, 24);
   assert.ok(
     models.every((m) =>

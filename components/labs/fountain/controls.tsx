@@ -1,9 +1,8 @@
 "use client";
+import { LabControls } from "@/components/labs/lab-controls";
 import type { FountainScene } from "@/lib/labs/fountain/scene";
 import type { MemoryWorkload } from "@/lib/labs/fountain/state";
 import type { BenchmarkProgress } from "@/lib/labs/fountain/worker-protocol";
-import styles from "./observation.module.css";
-
 export type FountainAction =
   | "run"
   | "step"
@@ -35,7 +34,7 @@ interface Props {
 }
 export default function FountainControls({ scene, result, workload, debug, action }: Props) {
   return (
-    <div className="lab-controls">
+    <LabControls title="Nguồn hạt và tham số">
       <label>
         Preset / số hạt Canvas
         <select
@@ -74,9 +73,9 @@ export default function FountainControls({ scene, result, workload, debug, actio
         </select>
       </label>
       {scene.stage >= 2 && (
-        <details className={styles.tuning}>
+        <details className="lab-control-details">
           <summary>Thông số vòi phun và trọng lực</summary>
-          <div className={styles.tuningFields}>
+          <div className="lab-inline-form">
             <label>
               Emitter X (m): {scene.config.emitterX.toFixed(1)}
               <input
@@ -175,6 +174,6 @@ export default function FountainControls({ scene, result, workload, debug, actio
           )}
         </>
       )}
-    </div>
+    </LabControls>
   );
 }

@@ -320,29 +320,6 @@ function Workshop({ mode }: { mode: GeometryMode }) {
 
   return (
     <div data-geometry-workshop={mode}>
-      <canvas
-        ref={canvasRef}
-        className="lab-canvas"
-        style={{ height: "clamp(320px, 48vw, 460px)" }}
-        tabIndex={0}
-        aria-label="Canvas Project 41: xưởng hình học 3D"
-        aria-describedby={hintId}
-        onPointerDown={pointerDown}
-        onPointerMove={pointerMove}
-        onPointerUp={pointerUp}
-        onPointerCancel={(event) => releaseViewport(event.pointerId)}
-        onLostPointerCapture={(event) => releaseViewport(event.pointerId)}
-        onBlur={() => releaseViewport()}
-        onContextMenu={(event) => event.preventDefault()}
-        onKeyDown={keyDown}
-      >
-        Dùng các điều khiển và bảng số liệu phía dưới để đổi lưới, đọc đường nối và kiểm kết quả.
-      </canvas>
-      <p id={hintId} className="lab-fallback">
-        Kéo để xoay, giữ Shift hoặc dùng nút chuột phải để pan. Bấm vào Canvas rồi cuộn để zoom. Bàn
-        phím: phím mũi tên để xoay, Shift + mũi tên để pan, + / − để zoom, R để đặt lại góc nhìn,
-        Esc để dừng xoay và hủy bản đang dựng. Đường kiểm vẫn hiện ở phần bị che.
-      </p>
       <GeometryControls
         mode={mode}
         settings={state.requested ?? state.lastGood.settings}
@@ -366,6 +343,29 @@ function Workshop({ mode }: { mode: GeometryMode }) {
         onCancel={cancelBuild}
         onReset={reset}
       />
+      <canvas
+        ref={canvasRef}
+        className="lab-canvas"
+        style={{ height: "clamp(320px, 48vw, 460px)" }}
+        tabIndex={0}
+        aria-label="Canvas Project 41: xưởng hình học 3D"
+        aria-describedby={hintId}
+        onPointerDown={pointerDown}
+        onPointerMove={pointerMove}
+        onPointerUp={pointerUp}
+        onPointerCancel={(event) => releaseViewport(event.pointerId)}
+        onLostPointerCapture={(event) => releaseViewport(event.pointerId)}
+        onBlur={() => releaseViewport()}
+        onContextMenu={(event) => event.preventDefault()}
+        onKeyDown={keyDown}
+      >
+        Dùng các điều khiển và bảng số liệu phía dưới để đổi lưới, đọc đường nối và kiểm kết quả.
+      </canvas>
+      <p id={hintId} className="lab-fallback">
+        Kéo để xoay, giữ Shift hoặc dùng nút chuột phải để pan. Bấm vào Canvas rồi cuộn để zoom. Bàn
+        phím: phím mũi tên để xoay, Shift + mũi tên để pan, + / − để zoom, R để đặt lại góc nhìn,
+        Esc để dừng xoay và hủy bản đang dựng. Đường kiểm vẫn hiện ở phần bị che.
+      </p>
       <GeometryReadout mode={mode} view={view} state={state} paused={paused} />
     </div>
   );

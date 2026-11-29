@@ -1,8 +1,14 @@
 import {
   Random,
+  add,
+  subtract,
+  sourceStation,
+  targetStation,
   curveOffset,
+  flowPhase,
   morphPosition,
   nativeMemory,
+  shapes,
   type Vec3,
   type Shape,
   type Sampling,
@@ -22,18 +28,15 @@ export interface Settings {
   sampling: Sampling;
 }
 export const defaultSettings: Settings = {
-  source: "sphere",
-  target: "knot",
-  count: 2048,
+  source: "shell",
+  target: "kestrel",
+  count: 4096,
   seed: 42,
   sampling: "area",
 };
 export const maxCanvasCount = 4096;
 export function validateSettings(settings: Settings) {
-  if (
-    !["sphere", "torus", "knot"].includes(settings.source) ||
-    !["sphere", "torus", "knot"].includes(settings.target)
-  )
+  if (!shapes.includes(settings.source) || !shapes.includes(settings.target))
     throw new Error("Hình nguồn/đích không hợp lệ.");
   if (!Number.isInteger(settings.count) || settings.count < 1 || settings.count > maxCanvasCount)
     throw new Error("Canvas chỉ nhận N từ 1 tới 4.096; mốc một triệu thuộc ứng dụng C++.");
@@ -47,6 +50,8 @@ export interface Prepared {
   generation: number;
   source: Vec3[];
   target: Vec3[];
+  sourceColors: Uint32Array;
+  targetColors: Uint32Array;
   path: Vec3[];
   bins: number[];
   random: Uint32Array;
@@ -54,6 +59,15 @@ export interface Prepared {
   observed: Uint32Array;
   expected: Float64Array;
   density: Float64Array;
+}
+// The five teaching meshes never change with N or seed. Only the sampled points do.
+const surfaces = new Map<Shape, AreaDistribution>();
+function surface(shape: Shape) {
+  const retained = surfaces.get(shape);
+  if (retained) return retained;
+  const built = new AreaDistribution(makeMesh(shape));
+  surfaces.set(shape, built);
+  return built;
 }
 class Preparation {
   readonly data: Prepared;
@@ -69,8 +83,8 @@ class Preparation {
   private steps = 0;
   constructor(settings: Settings, generation: number) {
     validateSettings(settings);
-    this.sourceArea = new AreaDistribution(makeMesh(settings.source));
-    this.targetArea = new AreaDistribution(makeMesh(settings.target));
+    this.sourceArea = surface(settings.source);
+    this.targetArea = surface(settings.target);
     this.sourceRandom = new Random(settings.seed ^ 0x13579bdf);
     this.targetRandom = new Random(settings.seed ^ 0x2468ace0);
     this.shuffleRandom = new Random(settings.seed ^ 0x51f15e5d);
@@ -81,6 +95,8 @@ class Preparation {
       generation,
       source: [],
       target: [],
+      sourceColors: new Uint32Array(settings.count),
+      targetColors: new Uint32Array(settings.count),
       path: [],
       bins: [],
       random: new Uint32Array(settings.count),
@@ -101,8 +117,11 @@ class Preparation {
         const id = this.cursor++;
         const a = this.sourceArea.sample(this.sourceRandom, data.settings.sampling);
         const b = this.targetArea.sample(this.targetRandom, data.settings.sampling);
+        // Order local coordinates first. The two workstations must not change the mapping.
         data.source.push(a.position);
         data.target.push(b.position);
+        data.sourceColors[id] = a.color;
+        data.targetColors[id] = b.color;
         data.path.push(curveOffset(a.position));
         data.bins.push(a.bin);
         data.observed[a.bin]++;
@@ -146,6 +165,8 @@ class Preparation {
       while (this.cursor < end) {
         const rank = this.cursor++;
         data.spatial[this.sourceOrder.order[rank]] = this.targetOrder.order[rank];
+        data.source[rank] = add(data.source[rank], sourceStation);
+        data.target[rank] = add(data.target[rank], targetStation);
       }
       if (this.cursor === count) this.phase = 6;
     }
@@ -205,7 +226,16 @@ export function positionAt(
   if (!Number.isInteger(id) || id < 0 || id >= data.settings.count)
     throw new Error("ID nằm ngoài ACTIVE.");
   const targetId = matching === "spatial" ? data.spatial[id] : data.random[id];
-  return morphPosition(data.source[id], data.target[targetId], data.path[id], t, easing, path, id);
+  return morphPosition(
+    data.source[id],
+    data.target[targetId],
+    data.path[id],
+    t,
+    easing,
+    path,
+    id,
+    subtract(data.source[id], sourceStation),
+  );
 }
 export function meanTravel(data: Prepared, mode: Matching) {
   let distance = 0;
@@ -215,5 +245,15 @@ export function meanTravel(data: Prepared, mode: Matching) {
     distance += Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
   }
   return distance / data.settings.count;
+}
+export function phaseCounts(data: Prepared, t: number, path: Path) {
+  const counts = { waiting: 0, moving: 0, arrived: 0 };
+  for (let id = 0; id < data.source.length; id++) {
+    const phase = path === "flow" ? flowPhase(t, id, subtract(data.source[id], sourceStation)) : t;
+    if (phase <= 0) counts.waiting++;
+    else if (phase >= 1) counts.arrived++;
+    else counts.moving++;
+  }
+  return counts;
 }
 export { nativeMemory };

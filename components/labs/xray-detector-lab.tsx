@@ -1,4 +1,5 @@
 "use client";
+import { LabControls } from "@/components/labs/lab-controls";
 import {
   useCallback,
   useEffect,
@@ -259,7 +260,7 @@ function Experiment({ stage }: { stage: number }) {
         chỉ cho điều chỉnh thủ công. Canvas đo bằng CPU: 80×60 ô cho radio, 40×30 cho vật thử; tối
         đa ba hàng mỗi frame. Bản C++ dùng shader từ Bài 9. Đây không phải thiết bị X-ray thật.
       </p>
-      <div className="lab-controls">
+      <LabControls>
         <label>
           Scene{" "}
           <select
@@ -437,7 +438,7 @@ function Experiment({ stage }: { stage: number }) {
         >
           Kiểm slab và biên
         </button>
-      </div>
+      </LabControls>
       <canvas
         ref={canvas}
         className="lab-canvas"

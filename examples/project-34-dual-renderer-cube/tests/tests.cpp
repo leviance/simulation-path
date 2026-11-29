@@ -21,7 +21,7 @@ void testRealObjMeshes() {
     for (const char* name : {"cube.obj", "low-poly-rocket.obj", "faceted-sphere.obj"}) {
         std::string diagnostics;
         const auto mesh = lab::loadViewerMesh((assets / name).string(), diagnostics);
-        check(mesh.has_value(), diagnostics.empty() ? "Project 21 asset loads" : diagnostics);
+        check(mesh.has_value(), diagnostics.empty() ? "Viewer OBJ asset loads" : diagnostics);
         if (!mesh)
             continue;
         check(lab::validViewerMesh(*mesh), "prepared mesh has finite unit normals and valid indices");
@@ -32,6 +32,15 @@ void testRealObjMeshes() {
         }
         if (std::string(name) == "cube.obj") {
             check(mesh->vertices.size() == 24 && mesh->indices.size() == 36, "flat normals split a cube into 24 indexed vertices");
+        }
+        if (std::string(name) == "low-poly-rocket.obj") {
+            check(mesh->source.positions.size() == 63 && mesh->triangleCount() == 102, "actual Kestrel hull, canopy, wings and both engines load");
+            std::map<ship::Color, std::size_t> colors;
+            for (const auto& color : mesh->faceColors) {
+                if (color) ++colors[*color];
+            }
+            check(mesh->faceColors.size() == mesh->triangleCount() && colors.size() == 6, "OBJ face materials survive normalization and indexing");
+            check(colors[ship::Color{1, 142 / 255.0F, 68 / 255.0F}] == 4, "two exhausts each have a pair of amber triangles");
         }
         lab::ViewerScene scene{};
         scene.view.grid = false;

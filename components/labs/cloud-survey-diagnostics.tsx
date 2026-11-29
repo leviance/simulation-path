@@ -1,4 +1,5 @@
 "use client";
+import { LabControls } from "@/components/labs/lab-controls";
 import { useEffect } from "react";
 import { startJob, tickJob, type CloudJob } from "@/lib/labs/cloud-survey/jobs";
 import type { CloudScene } from "@/lib/labs/cloud-survey/scene";
@@ -37,7 +38,7 @@ export default function CloudSurveyDiagnostics({
   };
   return (
     <>
-      <div className="lab-controls" aria-label="Kiểm chứng và đo hiệu năng">
+      <LabControls title="Kiểm chứng và đo hiệu năng">
         <button type="button" onClick={() => begin()}>
           Kiểm reference và topology
         </button>
@@ -51,7 +52,7 @@ export default function CloudSurveyDiagnostics({
             Hủy tác vụ
           </button>
         )}
-      </div>
+      </LabControls>
       {job && (
         <p role="status">
           {job.active

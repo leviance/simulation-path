@@ -1,3 +1,4 @@
+import { LabControls } from "@/components/labs/lab-controls";
 import { chunksPerAxis } from "@/lib/labs/volume-sculptor/brush";
 import type { Shape } from "@/lib/labs/volume-sculptor/grid";
 import type { SculptSession } from "@/lib/labs/volume-sculptor/session";
@@ -36,7 +37,7 @@ export function VolumeControls({ mode, session, view, onView, onAction, onReset,
   }
   return (
     <>
-      <div className="lab-controls">
+      <LabControls title="Khối và cọ">
         <label>
           Khối khởi đầu
           <select
@@ -228,9 +229,9 @@ export function VolumeControls({ mode, session, view, onView, onAction, onReset,
         <button type="button" onClick={onReset}>
           Reset lab
         </button>
-      </div>
+      </LabControls>
       {(view.inspect || view.chunkBoxes) && (
-        <div className="lab-controls">
+        <LabControls title="Chunk đang xem">
           <label>
             Chunk đang xem: {Math.min(view.selectedChunk, lastChunk)} / {lastChunk}
             <input
@@ -267,10 +268,10 @@ export function VolumeControls({ mode, session, view, onView, onAction, onReset,
               <option value={12}>Chỉ 12 vertices — sẽ bị từ chối</option>
             </select>
           </label>
-        </div>
+        </LabControls>
       )}
       {(mode === "archive" || mode === "validation") && (
-        <div className="lab-controls">
+        <LabControls title="Thử nghiệm và khôi phục">
           <button
             type="button"
             disabled={session.strokeOwner !== null}
@@ -291,7 +292,7 @@ export function VolumeControls({ mode, session, view, onView, onAction, onReset,
           <button type="button" onClick={() => demonstrate("bridge")}>
             Chạy nét cọ nối hai khối
           </button>
-        </div>
+        </LabControls>
       )}
     </>
   );

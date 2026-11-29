@@ -1,5 +1,7 @@
 # Project 45 — nghiệm thu Atomic Playground
 
+**Bạn đang đọc hồ sơ của bản trước (revision 2, có Canvas).** Bản hiện tại dùng ảnh của chính chương trình C++, có bài thực hành trong `work/` và phép cắt lát mỏng. Xem [bằng chứng của bản Bàn soi orbital — revision 3](project-45-orbital-atlas.md). Xác nhận của người dùng cho bản cũ không được chuyển sang bản mới.
+
 Bằng chứng tự động và quan sát của agent: ngày 14/11/2026. Xác nhận nghiệm thu thủ công của người dùng: ngày 15/11/2026 (Asia/Bangkok). Nguồn chuẩn: [Product Specification v4 complete](../specifications/cpp-sdl3-simulation-roadmap-agent-product-spec-v4-complete.md), phần Project 45 và hợp đồng chung 0.9–0.10.
 
 **Trạng thái: đã nghiệm thu ngày 15/11/2026.** Kết luận dựa trên bằng chứng tự động và quan sát đã ghi bên dưới, cùng xác nhận trực tiếp của người dùng: “tôi đã kiểm tra, project đạt yêu cầu”. Xác nhận này đóng phần nghiệm thu thủ công native còn mở trước đó, gồm keyboard pan/zoom và regression notice sau cancel pane B rồi reset A. Đây là kết quả kiểm thủ công do người dùng xác nhận, không phải trace thao tác của agent hoặc bằng chứng rằng agent đã thực hiện từng bước checklist. Canvas web thực tế đã qua **13/13 ca Playwright**, gồm đủ 11 mode và tương tác.

@@ -55,6 +55,7 @@ inline double normalizedCdf(std::span<const double> weights, std::vector<float>&
     }
     if (!std::isfinite(total) || total <= 0)
         throw std::invalid_argument("CDF needs a positive finite mass");
+// [snippet atlas-cdf-prefix]
     cdf.assign(weights.size() + 1, 0);
     double prefix = 0;
     roundingError = 0;
@@ -65,6 +66,7 @@ inline double normalizedCdf(std::span<const double> weights, std::vector<float>&
         roundingError = std::max(roundingError, std::abs(cdf[index + 1] - probability));
     }
     cdf.back() = 1;
+// [/snippet atlas-cdf-prefix]
     return total;
 }
 
@@ -86,11 +88,14 @@ inline SamplingTables buildTables(SamplingConfig config) {
     const double dr = static_cast<double>(config.radius) / config.radialBins;
     const double dmu = 2.0 / config.muBins, dphi = 2 * pi / config.phiBins;
     std::vector<double> radial(config.radialBins), angular(checkedProduct(config.muBins, config.phiBins));
+// [snippet atlas-radial-mass]
     for (std::uint32_t bin = 0; bin < config.radialBins; ++bin) {
         const double r = (bin + 0.5) * dr;
         const double amplitude = radialAmplitude(config.orbital, r);
         radial[bin] = r * r * amplitude * amplitude * dr;
     }
+// [/snippet atlas-radial-mass]
+// [snippet atlas-angular-mass]
     for (std::uint32_t muBin = 0; muBin < config.muBins; ++muBin) {
         const double mu = -1 + (muBin + 0.5) * dmu;
         const double sine = std::sqrt(std::max(0.0, 1 - mu * mu));
@@ -100,6 +105,7 @@ inline SamplingTables buildTables(SamplingConfig config) {
             angular[muBin * config.phiBins + phiBin] = amplitude * amplitude * dmu * dphi;
         }
     }
+// [/snippet atlas-angular-mass]
     tables.radialMass = normalizedCdf(radial, tables.radialCdf, tables.radialRoundingError);
     tables.angularMass = normalizedCdf(angular, tables.angularCdf, tables.angularRoundingError);
     if (config.orbital != Orbital::uniformVolume && config.orbital != Orbital::affineMu)
@@ -125,10 +131,12 @@ inline std::uint32_t mix32(std::uint32_t value) {
     return value;
 }
 
+// [snippet atlas-open-draw]
 inline float randomOpen(std::uint32_t index, std::uint32_t seed, std::uint32_t dimension) {
     const auto input = seed ^ mix32(index + 0x9e3779b9U) ^ (dimension * 0x85ebca6bU);
     return (static_cast<float>(mix32(input) >> 9) + 0.5F) / 8388608.0F;
 }
+// [/snippet atlas-open-draw]
 
 // end-snippet:atom-rng
 
@@ -137,11 +145,13 @@ inline float randomOpen(std::uint32_t index, std::uint32_t seed, std::uint32_t d
 inline std::uint32_t invertCdf(std::span<const float> cdf, float probability) {
     if (cdf.size() < 2 || cdf.front() != 0 || cdf.back() != 1 || !std::isfinite(probability) || probability <= 0 || probability >= 1)
         throw std::invalid_argument("CDF inversion requires an open unit variate and endpoint masses");
+// [snippet atlas-invert]
     const auto found = std::upper_bound(cdf.begin(), cdf.end(), probability);
     const auto bin = static_cast<std::size_t>(found - cdf.begin() - 1);
     if (bin + 1 >= cdf.size() || !(cdf[bin + 1] > cdf[bin]))
         throw std::runtime_error("CDF inversion selected an empty or out-of-bounds bin");
     return static_cast<std::uint32_t>(bin);
+// [/snippet atlas-invert]
 }
 
 // end-snippet:atom-cdf-invert
@@ -178,10 +188,12 @@ inline PointRecord sampleCpu(const SamplingTables& tables, std::uint32_t index, 
         mu = std::cos(static_cast<float>(pi) * randomOpen(index, config.seed, 3));
         phi = static_cast<float>(2 * pi) * randomOpen(index, config.seed, 4);
     }
+// [snippet atlas-cpu-xyz]
     const float sine = std::sqrt(std::max(0.0F, 1 - mu * mu));
     const Vec3 point{r * sine * std::cos(phi), r * sine * std::sin(phi), r * mu};
     const auto field = evaluateDensity(config.orbital, point);
     return {{point.x, point.y, point.z, static_cast<float>(field.density)}, {static_cast<float>(field.sign), 0, 0, 0}};
+// [/snippet atlas-cpu-xyz]
 }
 
 // end-snippet:atom-cpu-sample

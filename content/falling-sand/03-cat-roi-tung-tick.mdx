@@ -1,129 +1,107 @@
 import { InteractiveLab } from "@/components/labs/interactive-lab";
+import { CourseWorkFile } from "@/components/voxel-work-file";
 
-# Cho cát rơi đúng một lần mỗi tick
+Dự kiến 70 phút: đọc 15 phút, viết 35 phút, chạy và kiểm 20 phút.
 
 ## Vấn đề cần giải quyết
 
-Ta đã vẽ được cát ở bất kỳ đâu, nhưng nó chưa rơi. Bây giờ hãy thêm một luật duy nhất: nếu ô ngay dưới trống, cát đổi chỗ với ô đó. Chưa trượt chéo, chưa có nước và chưa tự chạy theo thời gian. Mỗi lần bấm `N` sẽ cho ta một lần cập nhật để kiểm bằng mắt.
-
-Giữ `drawGrid` chỉ làm việc vẽ. Nếu đặt luật rơi trong vòng lặp vẽ, đổi renderer hoặc số frame sẽ vô tình đổi cả kết quả mô phỏng.
+Xóa cảnh bằng K. Đặt một hạt cát ở giữa khoảng trống và bấm N. Lần này hạt phải xuống đúng **một ô**, không phải rơi thẳng tới đáy. Bấm thêm một lần nữa nó mới được xuống ô tiếp theo. Ta cố ý điều khiển bằng tay: nhìn một bước sai dễ hơn đuổi theo một đống cát đang rơi.
 
 ## Hiểu ý tưởng trước khi viết code
 
-Một tick nhận mảng ô hiện tại và biến nó thành trạng thái kế tiếp bằng các lần swap. Tọa độ tăng xuống dưới nên đích đầu tiên của `(x,y)` là `(x,y+1)`.
-
-Ta chọn duyệt **từ hàng dưới lên**. Đây là cập nhật tại chỗ: ô sau có thể nhìn thấy thay đổi của ô trước, **khác CA đồng bộ** đọc toàn bộ buffer cũ rồi cùng ghi buffer mới. Thứ tự này là một phần của mô hình, không chỉ là cách làm code chạy nhanh.
-
-Mảng `moved` có một byte cho mỗi tọa độ. Sau swap, đánh dấu cả hai đầu. Tuy nhiên, cờ ở ô đang Empty không giữ chỗ cho khoảng trống. Một vacancy có thể truyền ngược lên cả cột trong tick, trong khi mỗi hạt cát chỉ đi xuống một hàng.
+Thử một cột từ trên xuống: `Sand, Sand, Empty`. Nếu xét hạt dưới trước, nó nhường chỗ trống cho hạt trên. Kết thúc tick, cột trở thành `Empty, Sand, Sand`. Cả hai hạt đều đã đi đúng một ô. Chỗ trống **không phải hạt thứ ba** cần được đánh dấu “đã đi”.
 
 <InteractiveLab demo="falling-sand" mode="sand-3" />
 
-Chọn lưới trống, bán kính 0, đặt hai ô cát sát nhau theo cột rồi tiến một tick. Cả hai được xuống một hàng. Bật “Xem cờ moved”: một tọa độ có cờ 1 vẫn có thể đang Empty. Cờ không phải một loại vật liệu thứ năm.
+Đặt bút về bán kính 0, xếp hai hạt thành cột và tiến đúng một tick. Đối chiếu với dự đoán trước khi viết `tryMove`. Trong bài này chưa có trượt chéo; cát chạm bệ phải dừng.
 
 ## Viết code từng bước
 
-### 1. Thêm dữ liệu chỉ dùng trong một tick
+### 1. Chỉ thử một cặp ô hợp lệ
 
-Trong `Grid`, thêm `moved` và `tick`; constructor tạo mask cùng số phần tử với `cells`:
+Bắt đầu từ bút vẽ đã chạy trong `work/`. Viết `tryMove` để nó chỉ quan tâm hai vị trí: nguồn và đích. Xác nhận cả hai nằm trong lưới **trước** khi lấy chỉ số. Như vậy một hạt ở hàng cuối không cần một trường hợp đặc biệt để rơi ra ngoài.
 
-```cpp title="include/grid.hpp — dữ liệu theo dõi cập nhật"
-std::vector<std::uint8_t> moved;
-std::uint32_t tick = 0;
+{/* snippet include/rules.hpp#sand-bounds */}
+
+```cpp title="include/rules.hpp — Kiểm biên ở nơi thực sự chuẩn bị đổi hai ô"
+if (!grid.contains(x, y) || !grid.contains(targetX, targetY)) {
+    return false;
+}
+const std::size_t source = grid.index(x, y);
+const std::size_t destination = grid.index(targetX, targetY);
 ```
 
-```cpp title="include/grid.hpp — trong constructor, sau cells.assign"
-moved.assign(size, 0);
-```
+### 2. Tách “hạt đã đi” khỏi “vị trí từng có hạt đi”
 
-`tick` đếm số lần gọi bước mô phỏng, không đếm frame. `moved` được xóa đầu mỗi tick; không phải mỗi lần thử một đích.
+Đầu mỗi tick, xóa các cờ `grid.moved`. Một hạt ở nguồn có cờ thì không đi tiếp. Với đích, cờ chỉ có ý nghĩa nếu ở đó vẫn là một vật liệu. Bỏ phần kiểm `Empty` và thử lại cột hai hạt phía trên, bạn sẽ thấy khoảng hở xen giữa mà lời giải đúng không có.
 
-### 2. Viết một phép đổi chỗ có kiểm tra
+{/* snippet include/rules.hpp#sand-stamp-guard */}
 
-Tạo `tryMove` trong `include/rules.hpp`. Bản của Bài 3 chỉ cho Sand đi vào Empty:
-
-```cpp title="include/rules.hpp — di chuyển một lần, không tạo hay xóa cát"
-inline bool tryMove(Grid& grid, int x, int y, int targetX, int targetY) {
-    if (!grid.contains(x, y) || !grid.contains(targetX, targetY)) {
-        return false;
-    }
-    const std::size_t source = grid.index(x, y);
-    const std::size_t destination = grid.index(targetX, targetY);
-    bool sourceCanMove = grid.cells[source] == Cell::Sand;
-    if (!sourceCanMove) {
-        return false;
-    }
-    if (grid.moved[source] != 0) {
-        return false;
-    }
-    if (grid.cells[destination] != Cell::Empty && grid.moved[destination] != 0) {
-        return false;
-    }
-    bool allowed = grid.cells[destination] == Cell::Empty;
-    if (!allowed) {
-        return false;
-    }
-    std::swap(grid.cells[source], grid.cells[destination]);
-    grid.moved[source] = 1;
-    grid.moved[destination] = 1;
-    return true;
+```cpp title="include/rules.hpp — Ô trống vừa được nhường vẫn có thể nhận hạt khác"
+if (grid.moved[source] != 0) {
+    return false;
+}
+// Ô trống không phải một hạt đã di chuyển: vacancy có thể truyền ngược lên cột.
+if (grid.cells[destination] != Cell::Empty && grid.moved[destination] != 0) {
+    return false;
 }
 ```
 
-Swap đổi cả hai giá trị: Sand đi xuống, Empty đi lên. Không có lần ghi “thêm Sand” rồi quên xóa nguồn. Các biến `sourceCanMove` và `allowed` sẽ mở rộng ở Bài 5; lúc này chúng chỉ diễn đạt đúng hai điều kiện đang dùng.
+Nếu đích chấp nhận, đổi chỗ hai giá trị thay vì chỉ chép nguồn sang đích. Bài này chỉ có cát vào ô trống; đến bài 05 thao tác y hệt sẽ giữ được cả hạt nước bị đẩy lên.
 
-Điều kiện kiểm cờ tại đích chỉ có tác dụng khi đích không trống. Giữ nó ở đây để sau này không đẩy một hạt nước đã di chuyển thêm lần nữa. Ô trống vừa được nhường vẫn dùng lại được; đó là lý do không viết `moved[destination] != 0` như một lệnh cấm vô điều kiện.
+{/* snippet include/rules.hpp#sand-swap */}
 
-### 3. Đặt phép thử vào một bước cập nhật toàn lưới
+```cpp title="include/rules.hpp — Một lần đổi chỗ có đúng hai đầu"
+std::swap(grid.cells[source], grid.cells[destination]);
+// Nước bị đẩy về ô nguồn cũng đã tham gia một lần đổi chỗ trong tick này.
+grid.moved[source] = 1;
+grid.moved[destination] = 1;
+return true;
+```
 
-`StepStats` được cung cấp để đếm visits và swaps. Phần bạn thêm là vòng duyệt trong `stepGrid`:
+### 3. Nối phím N với một lần cập nhật, không với một lần vẽ
 
-```cpp title="include/rules.hpp — duyệt các ô theo thứ tự đã chọn"
-for (int row = 0; row < grid.height; ++row) {
-    int y = grid.height - 1 - row;
-    for (int column = 0; column < grid.width; ++column) {
-        int x = column;
-        ++stats.visited;
-        const Cell material = grid.at(x, y);
-        bool movable = material == Cell::Sand;
-        if (!movable || grid.moved[grid.index(x, y)] != 0) {
-            continue;
-        }
-        ++stats.movable;
-        bool moved = tryMove(grid, x, y, x, y + 1);
-        if (moved) {
-            ++stats.swaps;
-        }
-    }
+Duyệt hàng từ đáy trở lên, mỗi ô cát thử đích `(x,y+1)`. Tăng số tick **sau** khi duyệt hết lưới. Khi bấm N, lệnh sau dừng chế độ chạy và đặt một yêu cầu bước; vòng lặp chính tiêu thụ yêu cầu ấy đúng một lần.
+
+{/* snippet include/commands.hpp#sand-one-tick */}
+
+```cpp title="include/commands.hpp — Sự kiện chỉ yêu cầu một tick"
+if (action == Action::Step) {
+    state.pause();
+    state.singleStep = true;
 }
 ```
 
-Trước vòng lặp, tạo `StepStats stats;` và gọi `std::fill(grid.moved.begin(), grid.moved.end(), std::uint8_t{0});`. Sau vòng lặp, tăng `grid.tick` một lần rồi trả `stats`. Không tăng tick trong từng ô. Mốc này chưa có biến chọn hướng chéo hoặc hướng quét đặc biệt.
+Mở các tệp sau để ghép `moved`, bộ luật, lệnh N và vòng lặp. Nếu chỉ sửa hàm vẽ để dịch hình xuống dưới, `Grid::cells` sẽ không đổi và hạt không biết có bệ chắn.
+
+<CourseWorkFile project="46" step={3} path="include/commands.hpp" />
+
+<CourseWorkFile project="46" step={3} path="include/grid.hpp" />
+
+<CourseWorkFile project="46" step={3} path="include/options.hpp" />
+
+<CourseWorkFile project="46" step={3} path="include/rules.hpp" />
+
+<CourseWorkFile project="46" step={3} path="src/main.cpp" />
 
 ## Ghép các phần lại
 
-Trong `commands.hpp`, action Step gọi `state.pause()` rồi đặt `state.singleStep=true`. Main nhận yêu cầu này, đặt số bước cần chạy bằng 1 và xóa yêu cầu để frame sau không lặp lại:
-
-```cpp title="src/main.cpp — tiêu thụ yêu cầu một tick"
-if (state.singleStep) {
-    steps = 1;
-    state.singleStep = false;
-}
-```
-
-Ở phần update, main gọi `sand::stepGrid(grid)` theo số `steps`, lưu kết quả vào `state.stats`. Render nằm sau update và chỉ đọc lưới. Chưa có lời gọi tự tăng số bước theo thời gian, nên chờ lâu không làm cát rơi thêm.
-
-Build `project_46_checkpoint_3`. Vẽ một ô ở hàng trên cùng, bấm N rồi quan sát nó xuống đúng một hàng. Giữ N không được tạo một vòng chạy không kiểm soát: key repeat không phát lệnh Step liên tiếp.
+Build lại `project_46_work`, bấm R để trả cảnh về đầu, rồi nhấn N vài lần. Cụm cát phải giữ số hạt và xuống theo từng nấc cho tới khi chạm bệ. Để thử riêng một cột, bấm K rồi dựng lại đúng ba ô trong ví dụ.
 
 ## Thử làm sai để hiểu đúng
 
-1. Tạm duyệt `y=row` từ trên xuống. Một ô cát không được rơi xuyên cả cột nhờ moved mask, nhưng hai ô xếp chồng có thể cho kết quả khác vì ô trên gặp ô dưới trước khi nó đi. Đây là thí nghiệm về thứ tự, không phải một “tối ưu” tương đương.
-2. Cấm mọi đích có `moved==1`, kể cả Empty. Với hai ô cát xếp cột, ô trên bị giữ lại bởi cờ của khoảng trống vừa được tạo. Khôi phục điều kiện phân biệt Empty.
-3. Chỉ ghi Sand vào đích mà không swap/xóa nguồn. Số cát tăng; hình có thể vẫn giống đang rơi nên chỉ xem ảnh là chưa đủ.
+### Thí nghiệm 1 — Một vị trí bị giữ chỗ hai lần
+
+Đổi tạm điều kiện ở đích thành “hễ cờ khác 0 thì dừng”. Chạy một tick trên cột hai hạt. Hạt dưới xuống được, nhưng hạt trên lại bị chặn bởi một ô đã trống. Khôi phục điều kiện xét cả vật liệu ở đích.
+
+### Thí nghiệm 2 — Chép thay vì đổi
+
+Thử thay `std::swap` bằng cách chỉ gán cát cho đích. Một lần nhấn N với một hạt ban đầu đã đủ để bắt lỗi: nguồn vẫn còn cát. Khôi phục `swap` trước khi thử biên dưới.
 
 ## Tự kiểm tra kết quả
 
-Một ô cát ở `(4,0)` đi tới `(4,1)` sau đúng một tick. Ô ở đáy không biến mất hoặc chui sang đầu hàng khác. Hai ô xếp cột cùng được xuống một hàng nếu đủ chỗ. Tổng Sand và Wall không đổi khi không vẽ/tẩy/reset. Năm frame render không có lệnh Step phải để nguyên `tick`.
+Cát đứng ở đáy không biến mất; hạt ở ngay trên tường không xuyên tường. Vẽ một hạt hay cả cột đều giữ nguyên số hạt qua một tick khi bạn đã thả bút.
 
 ## Bài tập mở rộng
 
-Vẽ một bệ rộng rồi đặt cát lên trên. Cát sẽ chồng thành cột, chưa tạo ra một đống có sườn nghiêng. Đó là phần việc của [bài 4 — trượt chéo và thứ tự duyệt](/projects/falling-sand/04-cat-truot-va-thu-tu-duyet), không phải lỗi renderer.
+Dựng bệ rộng ba ô rồi xếp sáu hạt trên cùng một cột. Hình chưa giống một đống cát: dưới bị chặn là phía trên đứng theo. [Bài sau sẽ cho hạt thử hai ô chéo](/projects/falling-sand/04-cat-truot-va-thu-tu-duyet).

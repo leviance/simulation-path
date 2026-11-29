@@ -19,7 +19,7 @@ export function drawViewer(
     buffer.height = frame.height;
   }
   const bitmap = buffer.getContext("2d");
-  if (!bitmap) return;
+  if (!bitmap) return false;
   const pixels = bitmap.createImageData(frame.width, frame.height);
   pixels.data.set(frame.rgba);
   if (depth)
@@ -35,4 +35,5 @@ export function drawViewer(
   bitmap.putImageData(pixels, 0, 0);
   context.imageSmoothingEnabled = false;
   context.drawImage(buffer, 0, 0, size.width, size.height);
+  return true;
 }

@@ -1,4 +1,5 @@
 "use client";
+import { LabControls } from "@/components/labs/lab-controls";
 import {
   useCallback,
   useEffect,
@@ -390,12 +391,7 @@ function PickingExperiment({ stage }: { stage: number }) {
           " Muốn đổi hướng tia, kéo trong ô ngắm nhỏ hoặc nhấn phím mũi tên. Xoay quanh bàn không làm tia đổi hướng."}
       </p>
       {!ready && <p role="status">Đang chuẩn bị điều khiển…</p>}
-      <fieldset
-        className="lab-controls"
-        disabled={!ready}
-        aria-label="Điều khiển ray inspector"
-        style={{ border: 0, padding: 0, margin: 0 }}
-      >
+      <LabControls title="Điều khiển ray inspector" disabled={!ready}>
         <label>
           Đối tượng đang chọn{" "}
           <select
@@ -497,7 +493,7 @@ function PickingExperiment({ stage }: { stage: number }) {
             Kiểm hit hiện tại
           </button>
         )}
-      </fieldset>
+      </LabControls>
       <TranslationControls label="Dịch đối tượng" disabled={!ready} move={changeObject} />
       <TranslationControls
         label="Dịch nguồn tia"

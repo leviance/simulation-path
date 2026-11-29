@@ -1,4 +1,5 @@
 "use client";
+import { LabControls } from "@/components/labs/lab-controls";
 import { useCallback, useEffect, useMemo, useRef, useState, type SetStateAction } from "react";
 import {
   cameraRay,
@@ -198,7 +199,7 @@ export default function Workbench({ stage }: { stage: number }) {
         C++ dùng fragment shader và viewport theo cửa sổ; Canvas dùng ảnh CPU nhỏ, không dùng
         WebGL/WASM.
       </p>
-      <div className="lab-controls">
+      <LabControls title="Dữ liệu">
         <label>
           Dataset
           <select
@@ -235,7 +236,7 @@ export default function Workbench({ stage }: { stage: number }) {
         <button type="button" onClick={reset}>
           Đặt lại
         </button>
-      </div>
+      </LabControls>
       {stage >= 4 && !phase.ready && (
         <div className={styles.status}>
           <label>
@@ -245,14 +246,14 @@ export default function Workbench({ stage }: { stage: number }) {
         </div>
       )}
       {phase.error && (
-        <p role="alert">
-          Không tạo được dataset: {phase.error}. Dữ liệu trước được giữ lại.{" "}
+        <LabControls title="Nạp lại dữ liệu">
+          <p role="alert">Không tạo được dataset: {phase.error}. Dữ liệu trước được giữ lại.</p>
           <button type="button" onClick={() => setRetry((value) => value + 1)}>
             Thử lại
           </button>
-        </p>
+        </LabControls>
       )}
-      <div className="lab-controls" role="group" aria-label="Chế độ tích lũy">
+      <LabControls title="Chế độ tích lũy">
         <button
           type="button"
           aria-pressed={settings.mode === "mip"}
@@ -278,7 +279,7 @@ export default function Workbench({ stage }: { stage: number }) {
           Alpha
         </button>
         <span>{description}</span>
-      </div>
+      </LabControls>
       <Viewport
         stage={stage}
         volume={phase.data?.volume ?? null}
@@ -307,7 +308,7 @@ export default function Workbench({ stage }: { stage: number }) {
           onMode={changeMode}
         />
       )}
-      <div className="lab-controls">
+      <LabControls title="Góc nhìn">
         <button
           type="button"
           disabled={stage < 2}
@@ -357,8 +358,8 @@ export default function Workbench({ stage }: { stage: number }) {
           />
           Camera trong khối
         </label>
-      </div>
-      <div className="lab-controls">
+      </LabControls>
+      <LabControls title="Tham số lấy mẫu">
         <label>
           Step
           <select
@@ -451,7 +452,7 @@ export default function Workbench({ stage }: { stage: number }) {
           />
           Early T ≤ 0,0005
         </label>
-      </div>
+      </LabControls>
       <p className={styles.explanation}>
         Cutoff tạo ρ′ = clamp((ρ − cutoff)/(1 − cutoff), 0, 1); cả ba mode đọc cùng ρ′. Sigma và
         gradient lighting chỉ tác động alpha. Lighting này là xấp xỉ cục bộ để thấy cấu trúc, không
@@ -483,7 +484,7 @@ export default function Workbench({ stage }: { stage: number }) {
       </div>
       {stage >= 8 && (
         <>
-          <div className="lab-controls">
+          <LabControls title="Tia đang khảo sát">
             <label>
               u{" "}
               <input
@@ -537,7 +538,7 @@ export default function Workbench({ stage }: { stage: number }) {
             >
               Về mẫu đầu
             </button>
-          </div>
+          </LabControls>
           <Profile trace={trace} shown={shown} mode={settings.mode} />
         </>
       )}
@@ -569,9 +570,11 @@ export default function Workbench({ stage }: { stage: number }) {
             step; median/IQR dưới đây chỉ là thời gian JavaScript cho một tia, không phải GPU hay
             FPS C++.
           </p>
-          <button type="button" disabled={!phase.ready} onClick={() => void compare()}>
-            {measuring ? "Hủy so sánh" : "So sánh bốn step (CPU)"}
-          </button>
+          <LabControls title="Đo thời gian và sai số">
+            <button type="button" disabled={!phase.ready} onClick={() => void compare()}>
+              {measuring ? "Hủy so sánh" : "So sánh bốn step (CPU)"}
+            </button>
+          </LabControls>
           {measurements.length > 0 && (
             <div className={styles.table}>
               <table>
@@ -603,12 +606,12 @@ export default function Workbench({ stage }: { stage: number }) {
         </section>
       )}
       {stage >= 10 && (
-        <div className="lab-controls">
+        <LabControls title="Kiểm chứng">
           <button type="button" disabled={!phase.ready} onClick={() => void verify()}>
             Kiểm fixture hằng và slab
           </button>
           <output>{validation}</output>
-        </div>
+        </LabControls>
       )}
       <p>
         128³ = 2.097.152 Float32 / 8 MiB khi chọn 128³. World box [-1,1]³, spacing 2/N; đây là đơn

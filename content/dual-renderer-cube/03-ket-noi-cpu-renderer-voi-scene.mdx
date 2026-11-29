@@ -210,7 +210,9 @@ struct CpuViewerRenderer {
                 ++stats.culled;
                 continue;
             }
-            const auto color = viewerFaceColor(mesh.vertices[ia], scene, matrices);
+            ship::Color base{scene.baseRed, scene.baseGreen, scene.baseBlue};
+            if (!mesh.faceColors.empty() && mesh.faceColors[triangle]) base = *mesh.faceColors[triangle];
+            const auto color = viewerFaceColor(mesh.vertices[ia], scene, matrices, base);
             if (scene.view.wireframe) {
                 for (std::size_t index = 0; index < polygon.count; ++index)
                     drawViewerLine(frame, polygon.points[index], polygon.points[(index + 1) % polygon.count], color, scene.depthEnabled);
@@ -253,7 +255,7 @@ cmake --build build --config Debug --target project_34_checkpoint_3 --parallel 2
 .\build\Debug\project_34_checkpoint_3.exe
 ```
 
-Nhấn 1 xem rocket, 2 xem sphere, 3 xem cube. Kéo trái hoặc dùng mũi tên để xoay model. F2 chưa bật ở checkpoint này.
+Nhấn 1 để xem tàu Kestrel, 2 để xem quả cầu, 3 để xem khối lập phương. Kéo trái hoặc dùng mũi tên để xoay model. F2 chưa bật ở checkpoint này.
 
 `ViewerBackends::render` gọi CPU renderer, upload ảnh rồi vẽ quad bằng texture presenter. Presenter không nhận mesh/MVP của model nên không làm thay rasterizer.
 
@@ -266,7 +268,7 @@ Nhấn 1 xem rocket, 2 xem sphere, 3 xem cube. Kéo trái hoặc dùng mũi tên
 
 ## Tự kiểm tra kết quả
 
-- [ ] Rocket và sphere nhìn thấy, xoay được, mặt gần che mặt xa.
+- [ ] Khi xoay tàu, buồng lái phải che cánh xa, không che cánh gần. Quả cầu cũng phải xoay được.
 - [ ] Transform đọc đúng vertex/index của model đang chọn.
 - [ ] Clipping trước divide; depth hữu hạn trong [0,1].
 - [ ] Presenter không nhận mesh và không depth-test thay CPU.

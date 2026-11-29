@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import project from "../../course/projects/p47/manifest";
+import { progressContentVersions } from "../../course/generated/progress/versions";
 const final = "/projects/heat-plate/09-kiem-chung-va-ban-hoan-chinh";
 const row = (page: Page, label: string) =>
   page
@@ -178,18 +179,21 @@ test("heat nine lesson routes, dark navigation and scoped progress migration mat
   page,
 }) => {
   const key = "simulation-path-progress-v2";
-  await page.addInitScript((key) => {
-    localStorage.setItem("simulation-path-theme", "dark");
-    if (!localStorage.getItem(key))
-      localStorage.setItem(
-        key,
-        JSON.stringify({
-          version: 2,
-          completedLessonIds: ["p46-l01", "p47-l07", "p48-l01"],
-          projectContentVersions: { p46: 2, p48: 2 },
-        }),
-      );
-  }, key);
+  await page.addInitScript(
+    ({ key, current46 }) => {
+      localStorage.setItem("simulation-path-theme", "dark");
+      if (!localStorage.getItem(key))
+        localStorage.setItem(
+          key,
+          JSON.stringify({
+            version: 2,
+            completedLessonIds: ["p46-l01", "p47-l07", "p48-l01"],
+            projectContentVersions: { p46: current46, p48: 2 },
+          }),
+        );
+    },
+    { key, current46: progressContentVersions.p46 },
+  );
   await page.goto("/projects/heat-plate/07-do-doc-truong-nhiet");
   await expect(page).toHaveURL("/projects/heat-plate/08-doc-truong-nhiet-va-canh-mau");
   await expect

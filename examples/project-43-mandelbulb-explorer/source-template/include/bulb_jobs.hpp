@@ -55,11 +55,13 @@ class RenderPlan {
 #if LAB_CHECKPOINT >= 7
         if (!active_ || cancelled_ || paused_ || complete())
             return std::nullopt;
+        // [snippet next-tile]
         const int columns = (imageWidth + tileWidth - 1) / tileWidth;
         const int rows = (imageHeight + tileHeight - 1) / tileHeight;
         const int local = tile_ % (columns * rows);
         const int x = (local % columns) * tileWidth, y = (local / columns) * tileHeight;
         return Tile{x, y, std::min(tileWidth, imageWidth - x), std::min(tileHeight, imageHeight - y), tile_ / (columns * rows), false};
+        // [/snippet next-tile]
 #else
         return std::nullopt;
 #endif
@@ -77,6 +79,7 @@ class RenderPlan {
         if (tile.width < 1 || tile.height < 1 || counters.samples != static_cast<std::uint64_t>(tile.width) * tile.height)
             throw std::invalid_argument("Cannot accept a partially written GPU batch");
         if (tile.preview) {
+            // [snippet publish-preview]
             if (snapshot.generation != requested_.generation || !needsPreview_)
                 return false;
             active_ = snapshot;
@@ -85,12 +88,15 @@ class RenderPlan {
             tile_ = 0;
             needsPreview_ = false;
             return true;
+            // [/snippet publish-preview]
         }
-        // An already-issued batch may finish while a new preview is requested. Count its real work.
+#if LAB_CHECKPOINT >= 7
+        // Khi đổi camera, một tile cũ vẫn có thể về sau. Không cộng nó vào thế hệ mới.
         if (active_ && snapshot.generation == active_->generation) {
             finalCounters_.add(counters);
             ++tile_;
         }
+#endif
         return false;
     }
 

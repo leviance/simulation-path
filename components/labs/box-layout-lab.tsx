@@ -1,4 +1,5 @@
 "use client";
+import { LabControls } from "@/components/labs/lab-controls";
 import {
   useCallback,
   useEffect,
@@ -268,7 +269,7 @@ function LayoutLab({ stage }: { stage: number }) {
         Tab/Shift+Tab đi qua control và thoát Canvas ở hai đầu; Enter/Space nhấn nút; ←/→, Home/End
         chỉnh Slider; Esc hủy kéo. {stage >= 7 && "Shift+←/→ đổi chiều rộng Panel."}
       </p>
-      <div className="lab-controls">
+      <LabControls>
         <button
           type="button"
           disabled={reduced}
@@ -432,7 +433,7 @@ function LayoutLab({ stage }: { stage: number }) {
             Kiểm layout hiện tại
           </button>
         )}
-      </div>
+      </LabControls>
       <canvas
         ref={canvas}
         className="lab-canvas"

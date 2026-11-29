@@ -1,4 +1,5 @@
 "use client";
+import { LabControls } from "@/components/labs/lab-controls";
 import {
   CHAOS_STEPS,
   type ChaosScene,
@@ -34,7 +35,7 @@ export function ChaosControls({
   toggleDebug,
 }: Props) {
   return (
-    <div className="lab-controls">
+    <LabControls>
       {s.stage >= 7 && (
         <label>
           Preset
@@ -139,6 +140,6 @@ export function ChaosControls({
       </button>
       <button onClick={reset}>Đặt lại</button>
       <button onClick={defaults}>Khôi phục mặc định</button>
-    </div>
+    </LabControls>
   );
 }

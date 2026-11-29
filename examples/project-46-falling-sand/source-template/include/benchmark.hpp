@@ -56,10 +56,12 @@ inline int runBenchmark(const Options& options) {
             if (Clock::now() >= deadline) {
                 throw std::runtime_error("Benchmark exceeded its thirty-second deadline");
             }
+            // [snippet sand-cpu-timer]
             const auto begin = Clock::now();
             const StepStats stats = stepGrid(grid);
             const auto end = Clock::now();
             milliseconds.push_back(std::chrono::duration<double, std::milli>(end - begin).count());
+            // [/snippet sand-cpu-timer]
             visits += stats.visited;
             swaps += stats.swaps;
             if (stats.visited != grid.cells.size()) {

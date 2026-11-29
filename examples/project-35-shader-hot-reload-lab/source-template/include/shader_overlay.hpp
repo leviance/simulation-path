@@ -93,18 +93,19 @@ void main() { fragColor = texture(uTexture, vec2(uv.x, 1.0 - uv.y)); }
         cachedText.clear();
     }
 
-    void draw(GlApi& gl, int framebufferWidth, int framebufferHeight, const ShutterState& scene, const ReloadState& reload, int logOffset, std::uint64_t now) {
+    void draw(GlApi& gl, int framebufferWidth, int framebufferHeight, const StageState& scene, const ReloadState& reload, int logOffset, std::uint64_t now) {
         const bool error = !reload.lastReloadSucceeded;
-        if (!scene.inspect && !error) return;
+        if (!scene.inspect && !error)
+            return;
         resize(gl, framebufferWidth, std::min(160, framebufferHeight));
         std::ostringstream text;
         if (error) {
             text << "GLSL ERROR | LAST GOOD ACTIVE | PgUp/PgDn: log | F5: retry\n";
         } else {
-            text << std::fixed << std::setprecision(1) << "SHUTTER ROOM | slats " << scene.angle << " deg | box X " << scene.boxX
-                 << " | sun " << scene.sun << " deg | bias " << std::setprecision(4) << scene.bias << '\n';
-            text << "Left drag/arrows: slats | A/D: box | Q/E: sun | 1/2/3: presets\n";
-            text << "Right drag/J/K/W/S: orbit | Wheel/+/-: zoom | Space/N: play/step\n";
+            text << std::fixed << std::setprecision(1) << "SHADOW STAGE | lift " << scene.lift << " | lamp " << scene.lampAngle;
+            text << " deg | bias " << std::setprecision(4) << scene.bias << '\n';
+            text << "Left drag / left-right: lamp | up-down: lift | 1/2/3: scenes | 4: camera only\n";
+            text << "Right drag / J K W S: camera | Wheel/+/-: zoom | Space/N: play/step\n";
             text << "V: depth | H: shadows | F: filter | [ ]: bias | Tab: close\n";
 #if LAB_CHECKPOINT >= 7
             text << "M: beauty / depth / visibility / Lambert | layer " << scene.mode << '\n';
@@ -120,7 +121,8 @@ void main() { fragColor = texture(uTexture, vec2(uv.x, 1.0 - uv.y)); }
             std::vector<std::string> rows = wrapShaderLog(text.str(), std::size_t(std::max(16, (width - 16) / 16)));
             auto logRows = wrapShaderLog(reload.diagnostics, std::size_t(std::max(16, (width - 16) / 16)));
             std::size_t offset = 0;
-            if (!logRows.empty()) offset = std::min(std::size_t(std::max(0, logOffset)), logRows.size() - 1);
+            if (!logRows.empty())
+                offset = std::min(std::size_t(std::max(0, logOffset)), logRows.size() - 1);
             rows.insert(rows.end(), logRows.begin() + offset, logRows.end());
             int y = 4;
             for (std::size_t index = 0; index < rows.size() && y + 8 <= height / 2; ++index) {

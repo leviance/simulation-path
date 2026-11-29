@@ -13,12 +13,14 @@
 
 namespace sand {
 
+// [snippet sand-cell]
 enum class Cell : std::uint8_t {
     Empty,
     Wall,
     Sand,
     Water
 };
+// [/snippet sand-cell]
 
 enum class ScanOrder {
     Alternating,
@@ -31,6 +33,9 @@ struct Grid {
     int width;
     int height;
     std::vector<Cell> cells;
+#if LAB_CHECKPOINT >= 7
+    bool canyonBackdrop = false; // Presentation only. The movement rules never read it.
+#endif
 #if LAB_CHECKPOINT >= 3
     std::vector<std::uint8_t> moved;
     std::uint32_t tick = 0;
@@ -58,9 +63,11 @@ struct Grid {
     }
 
     // Caller phải kiểm contains trước khi dùng index để truy cập vector.
+    // [snippet sand-address]
     std::size_t index(int x, int y) const {
         return static_cast<std::size_t>(y) * static_cast<std::size_t>(width) + static_cast<std::size_t>(x);
     }
+    // [/snippet sand-address]
 
     Cell at(int x, int y) const {
         if (!contains(x, y)) {
@@ -79,6 +86,7 @@ struct Grid {
 #if LAB_CHECKPOINT >= 1
 inline Grid makeScene() {
     Grid grid;
+    // [snippet sand-ledge]
     for (int x = 8; x < 88; ++x) {
         grid.set(x, 50, Cell::Wall);
     }
@@ -87,6 +95,7 @@ inline Grid makeScene() {
             grid.set(x, y, Cell::Sand);
         }
     }
+    // [/snippet sand-ledge]
 #if LAB_CHECKPOINT >= 5
     for (int y = 38; y < 50; ++y) {
         for (int x = 20; x < 76; ++x) {
@@ -103,6 +112,7 @@ inline void paintDisk(Grid& grid, int centerX, int centerY, int radius, Cell mat
     if (!grid.contains(centerX, centerY)) {
         return;
     }
+    // [snippet sand-disk]
     radius = std::clamp(radius, 0, 24);
     for (int dy = -radius; dy <= radius; ++dy) {
         for (int dx = -radius; dx <= radius; ++dx) {
@@ -111,6 +121,7 @@ inline void paintDisk(Grid& grid, int centerX, int centerY, int radius, Cell mat
             }
         }
     }
+    // [/snippet sand-disk]
 }
 
 // Các tâm cách nhau tối đa một ô theo mỗi trục, kể cả khi brush có radius = 0.
@@ -118,6 +129,7 @@ inline void paintStroke(Grid& grid, int x0, int y0, int x1, int y1, int radius, 
     if (!grid.contains(x0, y0) || !grid.contains(x1, y1)) {
         return;
     }
+    // [snippet sand-stroke]
     const int dx = x1 - x0;
     const int dy = y1 - y0;
     const int steps = std::max(std::abs(dx), std::abs(dy));
@@ -131,9 +143,11 @@ inline void paintStroke(Grid& grid, int x0, int y0, int x1, int y1, int radius, 
         const int y = static_cast<int>(std::lround(y0 + t * dy));
         paintDisk(grid, x, y, radius, material);
     }
+    // [/snippet sand-stroke]
 }
 #endif
 
+// [snippet sand-counts]
 inline std::array<std::uint32_t, 4> countMaterials(const Grid& grid) {
     std::array<std::uint32_t, 4> counts{};
     for (Cell material : grid.cells) {
@@ -141,6 +155,7 @@ inline std::array<std::uint32_t, 4> countMaterials(const Grid& grid) {
     }
     return counts;
 }
+// [/snippet sand-counts]
 
 inline std::uint32_t checksum(const Grid& grid) {
     std::uint32_t hash = 2166136261U;

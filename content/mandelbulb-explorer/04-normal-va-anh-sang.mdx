@@ -1,39 +1,29 @@
 import { InteractiveLab } from "@/components/labs/interactive-lab";
+import { CourseWorkFile } from "@/components/voxel-work-file";
 
+Thời gian gợi ý: 60 phút.
 
-Thời gian gợi ý: đọc 20 phút, tự viết 30 phút, kiểm và thử biến thể 20 phút; không tính setup/build lần đầu.
+## Vấn đề cần giải quyết
 
-## Ta cần giải quyết điều gì?
-
-Checkpoint 3 đã tìm được mặt ở độ phân giải epsilon, nhưng mọi hit đều có một màu. Nhìn ảnh, ta khó biết một vùng là hõm hay nhánh nhô ra. Ta sẽ giữ nguyên phép tìm giao điểm, lấy hướng normal tại đó rồi cho ánh sáng thay đổi theo hướng bề mặt.
-
-Không thêm mesh hoặc texture normal. Hình học vẫn do recurrence tạo ra; normal phải được suy từ chính field đang render.
+Ta đã biết tia chạm ở đâu, nhưng toàn bộ phần gặp mặt vẫn bị tô gần như cùng một màu. Hãy nhìn hai điểm kề nhau trong ảnh: một điểm nằm trên sống gờ hướng về đèn, điểm kia ở sườn quay lưng lại. Muốn hai điểm sáng khác nhau, ta còn thiếu **hướng của mặt** tại từng điểm.
 
 ## Hiểu ý tưởng trước khi viết code
 
-Ở một mặt đẳng trị đủ trơn, gradient chỉ hướng field tăng nhanh nhất. Với DE có nhiều chi tiết và sai số số học, ta ước lượng gradient bằng sáu lần hỏi quanh p:
+Hãy tưởng tượng một đồi dốc chỉ theo trục X. Đo độ cao tại hai điểm hai bên theo X sẽ cho hai kết quả khác nhau; đo theo Y thì hầu như không. Ta làm điều tương tự với field theo cả X, Y, Z. Chênh lệch theo ba trục tạo thành một vector; chuẩn hóa nó cho ta pháp tuyến gần đúng $N$.
 
-$$
-\begin{aligned}
-g_x&=DE(p+h\hat x)-DE(p-h\hat x),\\
-g_y&=DE(p+h\hat y)-DE(p-h\hat y),\\
-g_z&=DE(p+h\hat z)-DE(p-h\hat z).
-\end{aligned}
-$$
-
-Sau đó chuẩn hóa g thành normal. Ba thành phần đều có cùng thừa số 1/(2h), nên có thể bỏ thừa số ấy trước normalize. `h` là bước sai phân theo world units, không phải số pixel hay `hitEpsilon`. H quá nhỏ làm phép trừ nhạy với precision; h quá lớn làm phẳng các nếp nhỏ.
+Với khoảng thử $h$, thành phần theo X tỷ lệ với $F(P+h\hat x)-F(P-h\hat x)$. Chẳng hạn $F(x,y,z)=x$ cho bộ chênh lệch $(2h,0,0)$: sau chuẩn hóa, hướng vẫn là $(1,0,0)$ dù chọn $h$ nhỏ hơn. Với fractal tính hữu hạn, $h$ quá nhỏ lại có thể khiến hai giá trị bằng nhau do độ chính xác của số thực.
 
 <InteractiveLab demo="mandelbulb-explorer" mode="normals" />
 
-So Beauty và Normals, rồi tăng normal step. Dự đoán phần nào trơn đi trước khi Áp dụng. Bật/tắt ánh sáng trên cùng camera: đường bao có đổi không? Nếu đổi, bạn có thể đã vô tình dùng normal để sửa quy tắc hit.
+## Viết code từng bước
 
-## Bắt tay xây dựng
+### 1. Hỏi sáu điểm quanh chỗ tia dừng
 
-### 1. Lấy normal từ sáu probe có bước công bố
+Trong compute shader, chỉ tính normal khi tia đã chạm. Tạo một cặp mẫu ở mỗi trục. Bỏ hệ số chung $1/(2h)$ vì chỉ cần hướng, nhưng đừng chuẩn hóa vector 0. Nếu gradient không dùng được, đánh dấu `normalFallback` và dùng hướng dự phòng.
 
-Thêm hàm vào `shaders/bulb.comp`. Mỗi lần gọi evaluator ở đây cũng phải tăng orbit work như trong vòng ray chính:
+{/* snippet shaders/bulb.comp#six-neighbors */}
 
-```glsl title="shaders/bulb.comp — normal bằng central differences"
+```glsl title="shaders/bulb.comp — Hỏi sáu điểm quanh chỗ tia dừng"
 vec3 normalAt(vec3 point, vec3 fallback) {
     vec3 gradient = vec3(
         evaluate(point + vec3(normalStep, 0, 0)).distance - evaluate(point - vec3(normalStep, 0, 0)).distance,
@@ -48,52 +38,58 @@ vec3 normalAt(vec3 point, vec3 fallback) {
 }
 ```
 
-Không normalize vector 0. Fallback dùng hướng ngược ray để ảnh không phát sinh NaN; `normalFallback` còn được đếm để debug, không phải bằng chứng normal đó chính xác. Nếu một evaluator probe invalid, cờ `invalidField` cuối shader sẽ đổi sample thành invalid, thay vì âm thầm dùng kết quả lỗi.
+### 2. Đặt đèn trong thế giới, không buộc vào camera
 
-### 2. Gọi normal sau trace, không gọi cho mọi điểm trên ray
+Từ khoảng cách `hit.t`, dựng lại điểm trong thế giới rồi lấy normal ở chính điểm ấy. Hướng đèn phải cùng hệ tọa độ với normal. Tích vô hướng gần 1 khi mặt hướng về đèn, gần 0 ở mép; phần âm không có ánh sáng trực tiếp.
 
-Trong nhánh `hit.state==1u` của shader main, p phải được tính bằng đúng t vừa tìm. Light ở world space nên không đi theo camera:
+{/* snippet shaders/bulb.comp#light-direction */}
 
-```glsl title="shaders/bulb.comp — nối giao điểm với normal và hướng sáng"
+```glsl title="shaders/bulb.comp — Đặt đèn trong thế giới, không buộc vào camera"
 vec3 position = eye + direction * hit.t;
 normal = normalAt(position, -direction);
-vec3 light = normalize(vec3(-0.6, 0.9, 0.5));
+vec3 light = normalize(vec3(-0.72, 0.93, 0.82));
 float diffuse = max(dot(normal, light), 0.0);
-float ao = 1.0, shadow = 1.0;
 ```
 
-`dot(normal,light)` đo hai hướng cùng chiều tới đâu; clamp về 0 để phía quay lưng không có diffuse âm. Tại mốc 4, AO và shadow vẫn bằng 1. Chúng được đặt tên sẵn để bài sau bổ sung mà không giấu thêm chi phí ở đây.
+### 3. Cho màu bám vào gờ thay vì bám màn hình
 
-Phía dưới, `material(hit.trap,normal)` chọn màu; shader kết hợp ambient, diffuse, một phần sky/rim và specular. Presentation tone-map rồi gamma encode để xem trên màn hình. Các thành phần phụ giúp đọc hình, không chứng nhận một mô hình truyền ánh sáng vật lý. Orbit trap là thuộc tính của phép lặp để chọn palette, không phải nhiệt độ hay năng lượng.
+Trong bản mẫu, độ xa tâm và `trap` cho biết nên trộn sắc lạnh của khe với sắc ấm trên sống gờ như thế nào. Đây là lựa chọn của người vẽ nhằm giúp mắt đọc hình, không phải đang mô phỏng một loại đá có thật. Đổi màu chỉ nên đổi vẻ ngoài, không đổi phép tìm giao.
 
-### 3. Giữ chỗ lấy mẫu phía ngoài
+{/* snippet shaders/bulb.comp#material-coordinates */}
 
-Ở bài trước, đoạn chia đôi giữ t ở đầu còn escaped. Nếu đẩy hẳn điểm shading vào vùng bounded có DE=0 quanh cả sáu probe, gradient sẽ bằng 0. Tăng specular không chữa được việc đang lấy normal từ một field phẳng. Khi gặp ảnh chấm nhiễu, kiểm t, h, epsilon và normal fallback trước khi thêm hiệu ứng.
+```glsl title="shaders/bulb.comp — Cho màu bám vào gờ thay vì bám màn hình"
+float height = smoothstep(0.72, 1.12, length(position));
+float mineral = 0.68 * height + 0.32 * smoothstep(0.35, 0.93, trap);
+vec3 deep = vec3(0.018, 0.19, 0.21);
+vec3 edge = vec3(0.94, 0.40, 0.12);
+vec3 cap = vec3(1.24, 0.88, 0.49);
+```
 
-## Chạy thử và quan sát
+### Hoàn thành thay đổi trong `work/`
+
+Thay nhánh tô một màu trong `bulb.comp` bằng đoạn rọi sáng và thêm hàm lấy normal. Giữ nguyên chính sách `hit` đã viết: một pixel thiếu ngân sách không được tô sáng như thể đã chạm bề mặt.
+
+<CourseWorkFile project="43" step={4} path="shaders/bulb.comp" />
+
+## Ghép các phần lại
+
+So bản C++ vừa chạy với hình phẳng ở mốc 3: đường bao vẫn ở đó, nhưng hai sườn của một gờ bây giờ nhận sáng khác nhau. Trong cặp ảnh tham chiếu phía trên, mỗi màu ở ảnh pháp tuyến mã hóa một hướng mặt, không phải màu đá. Trở lại bản bạn vừa viết và thay `--normal-step` để xem điều gì xảy ra khi lấy hai mẫu sai phân quá xa nhau. Chưa cần thêm bóng đổ để thấy mặt hướng về đâu.
 
 ```powershell
-cmake --build build --config Debug --parallel 2 --target project_43_checkpoint_3 project_43_checkpoint_4
-.\build\Debug\project_43_checkpoint_3.exe --seconds 30
-.\build\Debug\project_43_checkpoint_4.exe --normal-step 0.003 --seconds 120
+cmake --build build-work --config Release --target project_43_work --parallel 1
+.\build-work\Release\project_43_work.exe --normal-step 0.004
 ```
 
-Mốc này vẫn là preview; h thực tế của preview ít nhất 0,004, nên sửa h thấp hơn mức ấy chưa làm preview chi tiết hơn. Hãy dùng Canvas để quan sát thay đổi ở phạm vi nó công bố, và chờ checkpoint 7 để so ảnh final với h nhỏ hơn.
+## Thử làm sai để hiểu đúng
 
-Luồng mới là `trace → position → normalAt → material/lighting → Pixel → display`. Không gửi normal ngược về march để làm thay đổi bước ray. Khi bản có ánh sáng khác bản phẳng màu, t và stop state của cùng ray phải vẫn tuân theo cùng quy tắc tìm mặt.
+Trong shader thử đổi `light` thành hướng nhìn về camera. Khi quan sát từ phía khác, phía đối diện mắt luôn sáng như có chiếc đèn gắn ngay trên trán. Trả đèn về hướng cố định. Đừng nhầm điểm lóe phụ thuộc góc nhìn với việc cả phần chiếu sáng trực tiếp chạy theo mắt.
 
-## Thử tạo lỗi
+## Tự kiểm tra kết quả
 
-Đảo thứ tự hai vế trừ của cả ba thành phần gradient. Dự đoán phía nào sẽ sáng trước khi chạy. Tiếp đó khôi phục và thử đặt h rất nhỏ trong giới hạn cho phép: nếu thấy nhiễu, hãy phân biệt mất precision của sai phân với ray budget, không tăng iteration tùy tiện để “chữa mọi lỗi”.
+Ở chỗ từng là một mảng màu, bạn phân biệt được gờ nổi và sườn khuất. Pixel nền không tiêu tốn sáu lượt lấy normal; pixel dùng hướng dự phòng được đếm riêng. Việc đổi ánh sáng không được tự đổi điểm mà tia gặp mặt.
 
-## Checklist hoàn thành
+## Bài tập mở rộng
 
-- H là tham số world-space riêng, không đồng nhất với hit epsilon.
-- Normal có độ dài gần 1 hoặc dùng fallback được đếm rõ; invalid không bị che bằng một màu bình thường.
-- Chỉ tính sáu probe khi ray hit; orbit-work counters vẫn tính cả sáu lần hỏi field.
-- Biết hướng light nằm ở world space và đọc được khối nhô/lõm qua ánh sáng.
-- Không gọi màu orbit trap là một đại lượng vật lý.
+Tìm một gờ mảnh rồi tăng riêng `normalStep`, giữ `hitEpsilon` cũ. Nếu gờ trông mềm đi nhưng vị trí điểm chạm không đổi, tham số nào làm đổi phép đo hướng mặt và tham số nào mới làm đổi lớp bề mặt được chấp nhận?
 
-## Hướng mở rộng
-
-Thử một h gấp đôi và một h bằng nửa, giữ nguyên epsilon/camera. Viết một nhận xét về độ ổn định và phần chi tiết bị mất. Tiếp theo, [nối chuột và bàn phím vào camera khám phá](/projects/mandelbulb-explorer/05-camera-kham-pha).
+Bài tiếp theo: [Chọn một nếp gấp rồi tiến sát vào đó](/projects/mandelbulb-explorer/05-camera-kham-pha).

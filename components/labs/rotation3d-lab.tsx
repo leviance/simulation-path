@@ -1,4 +1,5 @@
 "use client";
+import { LabControls } from "@/components/labs/lab-controls";
 import {
   useCallback,
   useEffect,
@@ -238,7 +239,7 @@ export default function Rotation3dLab({ mode }: { mode?: InteractiveLabMode }) {
     debug = stage < 7 || scene.debug;
   return (
     <div className="lab-body">
-      <div className="lab-controls">
+      <LabControls>
         <label>
           Preset
           <select
@@ -335,7 +336,7 @@ export default function Rotation3dLab({ mode }: { mode?: InteractiveLabMode }) {
           </>
         )}
         <button onClick={() => reset()}>Đặt lại</button>
-      </div>
+      </LabControls>
       <canvas
         ref={canvasRef}
         style={{ height: "clamp(380px,58vw,560px)", touchAction: "none" }}

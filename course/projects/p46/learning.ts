@@ -3,238 +3,236 @@ import type { ProjectLearningAssets } from "../../learning/types";
 const learning = {
   guides: {
     "p46-l01": {
-      focus:
-        "Giữ khung SDL/RAII của starter; tự thêm Cell, Grid và đường gọi drawGrid. Chưa có chuyển động.",
-      expected: "Thấy cát vàng và bệ xám trên lưới 96×64; resize không đổi dữ liệu.",
+      focus: "Từ cửa sổ trống tới cát và bệ đá; bước này chưa cho hạt rơi.",
+      expected: "Nhìn thấy một mảng 135 ô cát và một bệ 80 ô đá trên lưới 96×64.",
       files: [
         "src/main.cpp",
         "include/grid.hpp",
         "include/view.hpp",
-        "include/layout.hpp",
-        "include/sdl_resources.hpp",
-      ],
-      steps: [
-        {
-          title: "Biết phần nào đã được cung cấp",
-          explanation:
-            "SdlResources lo cleanup; main mở window/renderer và clear/present. Đó là nền chạy được, không phải thuật toán hộp cát đã viết hộ.",
-        },
-        {
-          title: "Lưu vật liệu, không lưu màu",
-          explanation:
-            "Cell trong vector xác định vật liệu. index=y*width+x; màu được chọn ở đường vẽ và không quyết định luật.",
-        },
-        {
-          title: "Nối dữ liệu tới màn hình",
-          explanation:
-            "Gọi drawGrid sau clear, trước present; logical presentation giữ cùng lưới khi window đổi kích thước.",
-        },
-      ],
-    },
-    "p46-l02": {
-      focus:
-        "Thêm brush tròn và nội suy, rồi nối mouse event với chúng qua vị trí ô đã đổi tọa độ.",
-      expected:
-        "Vẽ/tẩy liên tục bằng chuột hoặc Enter; không có nét chéo khi rời lưới rồi vào lại.",
-      files: [
-        "include/grid.hpp",
-        "include/layout.hpp",
-        "include/input.hpp",
-        "include/workshop.hpp",
-        "src/main.cpp",
-      ],
-      steps: [
-        {
-          title: "Đổi tọa độ trước khi chọn ô",
-          explanation:
-            "SDL_RenderCoordinatesFromWindow bỏ scale/letterbox. logicalCell chỉ nhận điểm trong viewport; không clamp dải đen thành ô biên.",
-        },
-        {
-          title: "Một nét gồm nhiều lần chấm",
-          explanation:
-            "paintDisk xét dx²+dy²≤r². paintStroke nối các tâm đủ gần để sample chuột thưa không làm đứt nét.",
-        },
-        {
-          title: "Kết thúc nét là một phần của input",
-          explanation:
-            "Mouse up, mất focus hoặc ra ngoài đều xóa trạng thái nối; phím Enter dùng cùng thao tác stamp thay vì viết brush thứ hai.",
-        },
-      ],
-    },
-    "p46-l03": {
-      focus:
-        "Tạo tryMove, stepGrid và singleStep; phím N tiến một tick, còn render chỉ đọc dữ liệu.",
-      expected:
-        "Cát xuống đúng một hàng/tick; hai ô cát cùng cột có thể nối tiếp vào chỗ vừa trống.",
-      files: ["include/rules.hpp", "include/grid.hpp", "include/workshop.hpp", "include/input.hpp"],
-      steps: [
-        {
-          title: "Duyệt từ phía hạt sắp rơi tới",
-          explanation:
-            "Hàng dưới được xét trước. Đổi chỗ với Empty giữ số hạt, thay vì tạo bản sao rồi quên xóa nguồn.",
-        },
-        {
-          title: "Đánh dấu hạt, không giữ chỗ trống",
-          explanation:
-            "Mask theo tọa độ được cập nhật ở hai đầu swap, nhưng cờ đích Empty không chặn hạt khác. Nhờ đó một vacancy có thể truyền lên trong tick.",
-        },
-        {
-          title: "Chạy một bước ở nơi duy nhất",
-          explanation:
-            "Workshop::singleStep gọi stepGrid và tăng tick. main/event không tự viết một vòng cập nhật khác.",
-        },
-      ],
-    },
-    "p46-l04": {
-      focus: "Thêm hai đích chéo sau down; tách thứ tự xét ô khỏi hướng đích ưu tiên.",
-      expected: "Cát chạm bệ rồi trượt thành đống, thay vì tạo một cột đứng vô hạn.",
-      files: ["include/rules.hpp"],
-      steps: [
-        {
-          title: "Dừng khi một đích đã nhận hạt",
-          explanation:
-            "tryMove thành công thì continue. Những phép thử sau không còn được dùng tọa độ nguồn cũ để di chuyển một hạt khác.",
-        },
-        {
-          title: "Hai nguồn thiên lệch khác nhau",
-          explanation:
-            "Tick lẻ đảo chiều ngang của vòng quét; parity x+y+tick đổi chéo trái/phải được thử trước. Đây không phải RNG.",
-        },
-        {
-          title: "Thừa nhận ảnh hưởng của thứ tự",
-          explanation:
-            "Cập nhật tại chỗ cho ô sau thấy kết quả của ô trước. Đảo chiều giảm một số lệch hướng nhưng không biến nó thành cập nhật đồng bộ.",
-        },
-      ],
-    },
-    "p46-l05": {
-      focus: "Cho Water đi xuống/chéo/ngang và cho Sand đổi chỗ với Water chưa di chuyển.",
-      expected:
-        "Nước lan trong bể, cát đi qua nước; từng loại vật liệu giữ nguyên số lượng khi không vẽ/tẩy.",
-      files: ["include/rules.hpp", "include/grid.hpp", "include/input.hpp"],
-      steps: [
-        {
-          title: "Chỉ lan ngang khi không rơi được",
-          explanation:
-            "Nước thử xuống và hai chéo trước; hai ô ngang là phương án sau cùng, không phải ưu tiên trôi trên không.",
-        },
-        {
-          title: "Viết rõ cặp vật liệu được phép đổi",
-          explanation:
-            "Sand→Water được phép, Water→Sand không được. Không suy luật từ thứ tự enum hoặc độ sáng của màu.",
-        },
-        {
-          title: "Giữ hạt nước bị đẩy lên",
-          explanation:
-            "Water về ô nguồn của Sand sau swap. Cờ nguồn và đích ngăn cả hai hạt đi tiếp trong tick, kể cả khi ô nguồn còn sắp được duyệt.",
-        },
-      ],
-    },
-    "p46-l06": {
-      focus:
-        "Thêm planSteps/advance vào vòng frame, giữ luật ô không nhận dt và mở điều khiển speed.",
-      expected:
-        "15/30/120 FPS cho cùng số tick ở tải bình thường; stall bị chặn và có dropped model seconds.",
-      files: ["include/timing.hpp", "include/workshop.hpp", "src/main.cpp", "include/input.hpp"],
-      steps: [
-        {
-          title: "Tích lũy giây mô hình",
-          explanation:
-            "Chấp nhận tối đa 0,25 giây wall time rồi nhân speed; mỗi tick tiêu thụ 1/30 giây mô hình. Phần lẻ được giữ lại.",
-        },
-        {
-          title: "Không bù vô hạn",
-          explanation:
-            "Chạy nhiều nhất bốn tick/frame, bỏ các tick đến hạn còn lại và cộng vào dropped. Khi chạm budget, mô phỏng không còn theo kịp wall time.",
-        },
-        {
-          title: "Pause phải xóa nợ thời gian",
-          explanation:
-            "Pause/reset/mất focus xóa accumulator và kết thúc nét. Single-step luôn dừng trước rồi tiến đúng một tick.",
-        },
-      ],
-    },
-    "p46-l07": {
-      focus:
-        "Giữ nguyên luật nhưng nâng lưới lên 512×320; chuyển presentation sang một streaming texture.",
-      expected:
-        "Toàn bộ 163.840 ô được xử lý/vẽ; ảnh vẫn đúng khi pitch có padding hoặc đổi màu phẳng.",
-      files: ["include/pixels.hpp", "include/view.hpp", "include/presets.hpp", "src/main.cpp"],
-      steps: [
-        {
-          title: "Đừng gọi mỗi ô một draw call",
-          explanation:
-            "encodePixels chuyển Cell thành bốn byte RGBA. Vòng ghi hàng dùng pitch trả bởi SDL_LockTexture, không giả định width*4.",
-        },
-        {
-          title: "Tôn trọng hợp đồng lock",
-          explanation:
-            "SDL_PIXELFORMAT_RGBA32 cho layout byte R/G/B/A; texture streaming được ghi đầy đủ rồi unlock trước khi SDL_RenderTexture.",
-        },
-        {
-          title: "Đọc số đo theo đúng phạm vi",
-          explanation:
-            "Tách update, encode/upload CPU và draw submission. CPU trả khỏi lời gọi render chưa có nghĩa GPU đã làm xong.",
-        },
-      ],
-    },
-    "p46-l08": {
-      focus:
-        "Hoàn thiện sandbox bằng commands dùng chung, năm preset, seed, order và hold-to-pour theo tick.",
-      expected:
-        "Chuột/phím cho cùng kết quả; clear không quên preset, reset tái tạo đúng cảnh và về pause.",
-      files: [
-        "include/commands.hpp",
-        "include/input.hpp",
-        "include/panel.hpp",
         "include/presets.hpp",
         "include/workshop.hpp",
       ],
       steps: [
         {
-          title: "Một lệnh, nhiều cách gọi",
+          title: "Chạy cửa sổ trước khi đổi mã",
           explanation:
-            "Button và hotkey đều gọi commands. Không để phím R và nút Reset khôi phục hai loại trạng thái khác nhau.",
+            "CMake tạo work/ khi cấu hình lần đầu. Chạy project_46_work, đọc chỗ tạo window/renderer rồi đóng cửa sổ trước khi build lại.",
         },
         {
-          title: "Seed không phải nguồn chuyển động",
+          title: "Địa chỉ khác màu",
           explanation:
-            "LCG chỉ xếp vật liệu của Mixture. Những tick sau dùng luật xác định; ghi seed/order để người khác dựng lại input.",
+            "Vị trí (x,y) nằm ở phần tử y*width+x. Đặt Sand và Wall trong makeScene; đổi màu ở đường vẽ không được làm thay vật liệu.",
         },
         {
-          title: "Giữ cảnh hợp lệ khi thay cấu hình",
+          title: "Đưa lưới vào vòng vẽ",
           explanation:
-            "Tạo grid ứng viên trước rồi mới thay dữ liệu/config. Nếu thông số sai hoặc cấp phát lỗi, cảnh cũ vẫn còn.",
+            "Gọi drawGrid sau khi xóa khung và trước khi present. Nếu bệ biến mất, hãy kiểm tra thứ tự ba thao tác trước khi sửa tọa độ.",
         },
       ],
     },
-    "p46-l09": {
-      focus:
-        "Đối chiếu luật với ca biết trước và oracle ID, chạy CTest/benchmark hữu hạn, mở toàn bộ mã hoàn chỉnh.",
+    "p46-l02": {
+      focus: "Từ con trỏ tới một nét tường không đứt đoạn.",
       expected:
-        "Biết kết quả nào đã chứng minh, đo phần nào và cách kiểm code tự viết thay vì vô tình test final mẫu.",
+        "Tô, tẩy được ngay lúc mô hình dừng; kéo ra ngoài rồi vào lại không vẽ một vệt ngang lưới.",
       files: [
-        "include/validation.hpp",
-        "include/benchmark.hpp",
-        "include/options.hpp",
-        "tests/tests.cpp",
+        "include/input.hpp",
+        "include/layout.hpp",
+        "include/grid.hpp",
+        "include/workshop.hpp",
+      ],
+      steps: [
+        {
+          title: "Tìm ô dưới chuột",
+          explanation:
+            "Đổi tọa độ cửa sổ sang tọa độ vẽ rồi mới tìm ô. Điểm trên dải đen không bị ép vào hàng biên.",
+        },
+        {
+          title: "Nối các tâm bút",
+          explanation:
+            "paintDisk chấm một đĩa; paintStroke đưa tâm qua các ô trung gian để chuột đi nhanh vẫn có một bờ kín.",
+        },
+        {
+          title: "Bỏ điểm cũ đúng lúc",
+          explanation:
+            "Khi nhả chuột, rời lưới hoặc mất focus, ngắt nét. Phím Enter có thể dùng cùng thao tác chấm mà không cần giả sự kiện chuột.",
+        },
+      ],
+    },
+    "p46-l03": {
+      focus: "Theo một hạt cát trong đúng một tick.",
+      expected:
+        "Nhấn N làm hai hạt cùng cột đi xuống từng hàng; ô dưới không bị đánh dấu giữ chỗ sau khi được nhường.",
+      files: ["include/rules.hpp", "include/grid.hpp", "include/commands.hpp", "src/main.cpp"],
+      steps: [
+        {
+          title: "Chọn đích trước khi ghi",
+          explanation:
+            "Biên ngoài bị chặn. Chỉ đổi ô nguồn và đích nếu nguồn là Sand, đích là Empty và vật liệu chưa đi trong bước này.",
+        },
+        {
+          title: "Quét từ đáy lên",
+          explanation:
+            "Hạt dưới nhường ô trước. Hạt trên được đi vào chỗ trống ấy, mặc dù vừa có vật liệu rời khỏi vị trí đó.",
+        },
+        {
+          title: "Chỉ một nơi chạy bước",
+          explanation:
+            "Phím N gọi Action::Step để dừng và đặt cờ singleStep. Vòng lặp chính tiêu thụ cờ, gọi stepGrid đúng một lần rồi mới vẽ.",
+        },
+      ],
+    },
+    "p46-l04": {
+      focus: "Đặt một chướng ngại dưới hạt, lần theo hai đường chéo còn lại.",
+      expected:
+        "Cát trượt xuống cạnh gờ thay vì chồng thành cột; giải thích được vì sao hai đống không nhất thiết đối xứng.",
+      files: ["include/rules.hpp"],
+      steps: [
+        {
+          title: "Giữ đường rơi thẳng trước",
+          explanation:
+            "Chỉ khi ô dưới bị chặn mới thử hai ô chéo. Dừng tìm ngay ở đích đầu tiên nhận được hạt.",
+        },
+        {
+          title: "Cho hai bên cơ hội",
+          explanation:
+            "Dùng x+y+tick để chọn phía thử trước. Khác với tung đồng xu, cùng một lưới và tick luôn có cùng hướng ưu tiên.",
+        },
+        {
+          title: "Xem ai giành được ô trống",
+          explanation:
+            "Hai nguồn có thể tranh một đích; hạt được duyệt trước có lợi. Hướng thử đích và chiều quét nguồn là hai việc khác nhau.",
+        },
+      ],
+    },
+    "p46-l05": {
+      focus: "Tạo một máng kín rồi so cách cát và nước lấp máng.",
+      expected:
+        "Nước lan ngang ở nơi cát sẽ đứng; cát chìm vào nước mà không làm biến mất ô nước bị đẩy.",
+      files: ["include/rules.hpp", "include/commands.hpp", "src/main.cpp"],
+      steps: [
+        {
+          title: "Thêm vật liệu vào bút",
+          explanation:
+            "Phím 3 chỉ chọn Cell::Water. Bút tròn và việc đổi tọa độ con trỏ không cần viết lại.",
+        },
+        {
+          title: "Viết phép đổi có hướng",
+          explanation:
+            "Sand được đổi với Water chưa đi, không có chiều ngược lại. Hoán đổi hai ô để nước về đúng chỗ cát vừa nhường.",
+        },
+        {
+          title: "Dò ngang sau cùng",
+          explanation:
+            "Nước chỉ dò ngang khi ba đường xuống không dùng được; mô hình không giải áp suất và có thể tiếp tục nhích ngang trên bờ phẳng.",
+        },
+      ],
+    },
+    "p46-l06": {
+      focus: "Tách số khung trình bày khỏi số bước vật liệu.",
+      expected:
+        "Hai giây chia thành khung 15 hoặc 120 FPS vẫn cho 60 tick ở tốc độ 1; khung bị nghẽn không hút hết thời gian xử lý.",
+      files: ["include/timing.hpp", "include/commands.hpp", "src/main.cpp"],
+      steps: [
+        {
+          title: "Đọc đồng hồ",
+          explanation:
+            "Giữ khoảng cách giữa hai lần SDL_GetTicksNS bằng giây; khi vừa tiếp tục, bỏ qua đoạn thời gian đang dừng.",
+        },
+        {
+          title: "Chỉ giữ phần chưa đủ tick",
+          explanation:
+            "Cộng số giây sau khi nhân speed. Cứ đủ 1/30 giây mô hình lại có một bước đến hạn.",
+        },
+        {
+          title: "Thử khung 0,20 giây",
+          explanation:
+            "Ở tốc độ 1, sáu bước đến hạn nhưng chỉ chạy bốn. Báo hai bước bị bỏ; không để lại thành nợ phải trả mãi về sau.",
+        },
+      ],
+    },
+    "p46-l07": {
+      focus: "Xây hồ và bể bằng vật liệu rồi mới chọn cách tô mặt cắt.",
+      expected:
+        "F2 cho thấy hình dạng hồ do các ô thật giữ; làm thủng bờ bằng tẩy thì nước mới lọt qua.",
+      files: [
+        "include/sluice.hpp",
+        "include/presets.hpp",
+        "include/view.hpp",
+        "include/pixels.hpp",
         "src/main.cpp",
       ],
       steps: [
         {
-          title: "Dùng reference không gọi lại thuật toán",
+          title: "Đặt đá, nước, cát",
           explanation:
-            "Oracle gán ID cho hạt và nhớ ID đã đi, không dùng moved mask/tryMove của production. Kiểm từng ô qua nhiều tick và bốn order.",
+            "Đọc đường đáy tại từng cột bằng cliffFloor. Ưu tiên đá trước, cắt nước ở cao độ mặt hồ rồi thêm bãi cát ở bể dưới.",
         },
         {
-          title: "Kiểm code đang sửa",
+          title: "Ghi trọn từng hàng texture",
           explanation:
-            "CTest mặc định đọc final mẫu. Khi hoàn thiện starter, thêm target tests trỏ starter/include như bài hướng dẫn, rồi chủ động làm sai luật để thấy test thất bại.",
+            "Một pixel RGBA biểu diễn một ô. Dùng pitch từ SDL_LockTexture để tìm đầu hàng; không suy ra pitch từ chiều rộng.",
         },
         {
-          title: "Đo ngắn, công bố đủ điều kiện",
+          title: "Đổi cách xem, giữ nguyên mô hình",
           explanation:
-            "Benchmark CPU dùng Mixture/seed/order/steps cố định, warm-up 32 tick và raw samples; giới hạn 500 triệu cell visits và deadline 30 giây.",
+            "writeRgbaRow đọc dữ liệu lưới; mã hóa màu phẳng và màu có sắc độ cùng lấy đúng ô vật liệu. Thời gian gửi lệnh vẽ không phải thời gian GPU dựng xong hình.",
+        },
+      ],
+    },
+    "p46-l08": {
+      focus: "Tách lệnh mở cửa khỏi lệnh cho chạy.",
+      expected:
+        "Nhấn G khi đang dừng: cửa mở nhưng nước chưa di chuyển. R đặt lại đúng cảnh để lặp thử.",
+      files: [
+        "include/sluice.hpp",
+        "include/commands.hpp",
+        "include/input.hpp",
+        "include/workshop.hpp",
+        "src/main.cpp",
+      ],
+      steps: [
+        {
+          title: "Bật một hành động, không bật hoạt cảnh",
+          explanation:
+            "Bỏ riêng các ô Wall của dải cửa và còn ở trên nền đá. Không xóa tường người học dựng khi lệnh mở đã được dùng.",
+        },
+        {
+          title: "Chung lệnh cho nút và phím",
+          explanation:
+            "Tay nắm và G cùng gọi Action::OpenGate. N vẫn có nghĩa một tick; giữ bút khi chạy mới rót thêm vật liệu từng tick.",
+        },
+        {
+          title: "Muốn so hai lượt, đặt lại",
+          explanation:
+            "P chọn cảnh, B đổi seed, O đổi thứ tự. Chỉ Mixture dùng seed để xếp ban đầu; dùng R để hai lượt bắt đầu từ cùng lưới.",
+        },
+      ],
+    },
+    "p46-l09": {
+      focus: "Từ nhìn dòng chảy tới chứng minh và đo nó.",
+      expected:
+        "CTest kiểm chính work/include. Có thể tự gây lỗi để thấy test đỏ, sửa lại rồi nhận đúng kết quả.",
+      files: [
+        "include/validation.hpp",
+        "include/benchmark.hpp",
+        "tests/tests.cpp",
+        "tests/sluice_checks.hpp",
+      ],
+      steps: [
+        {
+          title: "Chỉ thay đổi vị trí cửa",
+          explanation:
+            "Tách hai bản sao cùng cảnh 128×80, chạy 160 tick, độc lập đếm nước trong bể. Cửa đóng phải giữ bể khô.",
+        },
+        {
+          title: "Đừng dùng cùng một lỗi làm đáp án",
+          explanation:
+            "Oracle đánh dấu ID theo hạt, không gọi tryMove; ca biết trước kiểm cả nguồn và đích. Target project_46_check_work biên dịch lại chính mã người học đang sửa.",
+        },
+        {
+          title: "Đo riêng một bước CPU",
+          explanation:
+            "Sau warm-up, lặp cùng cảnh và số tick; ghi seed/order/cấu hình cùng các mẫu. Không gộp ảnh chụp, upload, kiểm đếm hay thời gian present.",
         },
       ],
     },

@@ -1,6 +1,11 @@
 import { existsSync, readdirSync } from "node:fs";
 import path from "node:path";
 
+// The first viewer owns this OBJ, its Wavefront loader and its palette.
+export function inheritsViewerSpacecraft(id) {
+  return id === "35" || id === "42";
+}
+
 // Share authored inputs, not sibling ZIPs or generated files. A pin imports
 // a completed prerequisite; chapter milestones still advance independently.
 export function courseSourceTemplates(workspace, project) {
@@ -20,6 +25,36 @@ export function courseSourceTemplates(workspace, project) {
     }
   }
   collect(path.join(workspace, "examples", project.sourceDirectory, "source-template"), "", 0);
+  if (inheritsViewerSpacecraft(project.id)) {
+    // Both the shadow stage and the particle sculpture ZIP must run independently.
+    const viewer = path.join(
+      workspace,
+      "examples/project-34-dual-renderer-cube/source-template/include",
+    );
+    for (const header of [
+      "obj21/geometry.hpp",
+      "obj21/mesh.hpp",
+      "obj21/obj-parser.hpp",
+      "ship-palette.hpp",
+    ]) {
+      add(path.join("include", header), path.join(viewer, header), 0, 9);
+    }
+  }
+  if (project.id === "42") {
+    // Sample the actual completed shell from the geometry workshop, not a second look-alike.
+    const workshop = path.join(
+      workspace,
+      "examples/project-41-geometry-workshop/source-template/include",
+    );
+    for (const header of [
+      "geometry_math.hpp",
+      "surface_settings.hpp",
+      "parametric_surfaces.hpp",
+      "sweep_frames.hpp",
+    ]) {
+      add(path.join("include", "geometry41", header), path.join(workshop, header), 0, 9);
+    }
+  }
   // The learner already linked a GLSL program in P54. Ship those authored helpers
   // inside the P55 ZIP without maintaining a second copy or requiring a sibling ZIP.
   if (project.id === "55") {

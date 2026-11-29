@@ -91,7 +91,15 @@ inline void captureFrame(GlApi& gl, int width, int height, const std::filesystem
     SDL_Surface* surface = SDL_CreateSurfaceFrom(width, height, SDL_PIXELFORMAT_RGBA32, pixels.data(), width * 4);
     if (!surface)
         throw std::runtime_error(SDL_GetError());
-    const bool saved = SDL_SaveBMP(surface, path.string().c_str());
+    const auto utf8 = path.u8string();
+    const std::string filename(utf8.begin(), utf8.end());
+    bool saved = false;
+    if (path.extension() == ".png")
+        saved = SDL_SavePNG(surface, filename.c_str());
+    else if (path.extension() == ".bmp")
+        saved = SDL_SaveBMP(surface, filename.c_str());
+    else
+        SDL_SetError("Capture requires a .png or .bmp filename");
     SDL_DestroySurface(surface);
     if (!saved)
         throw std::runtime_error(SDL_GetError());

@@ -18,314 +18,270 @@ const barrier: LessonReference = {
 const learning = {
   guides: {
     "p45-l01": {
-      focus:
-        "Đọc field được cung cấp, thêm chỗ gọi renderer vào cửa sổ starter để hiện orbital đầu tiên.",
+      focus: "Nhìn trường mật độ trước khi viết thuật toán lấy mẫu.",
       expected:
-        "Một field 2p có hai thùy và vùng nút, có nhãn rõ đây là lattice preview chứ chưa phải cloud lấy mẫu.",
-      files: [
-        "include/atom_catalog.hpp",
-        "include/atom_math.hpp",
-        "include/atom_app.hpp",
-        "shaders/cloud.vert",
-        "src/main.cpp",
-      ],
+        "Lưới 2pz hiện hai thùy khác dấu và vùng thưa qua mặt phẳng z = 0; các điểm vẫn xếp thành hàng.",
+      files: ["include/atom_catalog.hpp", "shaders/cloud.vert", "include/atom_app.hpp"],
       steps: [
         {
-          title: "Phân biệt thứ đang được quan sát",
+          title: "Khởi động bộ khung",
           explanation:
-            "Catalog mô tả hydrogen một electron, a₀=1; một điểm mẫu về sau không phải một electron riêng. Khung window/GL/camera được cung cấp.",
+            "Tạo work/ bằng COURSE_WORKBOOK, chạy cửa sổ trống rồi mới sửa. Cửa sổ và camera được cung cấp, không cần viết lại.",
         },
         {
-          title: "Đọc đầu ra của density function",
+          title: "Hỏi hàm ở một vị trí",
           explanation:
-            "evaluateDensity nhận Orbital và world point, trả density không âm cùng sign của amplitude; density khác sign và khác màu của renderer.",
+            "Ở (0,0,2) và (0,0,−2), 2pz phải trả cùng mật độ, khác dấu. Tại (2,0,0), biên độ bằng 0.",
         },
         {
-          title: "Đưa field vào khung 3D",
+          title: "Nối lệnh vẽ vào cửa sổ",
           explanation:
-            "Preview ban đầu hỏi field trên lattice cố định để thấy thùy/node. Giữ cách gọi này tách với sampler ngẫu nhiên được viết ở các bài tiếp theo.",
+            "Cho shader lượt qua 48³ tâm ô cố định trong khối giữa cảnh. Các chấm là vị trí khảo sát, chưa phải các lần rút ngẫu nhiên.",
         },
       ],
     },
     "p45-l02": {
-      focus: "Biến một field thành các khối xác suất theo phần tử thể tích đúng.",
+      focus: "Chọn điểm thường xuyên hơn ở nơi cả mật độ lẫn thể tích đều lớn.",
       expected:
-        "Hai bảng radial/angular có tổng mass hữu hạn, CDF bắt đầu 0/kết thúc 1 và hiển thị R_max/tail/table resolution.",
-      files: ["include/atom_sampler.hpp", "include/atom_catalog.hpp", "include/atom_app.hpp"],
+        "Hai bảng cộng dồn đi từ 0 đến 1; nửa bán kính chỉ chứa 1/8 thể tích của một quả cầu đều.",
+      files: ["include/atom_sampler.hpp", "include/atom_app.hpp"],
       steps: [
         {
-          title: "Đưa phần tử thể tích vào trọng số",
+          title: "Cân một vỏ",
           explanation:
-            "Radial dùng r²R(r)² dr; angular dùng Y² dmu dphi với mu=cos(theta). Các vùng bằng dr không có cùng thể tích.",
+            "Bề dày dr cố định nhưng diện tích của vỏ tăng theo r². Quên phần này làm vùng gần tâm nhận quá nhiều điểm.",
         },
         {
-          title: "Chuẩn hóa có kiểm dữ liệu",
+          title: "Cân một hướng",
           explanation:
-            "normalizedCdf từ chối mass âm/NaN hoặc tổng bằng 0, cộng prefix bằng double và lưu CDF float có báo rounding error.",
+            "Chia μ = cos θ và φ, nhân với bề rộng hai ô. Không đưa sin θ vào lần thứ hai.",
         },
         {
-          title: "Giữ rõ giới hạn approximation",
+          title: "Chuẩn hóa sau khi cộng",
           explanation:
-            "buildTables dùng midpoint trên miền hữu hạn; tail ngoài R_max và sai số bảng là hai đại lượng khác nhau, không được giấu bằng việc chỉ nhìn cloud.",
+            "Dùng double để cộng trọng số rồi viết bảng float. Từ chối tổng bằng 0 hoặc trọng số lỗi trước khi chia; tổng đã chuẩn hóa không nói gì về phần ngoài Rmax.",
         },
       ],
     },
     "p45-l03": {
-      focus: "Chọn bin theo CDF và tạo vị trí tái lập cho một CPU reference nhỏ.",
+      focus: "Xác định tọa độ của từng ID mà không phụ thuộc thứ tự vẽ.",
       expected:
-        "Seed và sample ID xác định cùng vị trí; cloud CPU có histogram phù hợp reference, không phụ thuộc cách chia batch.",
-      files: [
-        "include/atom_sampler.hpp",
-        "include/atom_statistics.hpp",
-        "include/atom_app.hpp",
-        "include/atom_events.hpp",
-      ],
+        "Đám mây CPU nhỏ lặp lại với cùng seed; đổi seed làm đổi tọa độ cụ thể nhưng không làm mất hai thùy.",
+      files: ["include/atom_sampler.hpp", "include/atom_app.hpp", "include/atom_events.hpp"],
       steps: [
         {
-          title: "Gắn số ngẫu nhiên với sample ID",
+          title: "Cho mỗi tọa độ lượt rút riêng",
           explanation:
-            "Counter hash nhận index/seed/dimension, tạo u trong khoảng mở (0,1); không dùng thứ tự event hoặc thời gian frame làm seed.",
+            "Gắn giá trị ngẫu nhiên với ID, seed và số chiều. Dùng giá trị trong khoảng mở (0,1), tránh rơi đúng hai đầu bảng CDF.",
         },
         {
-          title: "Tìm bin rồi chọn vị trí trong bin",
+          title: "Tìm ô rồi rút ở bên trong",
           explanation:
-            "invertCdf dùng upper_bound để bỏ bin zero-mass, lấy jitter riêng cho r/mu/phi rồi đổi XYZ; đây là piecewise approximation đã công bố.",
+            "Dùng upper_bound để bỏ qua ô có khối lượng bằng không; đừng đặt mọi điểm tại tâm ô rồi vô tình vẽ lại hàng và vòng.",
         },
         {
-          title: "Kiểm điều mắt thường bỏ sót",
+          title: "Đưa điểm về không gian 3D",
           explanation:
-            "Đối chiếu radial CDF/region ở nhiều seed, tách uncertainty lấy mẫu với table/tail tolerance. Bản CPU nhỏ không phải đường sinh triệu points.",
+            "Từ r, μ và φ tính XYZ. Thử R và S để phân biệt việc dựng lại cùng dữ liệu với việc chọn một tập mẫu khác.",
         },
       ],
     },
     "p45-l04": {
-      focus: "Để compute shader tự chọn tọa độ và ghi record mà renderer dùng.",
-      expected: "Cloud GPU nhỏ có count/bounds/seed đúng và positions không được CPU tạo sẵn.",
-      files: [
-        "include/atom_gpu.hpp",
-        "include/atom_scene.hpp",
-        "include/atom_app.hpp",
-        "include/atom_verify.hpp",
-        "shaders/sample.comp",
-        "shaders/density.glsl",
-      ],
+      focus: "Cho mỗi luồng GPU tự ghi một vị trí vào buffer mà renderer sẽ đọc.",
+      expected:
+        "N = 4.099 gửi đủ 4.099 bản ghi, không bị làm tròn lên theo kích thước nhóm; CPU không tạo danh sách vị trí cho GPU.",
+      files: ["shaders/sample.comp", "include/atom_gpu.hpp", "include/atom_app.hpp"],
       steps: [
         {
-          title: "Chốt layout trước upload",
+          title: "Thống nhất bố cục",
           explanation:
-            "PointRecord là record std430 32 bytes; CPU chỉ đưa các CDF nhỏ và cấu hình lên GPU, không đưa toàn bộ positions.",
+            "Hai vec4 chiếm 32 byte; C++ và GLSL phải thống nhất vị trí, mật độ và dấu nằm ở đâu.",
         },
         {
-          title: "Mỗi invocation sở hữu một index",
+          title: "Chặn luồng ngoài N",
           explanation:
-            "Shader dùng cùng counter RNG/CDF và ghi đúng slot. Lane ngoài N phải return; N lẻ không được làm phát sinh points ngoài buffer.",
+            "Nhóm cuối có nhiều luồng hơn số ID còn lại. Tính chỉ số trước rồi thoát nếu luồng không có việc.",
         },
         {
-          title: "Đồng bộ trước khi dùng output",
+          title: "Chờ đúng lúc",
           explanation:
-            "Host gửi dispatch có giới hạn, dùng barrier/fence đúng phạm vi rồi mới đọc summary hoặc vẽ record đã sinh.",
+            "Dispatch gửi việc; barrier làm dữ liệu ghi khả dụng cho bước sau; fence cho CPU biết công việc hoàn tất. Đừng dùng vòng chờ đứng cửa sổ.",
         },
       ],
     },
     "p45-l05": {
-      focus: "Nâng lên một triệu samples bằng các batch vẫn có thể Pause hoặc Cancel.",
+      focus: "Tạo một triệu mẫu mà ứng dụng vẫn nhận phím.",
       expected:
-        "Candidate hoàn chỉnh mới thành active; khi hủy/lỗi/thiếu budget, cloud last-good vẫn vẽ đúng nhãn.",
-      files: [
-        "include/atom_gpu.hpp",
-        "include/atom_scene.hpp",
-        "include/atom_sampler.hpp",
-        "include/atom_app.hpp",
-      ],
+        "Bấm hủy trong lúc sinh không biến hình cũ thành orbital có tên mới; chỉ bộ đệm hoàn chỉnh được đưa lên màn hình.",
+      files: ["include/atom_gpu.hpp", "include/atom_scene.hpp", "include/atom_sampler.hpp"],
       steps: [
         {
-          title: "Tính bytes trước cấp phát",
+          title: "Tính trước dung lượng",
           explanation:
-            "Requested N, record size, tables và các cloud sống đồng thời cùng tham gia budget; kiểm phép nhân trước tạo buffer.",
+            "Nhân số bản ghi với 32 byte. Cộng cả hình đang xem và vùng đang viết chứ không chỉ đếm một buffer.",
         },
         {
-          title: "Tiến job qua từng batch",
+          title: "Dừng ở ranh giới lô",
           explanation:
-            "GpuCloud::tick xử lý một bước hữu hạn, báo progress và poll fence; không khóa event loop bằng một vòng chờ hoàn tất cả triệu points.",
+            "Mỗi lượt chỉ phát một phần công việc và hỏi fence; trả quyền cho SDL để camera và nút hủy tiếp tục phản hồi.",
         },
         {
-          title: "Công bố kết quả như một giao dịch",
+          title: "Đổi kết quả cùng nhãn",
           explanation:
-            "Giữ cấu hình candidate riêng, đối chiếu generated/accepted/invalid trước publish. Cancel không đổi tên cloud cũ thành orbital chưa sinh xong.",
+            "Chỉ công bố kết quả mới sau khi số sinh và số hợp lệ đều đạt yêu cầu, không có bản ghi lỗi. Nếu không, tiếp tục vẽ kết quả đã hoàn tất.",
         },
       ],
     },
     "p45-l06": {
-      focus: "Làm các thùy và node đọc được mà không đổi phân bố mẫu.",
+      focus: "Giữ vành và hai cực dễ đọc trong ảnh một triệu điểm.",
       expected:
-        "Point splat có chiều sâu và điều chỉnh palette/opacity/size; legend nói rõ transfer function của ảnh.",
+        "Cực trên và cực dưới của 3dz2 cùng dấu; vành giữa khác dấu. Đổi độ đậm làm đổi ảnh nhưng không sinh lại tọa độ.",
       files: [
-        "include/atom_render.hpp",
-        "include/atom_app.hpp",
-        "include/atom_events.hpp",
-        "shaders/cloud.vert",
         "shaders/cloud.frag",
         "shaders/tone.frag",
+        "include/atom_render.hpp",
+        "include/atom_events.hpp",
       ],
       steps: [
         {
-          title: "Vẽ trực tiếp record GPU",
+          title: "Làm mềm từng chấm",
           explanation:
-            "Renderer đọc buffer đã được publish; đổi opacity/size không gọi lại sampler hoặc sửa density catalog.",
+            "Giảm trọng số từ tâm ra rìa đốm. Cỡ chấm và độ đậm là thông số của cách vẽ, không phải bán kính hoặc xác suất của một electron.",
         },
         {
-          title: "Kiểm soát sự chồng sáng",
+          title: "Tách sắc màu và phần che phủ",
           explanation:
-            "Tổ chức splat và phép cộng/tonemap để tránh biến cả cloud thành khối trắng; mỗi lựa chọn là phép hiển thị, không phải thay xác suất.",
+            "Cộng ánh sáng vào đích HDR, nén tổng trọng số rồi tính sắc màu trung bình. Khi vùng dày hơn, hai dấu vẫn phải đọc được.",
         },
         {
-          title: "Đặt thước đọc bên cạnh màu",
+          title: "Cố làm mất vành",
           explanation:
-            "Công bố density/brightness mapping và N. Sign palette nếu dùng mô tả sign amplitude, không phải điện tích của từng điểm.",
+            "Tăng cỡ chấm hoặc độ đậm; nếu khoảng tối bị lấp nhưng accepted không đổi, nguyên nhân thuộc cách vẽ chứ không phải mật độ.",
         },
       ],
     },
     "p45-l07": {
-      focus: "Tách thao tác quan sát khỏi yêu cầu sinh cloud mới.",
+      focus: "Vén lớp ngoài của 2s mà không chạm vào bộ lấy mẫu.",
       expected:
-        "Camera đi vào/ra, clip plane di chuyển còn sample generation và density model giữ nguyên.",
+        "Bật lần lượt toàn khối, nửa không gian và lát mỏng qua tâm. Lát lộ vùng thưa mà ảnh toàn khối dễ che mất.",
       files: [
-        "include/atom_camera.hpp",
-        "include/atom_controls.hpp",
+        "shaders/section.glsl",
+        "shaders/cloud.vert",
         "include/atom_events.hpp",
         "include/atom_app.hpp",
-        "include/atom_render.hpp",
-        "shaders/cloud.vert",
       ],
       steps: [
         {
-          title: "Một chủ sở hữu cho thao tác kéo",
+          title: "Chọn trục và vị trí mặt phẳng",
           explanation:
-            "Phân biệt orbit/pan và điều khiển probe/clip, giữ một pointer owner; blur/reset không nối input cũ sang thao tác khác.",
+            "So p[axis] với offset trước phép chiếu. Lát chỉ nhận những điểm cách mặt phẳng không quá nửa độ dày.",
         },
         {
-          title: "Cắt theo world coordinates",
+          title: "Nối ba nấc của F5",
           explanation:
-            "Clip plane chọn một nửa không gian theo cùng đơn vị a₀; không lấy tọa độ pixel làm độ sâu vật lý.",
+            "Nửa khối giữ cả một phía; lát mỏng bỏ điểm ở cả hai phía ngoài lát. X đổi trục; [ và ] dịch mặt cắt.",
         },
         {
-          title: "Giữ dữ liệu khi chỉ đổi view",
+          title: "Xoay để kiểm tọa độ thế giới",
           explanation:
-            "Camera/clip chỉ thay tham số nhìn hoặc đo, không rebuild CDF hay tăng generation của cloud.",
+            "Khi xoay camera, lát phải nghiêng đi trong ảnh. Góc nhìn và phép cắt không làm thay đổi seed hoặc số vị trí đã sinh.",
         },
       ],
     },
     "p45-l08": {
-      focus: "Đo số điểm trong vùng và hiểu tại sao ảnh không phải phép đo xác suất.",
+      focus: "Đếm từ tọa độ trong SSBO, không đếm từ ảnh.",
       expected:
-        "Region/histogram đọc đúng cloud/config; tỷ lệ có mẫu số N toàn cloud, reference và uncertainty được ghi riêng.",
-      files: [
-        "include/atom_statistics.hpp",
-        "include/atom_probe.hpp",
-        "include/atom_app.hpp",
-        "include/atom_events.hpp",
-        "shaders/probe.comp",
-      ],
+        "Mẫu trong vùng, mẫu còn thấy và mẫu thuộc cả hai được báo riêng; tổng 16 cột histogram vẫn bằng số điểm hợp lệ.",
+      files: ["shaders/probe.comp", "include/atom_probe.hpp", "include/atom_statistics.hpp"],
       steps: [
         {
-          title: "Chốt câu hỏi trước phép đếm",
+          title: "Hỏi hai câu độc lập",
           explanation:
-            "Một vùng sphere hoặc một radial bin cần vị trí/đơn vị/biên rõ; numerator và denominator phải thuộc cùng cloud được publish.",
+            "Một điểm có nằm trong quả cầu không? Nó có còn thấy sau cắt không? Kiểm cả hai trên cùng bản ghi trước khi cộng số.",
         },
         {
-          title: "Tách dữ liệu đo khỏi ảnh",
+          title: "Dùng mẫu số đúng",
           explanation:
-            "Probe shader duyệt record thực, đếm region/histogram và phần clip. Thay brightness không đổi số đếm, clipping không chuẩn hóa lại tổng hệ.",
+            "Số trong quả cầu trên toàn đám mây chia cho toàn bộ accepted. Đếm giao chia cho số còn thấy là một tỷ lệ có điều kiện khác.",
         },
         {
-          title: "Đọc sai lệch có ngữ cảnh",
+          title: "Biết lúc nào không có đáp số giải tích",
           explanation:
-            "Đặt nhiều seed cạnh reference; uncertainty binomial không bao trùm mọi table/tail bias. Uniform-volume và affine-mu là field test, không phải orbital mới.",
+            "Quả cầu tâm ở gốc có tích phân theo bán kính. Với đầu dò đã lệch tâm, chỉ báo số đo và độ dao động; không dùng lại cùng số tham chiếu.",
         },
       ],
     },
     "p45-l09": {
-      focus: "So hai hình mà không thay đổi đơn vị hoặc giấu chi phí cloud thứ hai.",
+      focus: "So hai orbital mà không bí mật kéo giãn một hình.",
       expected:
-        "Hai pane có orbital/seed/N đúng, cùng world scale và budget tổng được kiểm trước candidate.",
-      files: [
-        "include/atom_app.hpp",
-        "include/atom_events.hpp",
-        "include/atom_options.hpp",
-        "include/atom_render.hpp",
-        "include/atom_scene.hpp",
-      ],
+        "2s có mặt cầu nút còn 2pz có mặt phẳng nút; hai ngăn giữ dữ liệu riêng và thước có cùng đơn vị a₀.",
+      files: ["include/atom_app.hpp", "include/atom_events.hpp", "include/atom_options.hpp"],
       steps: [
         {
-          title: "Giữ hai cấu hình độc lập",
+          title: "Mỗi ngăn có hình riêng",
           explanation:
-            "Cloud trái/phải có buffer và nhãn của chính nó; đổi một bên không sửa nhầm bên còn lại hoặc vẽ lại một buffer dưới tên mới.",
+            "Không vẽ cùng một buffer dưới hai nhãn. F2 mở ngăn thứ hai; Tab chọn nơi nhận thao tác.",
         },
         {
-          title: "So trên cùng thang",
+          title: "Kiểm thước trước khi so",
           explanation:
-            "Camera và đơn vị a₀ dùng chung. Nếu chọn auto-fit, nhãn phải nói rõ vì hình có thể trông lớn bằng nhau dù bán kính đặc trưng khác.",
+            "Cùng thang dùng chung camera; tự căn khung điều chỉnh theo kích thước từng orbital. Chỉ chế độ thứ nhất thích hợp để so kích thước trực tiếp.",
         },
         {
-          title: "Tính cả lúc chuyển đổi",
+          title: "Thử đổi riêng một bên",
           explanation:
-            "Budget phải kể active và candidate của các pane đang sống; từ chối một pane mới vẫn giữ được cặp kết quả hợp lệ trước đó.",
+            "Giữ một bên ở 2s rồi chuyển bên kia sang 4fxyz. Đợi lần sinh hoàn tất; so tên, N và seed theo từng ngăn.",
         },
       ],
     },
     "p45-l10": {
-      focus: "Lưu điều kiện thí nghiệm nhỏ, không lưu cloud khổng lồ để né sampler.",
+      focus: "Ghi công thức dựng lại thí nghiệm thay vì lưu một tệp chứa triệu tọa độ.",
       expected:
-        "Mở cấu hình hợp lệ/reset tái lập đúng seed, cấu hình lỗi không handoff hoặc làm mất last-good.",
-      files: ["include/atom_config.hpp", "include/atom_events.hpp", "include/atom_app.hpp"],
+        "Mở lại tệp hợp lệ cho đúng seed, số mẫu, mặt cắt và vùng đo. Tệp thiếu trường hoặc có dữ liệu thừa bị từ chối.",
+      files: ["include/atom_config.hpp", "include/atom_events.hpp", "include/atom_options.hpp"],
       steps: [
         {
-          title: "Chọn dữ liệu thực sự cần lưu",
+          title: "Giữ đủ chữ số",
           explanation:
-            "Orbital/N/seed/table/domain và view cần ghi rõ version/giới hạn. Positions có thể được sinh lại, không cần nhét cả triệu record vào file cấu hình.",
+            "Ghi version, cấu hình cả hai ngăn, phép cắt, đầu dò và cách vẽ. Tư thế camera không thuộc tệp cấu hình.",
         },
         {
-          title: "Kiểm toàn bộ trước khi áp dụng",
+          title: "Đọc trọn trước khi áp dụng",
           explanation:
-            "Đọc candidate, từ chối giá trị ngoài catalog/budget, NaN và dữ liệu thừa/thiếu; không sửa từng phần model đang hiển thị rồi mới phát hiện lỗi.",
+            "Bản 1 không có lát mỏng; chỉ bản 2 đọc nửa độ dày. Kiểm toàn bộ trước khi thay trạng thái của ứng dụng.",
         },
         {
-          title: "Giữ nghĩa Reset và reduced-motion",
+          title: "Thử cả cách dùng lẫn cách hỏng",
           explanation:
-            "Reset dùng đúng cấu hình/seed đã chọn, không chọn seed mới âm thầm. Cloud có thể tĩnh; không cần thêm chuyển động giả để gọi là simulation.",
+            "F6 lưu, F7 mở lại. Thêm một token lạ vào bản sao tệp; việc từ chối tệp không được xóa hình đang hiện.",
         },
       ],
     },
     "p45-l11": {
-      focus: "Nối sản phẩm cuối với các bằng chứng đúng phạm vi.",
+      focus: "Chứng minh hình, số mẫu và phép đo của bản tự viết đều có căn cứ.",
       expected:
-        "Ứng dụng một triệu mẫu có đủ controls/measurement/comparison và bộ kiểm hữu hạn; không chỉ console hoặc một screenshot đẹp.",
+        "CTest kiểm work/include; verifier kiểm trên GPU thật và đọc đủ dữ liệu cả khi N = 1.000.003. Năm triệu là tùy chọn.",
       files: [
-        "src/main.cpp",
-        "include/atom_app.hpp",
-        "include/atom_events.hpp",
+        "tests/atlas_observations.cpp",
         "include/atom_verify.hpp",
-        "include/atom_report.hpp",
-        "include/atom_gpu.hpp",
-        "include/atom_evaluate.hpp",
         "shaders/evaluate.comp",
-        "tests/tests.cpp",
+        "include/atom_evaluate.hpp",
       ],
       steps: [
         {
-          title: "Kiểm mô hình và sampler độc lập",
+          title: "So với kết quả biết trước",
           explanation:
-            "Closed-form density/nodes, known-volume fixtures, seed/RNG và nhiều-seed region/histogram có oracle không đi lại đúng thuật toán đang được kiểm.",
+            "Ở cùng bán kính, cực của 3dz2 có mật độ gấp bốn lần xích đạo. Ngoài hình đúng, bộ kiểm còn xét dấu, các thùy và phân bố ở nhiều seed.",
         },
         {
-          title: "Kiểm quy mô và lifecycle thật",
+          title: "Kiểm ít tọa độ, đếm toàn bộ",
           explanation:
-            "N=1.000.000 và N lẻ được sinh/vẽ trên GPU; counters, canary/bounds, cancel/last-good và memory có bằng chứng riêng. Năm triệu chỉ là mở rộng khi đã kiểm.",
+            "Đọc vài ID để đối chiếu CPU/GPU; dùng shader kiểm cả đám mây và tổng histogram để phát hiện thừa, thiếu hoặc dữ liệu sai.",
         },
         {
-          title: "Đo rồi trình bày giới hạn",
+          title: "Đo có điều kiện lặp lại",
           explanation:
-            "Benchmark Release dùng cùng đầu vào, warm-up, raw trials, median/p95. Pass evaluate riêng gồm đọc record, đánh giá field, so sánh và atomics; sample đã có field evaluation bên trong nên không cộng các số đó thành tổng frame hoặc gọi enqueue time là kernel time.",
+            "Dùng build Release, ghi máy, seed, N, viewport, warm-up, median và p95. Thời gian cả công việc không phải thời gian một lệnh GPU.",
         },
       ],
     },

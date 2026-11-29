@@ -1,5 +1,6 @@
 "use client";
 
+import { LabControls } from "@/components/labs/lab-controls";
 import { useCallback, useEffect, useId, useRef, useState, type PointerEvent } from "react";
 import { defaultCamera, orbit, zoom } from "@/lib/labs/shared/orthographic-camera";
 import {
@@ -121,54 +122,8 @@ export function TetraLab() {
   return (
     <div data-volume-mode="tetra" data-ready={ready}>
       <p className="lab-fallback">{modeQuestions.tetra}</p>
-      <canvas
-        ref={canvasRef}
-        className="lab-canvas"
-        style={{ height: 390, touchAction: "none" }}
-        tabIndex={ready ? 0 : -1}
-        aria-disabled={!ready}
-        aria-label="Bốn scalar của một tetra tạo triangle nội suy"
-        aria-describedby={hintId}
-        onPointerDown={pointerDown}
-        onPointerMove={(event) => {
-          const drag = dragRef.current;
-          if (!drag || drag.id !== event.pointerId) return;
-          const point = canvasPoint(event, event.currentTarget);
-          setCamera((current) => orbit(current, point.x - drag.x, point.y - drag.y));
-          drag.x = point.x;
-          drag.y = point.y;
-        }}
-        onPointerUp={(event) => release(event.pointerId)}
-        onPointerCancel={(event) => release(event.pointerId)}
-        onLostPointerCapture={(event) => release(event.pointerId)}
-        onBlur={() => release()}
-        onKeyDown={(event) => {
-          if (event.ctrlKey || event.altKey || event.metaKey) return;
-          const arrows: Record<string, [number, number]> = {
-            ArrowLeft: [-12, 0],
-            ArrowRight: [12, 0],
-            ArrowUp: [0, -12],
-            ArrowDown: [0, 12],
-          };
-          if (arrows[event.key]) setCamera((current) => orbit(current, ...arrows[event.key]));
-          else if (["+", "=", "-"].includes(event.key))
-            setCamera((current) => zoom(current, event.key === "-" ? -1 : 1));
-          else if (event.key === " " && !event.repeat) setPaused((current) => !current);
-          else return;
-          event.preventDefault();
-        }}
-      />
-      <p id={hintId} className="lab-fallback">
-        Kéo hoặc dùng mũi tên để xoay góc nhìn; +/− để zoom. Đỉnh nằm đúng isovalue thuộc phía
-        ngoài. Pause khóa thay đổi scalar, không khóa camera; không có animation tự chạy. Mặt phẳng
-        tô màu được trích từ bốn scalar thật.
-      </p>
-      <fieldset
-        disabled={!ready}
-        aria-label="Điều khiển tetra"
-        style={{ border: 0, margin: 0, padding: 0, minWidth: 0 }}
-      >
-        <div className="lab-controls">
+      <fieldset disabled={!ready} aria-label="Điều khiển tetra" className="lab-ready-gate">
+        <LabControls>
           {values.map((value, index) => (
             <label key={index}>
               F({String.fromCharCode(65 + index)}): {value.toFixed(2)}
@@ -240,8 +195,50 @@ export function TetraLab() {
           >
             Reset lab
           </button>
-        </div>
+        </LabControls>
       </fieldset>
+      <canvas
+        ref={canvasRef}
+        className="lab-canvas"
+        style={{ height: 390, touchAction: "none" }}
+        tabIndex={ready ? 0 : -1}
+        aria-disabled={!ready}
+        aria-label="Bốn scalar của một tetra tạo triangle nội suy"
+        aria-describedby={hintId}
+        onPointerDown={pointerDown}
+        onPointerMove={(event) => {
+          const drag = dragRef.current;
+          if (!drag || drag.id !== event.pointerId) return;
+          const point = canvasPoint(event, event.currentTarget);
+          setCamera((current) => orbit(current, point.x - drag.x, point.y - drag.y));
+          drag.x = point.x;
+          drag.y = point.y;
+        }}
+        onPointerUp={(event) => release(event.pointerId)}
+        onPointerCancel={(event) => release(event.pointerId)}
+        onLostPointerCapture={(event) => release(event.pointerId)}
+        onBlur={() => release()}
+        onKeyDown={(event) => {
+          if (event.ctrlKey || event.altKey || event.metaKey) return;
+          const arrows: Record<string, [number, number]> = {
+            ArrowLeft: [-12, 0],
+            ArrowRight: [12, 0],
+            ArrowUp: [0, -12],
+            ArrowDown: [0, 12],
+          };
+          if (arrows[event.key]) setCamera((current) => orbit(current, ...arrows[event.key]));
+          else if (["+", "=", "-"].includes(event.key))
+            setCamera((current) => zoom(current, event.key === "-" ? -1 : 1));
+          else if (event.key === " " && !event.repeat) setPaused((current) => !current);
+          else return;
+          event.preventDefault();
+        }}
+      />
+      <p id={hintId} className="lab-fallback">
+        Kéo hoặc dùng mũi tên để xoay góc nhìn; +/− để zoom. Đỉnh nằm đúng isovalue thuộc phía
+        ngoài. Pause khóa thay đổi scalar, không khóa camera; không có animation tự chạy. Mặt phẳng
+        tô màu được trích từ bốn scalar thật.
+      </p>
       <LabReadout
         items={[
           {

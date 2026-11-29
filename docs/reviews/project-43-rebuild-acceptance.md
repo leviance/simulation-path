@@ -1,5 +1,36 @@
 # Project 43 — Khám phá fractal Mandelbulb
 
+## Bản hiện hành · Đài quan sát Mandelbulb · 22/11/2026
+
+[Đặc tả Project 43](../specifications/cpp-sdl3-simulation-roadmap-agent-product-spec-v4-complete.md#project-43--khám-phá-fractal-mandelbulb-phóng-gần-vào-hình-học-3d-sinh-từ-phép-lặp) giữ nguyên. Học phần vẫn dạy tự viết fractal explorer trên GPU, không dạy dựng mô hình đá. Giữ slug `mandelbulb-explorer` và chín URL; revision 3 làm mới riêng tiến độ cũ của Project 43.
+
+- **Sản phẩm:** Ở [toàn cảnh](../../public/field-notes/mandelbulb-expedition/toan-canh.png), tia qua điểm (56% ngang, 41% dọc) gặp một gờ thật. Ảnh [lưng gờ](../../public/field-notes/mandelbulb-expedition/go-da-chon.png) và [sát nếp gấp](../../public/field-notes/mandelbulb-expedition/nep-gap.png) dựng lại từ hai vị trí mắt với chính điểm chạm ấy làm tâm. Trong cửa sổ C++, nhấp đúp để tự chọn gờ khác; bấm trượt vào nền không đổi tâm. Phím `4` chỉ đổi lũy thừa ở ngay góc đang nhìn.
+- **Bằng chứng ảnh:** sáu PNG do `project_43_final` xuất, mỗi ảnh 960×540, bốn mẫu độc lập/pixel (2.073.600 mẫu). Ảnh màu, [bước tia](../../public/field-notes/mandelbulb-expedition/buoc-tia.png) và [vòng lặp](../../public/field-notes/mandelbulb-expedition/vong-lap.png) tại nếp gấp khớp bộ đếm của cả khung hình. Riêng pixel (480, 270): 216 bước tiến của tia chính, 1.982 vòng Mandelbulb tính cả các truy vấn phụ. Bài 6 lấy số trực tiếp từ [bản ghi GPU](../../course/projects/p43/observations.json). Có 2.080/2.073.600 mẫu trong cảnh cận dừng vì hết lượt, không mẫu nào có giá trị không hợp lệ; không gộp chúng vào số chạm.
+- **Giáo trình:** chín bài từ lát cắt XZ tới ảnh hoàn chỉnh, 36 trích đoạn C++/GLSL khớp marker ở checkpoint. 35 lượt sửa tệp có chỉ dẫn: chép `starter/` sang `work/`, lần lượt làm đúng những tệp được giao sẽ dựng lại đúng từng checkpoint và toàn bộ `final/`. Các phần về độ chính xác nêu rõ DE là ước lượng và phóng gần có giới hạn. Phần xem trên web chỉ dùng ảnh chụp, không chạy bản sao thuật toán. Chọn ảnh để so; thực hành đổi tham số, chọn điểm, tạm dừng và xuất kết quả trong chương trình C++.
+- **Native:** C++20, SDL 3.4.8, OpenGL 4.3, MSVC Release. Kiểm trường trên GPU với 195 quỹ đạo ổn định, 60 điểm trên trục, 30 ca NaN/∞. Đối chiếu độc lập cả 9/9 tia toàn cảnh và 9/9 tia cận; đọc lại đủ 518.400 pixel một mẫu ở từng cảnh toàn, cận và đặt mắt trong khối. Ca cuối cho toàn trạng thái `inside`, không có chạm giả. CTest Release đạt. Sự kiện nhấp đúp, cuộn, chế độ ảnh sạch, hủy, mất focus và đổi power được gửi tới bộ xử lý SDL thật bằng mã; đây không phải kiểm trực tiếp bằng chuột vật lý.
+
+- **ZIP và mã người học:** đã đối chiếu tên tệp và từng byte với nguồn. Từ thư mục giải nén mới, build `work/` rồi chạy ba frame thật ở starter và từng checkpoint 01–09, mỗi lần chỉ dùng một worker. Bản người học dựng vượt kiểm GPU toàn ảnh; CTest đạt ở Debug lẫn Release. Cố ý bỏ `+ point` khỏi công thức trong `work/` làm CTest thất bại đúng phép đối chiếu với công thức đa thức độc lập; `final/` không đổi. Sau khi đổi hướng dẫn web trong README (không đổi code C++), ZIP đã được đóng lại và so byte với nguồn. ZIP hiện hành: 425.681 byte, SHA-256 `65759db57fb69afb94defdd9557bec1fb3979dd4cc29c785a1c2f8ab3589c85f`.
+- **Web:** Trang tổng quan và cả chín bài dùng chung thư viện ảnh của khóa học. Bộ ảnh có 12 PNG; chỉ ảnh đang chọn được gắn vào trang. Bài 03 so cùng camera và độ phân giải giữa hai checkpoint; bài 06 giữ cả góc lẫn tham số để so hai bộ đếm; bài 08 giữ camera và chỉ đổi số mẫu. Không có bộ tính fractal hoặc thành phần Canvas riêng trong registry client. Việc đổi cách trình bày không tăng revision và không xóa tiến độ đã ghi cho bản 3.
+- **Phạm vi kiểm:** Build production cô lập học phần cùng Project 34 (tài sản dùng chung): 9/9 kiểm tra đạt, gồm render trang tổng quan và chín bài. Không còn chunk `mandelbulb-explorer-lab-*.js` (bản có Canvas: 36.114 byte chưa nén). 4/4 ca Chrome đạt, gồm chuyển ảnh bằng phím, dấu chọn ở bề ngang 390 px, chín ảnh mở đầu đúng bài, mở PNG gốc, sao chép code, tiến độ sau tải lại và liên kết ZIP. Đã so cả byte của ZIP tải qua HTTP 200 với gói trên đĩa. Không dùng kết quả này để kết luận về toàn bộ 598 bài hoặc hiệu năng GPU trên mọi máy.
+
+### Chụp lại ảnh dùng trong bài
+
+Bật `BUILD_CHECKPOINTS=ON` khi configure nếu cần chạy một checkpoint riêng. Thay `<moi.png>` bằng một tên chưa tồn tại (chụp ngoài `public/` trước). Trong bảng, CP là target `project_43_checkpoint_N` với N không có số 0 ở đầu. Các ảnh `--capture` là toàn cửa sổ 1280×820 với phần hình **tính ở 120×68**; hai ảnh `--export` lấy đủ 960×540 pixel của ảnh một mẫu.
+
+| Ảnh | Chương trình | Tham số |
+| --- | --- | --- |
+| `lat-cat-xz.png` | CP 1 | `--hidden --power 8 --slice --capture <moi.png>` |
+| `tia-buoc-deu.png` | CP 2 | `--hidden --power 8 --capture <moi.png>` |
+| `tia-uoc-luong.png` | CP 3 | `--hidden --power 8 --capture <moi.png>` |
+| `anh-xem-nhanh.png` | CP 6 | `--hidden --pose overview --power 8 --capture <moi.png>` |
+| `phap-tuyen-nep-gap.png` | `project_43_final` | `--hidden --pose fold --power 8 --view normals --samples 1 --export <moi.png>` |
+| `go-mot-mau.png` | `project_43_final` | `--hidden --pose ridge --power 8 --view beauty --samples 1 --export <moi.png>` |
+
+Sáu ảnh bốn mẫu và số liệu của chúng vẫn được ghi bằng `node scripts/capture-mandelbulb-expedition.mjs <project_43_final>`. Hình màu, bản đồ số bước tia và bản đồ số vòng luôn dùng cùng góc để người xem đối chiếu.
+
+<details>
+<summary>Lịch sử: bản Mandelbulb revision 2 (13/11/2026). Số đo và ảnh dưới đây thuộc bản cũ.</summary>
+
 Ngày kiểm: 13/11/2026. Đối chiếu mục Project 43 và các hợp đồng 0.7–0.10, 3.4–3.6 trong Product Specification v4 complete. Slug mới: `mandelbulb-explorer`; revision nội dung: 2. Không thay đổi hoặc hạ yêu cầu của đặc tả.
 
 ## Sản phẩm và giáo trình
@@ -69,3 +100,5 @@ README gốc không còn ghi nhầm toàn bộ Project 39–45 đều chờ xây
 Bằng chứng native của lượt cuối nằm tại `.validation/p43-native-p4NUWj/artifacts/checked-1794503536919/` (log từng cấu hình, ảnh export và capture cửa sổ), gồm log riêng `ctest-Debug.log` và `ctest-Release.log`. Fixture production/ZIP tại `.validation/p43-site-oiom3U`; ảnh Canvas và ảnh minh họa native trên web được lưu trong `test-results`. Các đường dẫn QA này là dữ liệu local được bỏ qua bởi Git, không phải dependency của website hoặc ZIP.
 
 Manifest bằng chứng cuối tại `.validation/p43-final-evidence.json`: chín bài, **31 code block C++/GLSL**, 24 file source-template, hash mã native/tests/ZIP và browser status passed. Payload source ở repository đã được so từng byte với fixture đã nghiệm thu; kiểm checkpoint output của riêng P43 đạt, không thay thế kết luận cho toàn bộ 67 project.
+
+</details>

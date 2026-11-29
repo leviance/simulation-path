@@ -1,6 +1,6 @@
 #pragma once
 
-#include "grid.hpp"
+#include "sluice.hpp"
 
 namespace sand {
 
@@ -17,7 +17,7 @@ inline const char* presetName(int preset) {
     if (preset == 4) {
         return "EMPTY";
     }
-    return "TERRACES";
+    return "SANDSTONE SLUICE";
 }
 
 // Seed chỉ dùng để tạo cảnh/màu. Luật di chuyển dùng parity, không gọi RNG mỗi tick.
@@ -30,6 +30,10 @@ inline std::uint32_t nextRandom(std::uint32_t& state) {
 inline Grid makeWorkshopScene(int preset = 0, std::uint32_t seed = 46, int columns = 512, int rows = 320) {
     Grid grid(columns, rows);
     if (preset == 4) {
+        return grid;
+    }
+    if (preset == 0) {
+        fillSluice(grid);
         return grid;
     }
     auto box = [&](int left, int top, int right, int bottom, Cell material) {
@@ -72,14 +76,6 @@ inline Grid makeWorkshopScene(int preset = 0, std::uint32_t seed = 46, int colum
         }
         box(w / 4 - 3, h / 8, w / 4, h - 9, Cell::Wall);
         box(w * 3 / 4, h / 8, w * 3 / 4 + 3, h - 9, Cell::Wall);
-    } else {
-        box(w / 8, h / 10, w * 3 / 8, h / 3, Cell::Sand);
-        box(w / 6, h / 2, w * 5 / 16, h / 2 + 3, Cell::Wall);
-        box(w * 5 / 16, h * 2 / 3, w * 3 / 4, h * 2 / 3 + 3, Cell::Wall);
-        box(w * 5 / 8, h / 10, w * 3 / 4, h * 3 / 10, Cell::Water);
-        box(w * 9 / 16, h * 3 / 4, w * 7 / 8, h - 12, Cell::Water);
-        box(w * 9 / 16 - 3, h * 3 / 4, w * 9 / 16, h - 9, Cell::Wall);
-        box(w * 7 / 8, h * 3 / 4, w * 7 / 8 + 3, h - 9, Cell::Wall);
     }
     return grid;
 }

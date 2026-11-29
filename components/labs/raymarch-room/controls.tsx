@@ -1,3 +1,4 @@
+import { LabControls } from "@/components/labs/lab-controls";
 import type { Dispatch } from "react";
 import {
   presetsForStage,
@@ -46,7 +47,7 @@ export function RoomControls({
 }) {
   const moving = s.stage === 4 || s.stage >= 8;
   return (
-    <div className="lab-controls">
+    <LabControls>
       <label>
         Preset
         <select
@@ -230,6 +231,6 @@ export function RoomControls({
       <button type="button" onClick={() => d({ type: "reset" })}>
         Đặt lại preset
       </button>
-    </div>
+    </LabControls>
   );
 }

@@ -1,149 +1,116 @@
-# Project 46 — Hộp cát số
+# Project 46 — Hộp cát số: Cửa xả qua khe đá
 
-Tự xây một hộp cát 2D bằng C++20 và SDL3: vẽ tường, rót cát qua phễu,
-đổ nước rồi phá đập. Mỗi ô chứa một vật liệu; vài luật đổi chỗ cục bộ tạo nên
-chuyển động. Đây là cellular sandbox, **không phải nghiệm phương trình chất lưu**.
+Bên trái là hồ chứa, giữa là các bậc đá, bên phải là một bể hứng có bãi cát. Mở ứng dụng: nước vẫn ở sau cửa. Nhấn **G**, cánh cửa mở nhưng nước chưa đi đâu. Nhấn **Space**: bây giờ mới đến lượt các ô nước tìm đường qua khe. Bạn có thể vẽ thêm đê, đổ cát từ trên xuống hoặc tẩy chỗ hẹp để đổi dòng. Không có đoạn hoạt hình nào chạy thay cho vật liệu.
 
-Final dùng **512×320 = 163.840 ô thật**, cập nhật và vẽ toàn bộ lưới. Starter và
-checkpoint 01–06 dùng 96×64 để đọc từng bước; checkpoint 07 nâng lên lưới lớn.
-Không cần OpenGL, Node.js hoặc source của Project 45 để build gói C++ này.
+## Thử sức trước khi đọc
 
-## Trước khi đọc lời giải
+Dựng một lưới nhỏ, để cột nước sau tường và một hạt cát trên bệ. Thử tự làm ba việc: nhấn N cho hạt rơi đúng một hàng; dùng bút sửa tường; mở một lỗ để nước đi ra, **mà tổng lượng nước không tăng**. Nếu có 90–120 phút, hãy làm đến đây trước khi đọc lời giải. Đích cuối là cả mặt cắt **512×320 = 163.840 ô**, không chỉ là phép thử nhỏ này.
 
-Hãy thử tạo một ô cát trên bệ, vẽ thêm tường bằng chuột rồi làm cát rơi khi bấm N.
-Khi làm được, thêm nước và giải thích vì sao một hạt không được đi hai lần trong
-tick. Phần thử sức 90–120 phút không thay yêu cầu sản phẩm cuối: lưới lớn, bút vẽ,
-pause/step/speed, clear/reset, cảnh mẫu và cách kiểm luật đều phải có.
+Bạn cần biết vòng lặp, `std::vector`, `enum class` và cách mở một cửa sổ SDL. Không cần OpenGL, engine, Node.js hoặc mã Project 45. Chín bài mất khoảng 12 giờ làm theo, chưa tính cài công cụ. Cát và nước ở đây đổi chỗ theo luật trên từng ô, không phải nghiệm phương trình chất lưu. Bài không có áp suất, xói mòn hoặc cát bị nước cuốn đi theo vận tốc dòng.
 
-Các bài trên website đi từ lưới đứng yên → brush → rơi thẳng → trượt/thứ tự →
-nước/swap → fixed tick/speed → texture/lưới lớn → điều khiển/cảnh mẫu → kiểm chứng.
-Thời gian dự kiến 12–17 giờ gồm đọc, viết và thử; chưa tính cài công cụ/build SDL.
+## Chạy bản mẫu trước
 
-## Build và chạy
-
-Cần compiler hỗ trợ C++20, CMake **3.24+** và kết nối mạng ở lượt configure đầu.
-CMake tải **SDL 3.4.8** bằng FetchContent, kiểm SHA-256 và link `SDL3::SDL3`.
-Nếu build SDL từ source trên Linux/macOS, cài các development dependencies của
-nền tảng theo tài liệu SDL; trang Getting Started của khóa học có hướng dẫn.
-
-Windows / Visual Studio 2022, chạy ở thư mục có `CMakeLists.txt`:
+Giải nén gói mã. Mở terminal ngay thư mục chứa `CMakeLists.txt`. Cần compiler C++20 và CMake **3.24+**; lần cấu hình đầu cần mạng để FetchContent lấy **SDL 3.4.8** (kiểm SHA-256). CMake liên kết `SDL3::SDL3`. Ví dụ với Visual Studio 2022 trên Windows:
 
 ```powershell
-cmake -S . -B build -DBUILD_CHECKPOINTS=ON -DBUILD_TESTING=ON
-cmake --build build --config Debug --parallel 1
-ctest --test-dir build -C Debug --output-on-failure --timeout 20
-cmake --build build --config Release --parallel 1
-ctest --test-dir build -C Release --output-on-failure --timeout 20
-.\build\Release\project_46_final.exe
+cmake -S . -B build-work -DCOURSE_WORKBOOK=ON -DBUILD_TESTING=ON
+cmake --build build-work --config Release --target project_46_final --parallel 1
+.\build-work\Release\project_46_final.exe
 ```
 
-Với generator một cấu hình như Ninja/Unix Makefiles:
+Ứng dụng mặc định ở chế độ **tạm dừng**, cảnh 0, hình lớn. Nhấn G rồi Space; muốn thấy bảng điều khiển và bộ đếm thì nhấn F1. F2 chuyển sang màu phẳng: bạn sẽ nhận ra phần nào là đá thực sự chặn hạt, phần nào chỉ làm khung cảnh dễ đọc hơn. Esc đóng ứng dụng.
+
+## Học trong `work/`, đừng sửa `final/`
+
+Lệnh cấu hình trên tạo `work/` từ `starter/` **nếu chưa có**. Chỉ sửa `work/include` và `work/src`. Mỗi bài có các đoạn mã cần hiểu, rồi cho xem đầy đủ mọi file thay đổi từ bài ngay trước. Sau mỗi bài, đóng cửa sổ C++ đang chạy và dùng cùng hai lệnh:
+
+```powershell
+cmake --build build-work --config Debug --target project_46_work --parallel 1
+.\build-work\Debug\project_46_work.exe
+```
+
+| Bài | Bạn sẽ nhìn thấy gì từ chương trình mình viết? |
+| --- | --- |
+| 01 | Từ cửa sổ trống xuất hiện cát vàng và một bệ đá; cát chưa cần rơi. |
+| 02 | Bạn tự vẽ được tường và tẩy lỗ trên lưới; kéo nhanh vẫn nối được nét. |
+| 03 | Bấm N, cả cột cát đi một hàng. Hạt trên dùng được chỗ trống hạt dưới vừa nhường. |
+| 04 | Cát trượt qua mép và vun thành đống. Hai hạt có thể tranh cùng một ô đích. |
+| 05 | Nước trong máng lan ngang; cát đổi chỗ để chìm xuống, không xóa hạt nước. |
+| 06 | Space cho mô hình chạy theo 30 tick/giây; chỉnh tốc độ mà không đổi luật từng tick. |
+| 07 | Xuất hiện hồ, khe đá và bể hứng 512×320. Tẩy thủ công được một lỗ qua cửa. |
+| 08 | G nhấc cửa, R khôi phục cảnh, giữ bút để rót; thử lại với cùng seed và thứ tự. |
+| 09 | So hai bể đóng/mở, kiểm đúng mã trong work/, đo thời gian CPU cho mỗi tick. |
+
+`checkpoints/01` … `checkpoints/09` là các bản đối chiếu chạy được độc lập. Muốn build riêng mốc 7, cấu hình thêm `-DBUILD_CHECKPOINTS=ON` rồi chọn `--target project_46_checkpoint_7` (không phải `_07`). `final/` là trọn mã hoàn chỉnh. Gói ZIP đã có đủ CMake, các bản mã và tests; không cần tự sinh file.
+
+Linux/macOS với generator một cấu hình: chuẩn bị các development dependencies SDL của nền tảng, rồi dùng:
 
 ```sh
-cmake -S . -B build-release -DCMAKE_BUILD_TYPE=Release -DBUILD_CHECKPOINTS=ON -DBUILD_TESTING=ON
-cmake --build build-release --parallel 1
-ctest --test-dir build-release --output-on-failure --timeout 20
+cmake -S . -B build-release -DCMAKE_BUILD_TYPE=Release -DCOURSE_WORKBOOK=ON -DBUILD_TESTING=ON
+cmake --build build-release --target project_46_final --parallel 1
 ./build-release/project_46_final
 ```
 
-Dùng `build-debug` riêng với `CMAKE_BUILD_TYPE=Debug` để kiểm cấu hình còn lại.
-Mặc định chỉ build final và tests; `BUILD_CHECKPOINTS=ON` thêm
-`project_46_starter` cùng `project_46_checkpoint_1` … `project_46_checkpoint_9`.
-Không sửa `source-template` trong ZIP để mong executable final đổi theo: mỗi
-target đọc đúng thư mục starter/checkpoints/final của nó.
+Khi học, thay `project_46_final` bằng `project_46_work` ở cả hai lệnh. Để kiểm Debug, tạo riêng `build-debug` với `-DCMAKE_BUILD_TYPE=Debug`. Với Ninja/Makefiles, executable nằm ngay trong thư mục build.
 
-Trong repository website, CMake/snapshots/ZIP là output được sinh bằng
-`node scripts/generate-checkpoints.mjs --project=46` và bước package của website.
-Nguồn chuẩn để đóng góp nằm ở `source-template/`, tests và README. Gói tải về đã
-có sẵn CMake/snapshots, không yêu cầu người học cài Node.js hoặc chạy generator.
+## Điều khiển bản cuối
 
-## Điều khiển bản hoàn chỉnh
+| Thao tác | Kết quả |
+| --- | --- |
+| `G` hoặc nhấp tay nắm trên cửa | Mở **một lần** ở cảnh khe đá, không chạy tick, không thêm nước. R trả cửa về trạng thái đóng. |
+| `Space` / `N` / `=` | Chạy–dừng / dừng rồi tiến một tick / lần lượt đổi tốc độ 0.25, 0.5, 1, 2, 4. |
+| `1`, `2`, `3`, `4` | Chọn cát, đá, nước, tẩy. Chuột trái vẽ, chuột phải luôn tẩy; [ và ] thu/phóng bán kính 0–24 ô. |
+| Mũi tên, `Shift` + mũi tên, `Enter` | Di chuyển tâm bút 1 hoặc 16 ô; Enter chấm một lần. Giữ chuột để rót theo tick, không theo FPS. |
+| `K` / `R` | Xóa mọi ô / lấy lại cảnh đang chọn và về tick 0 ở chế độ dừng. Clear vẫn nhớ cảnh để Reset khôi phục. |
+| `P` / `B` / `O` | Chọn cảnh / tăng seed và dựng lại / đổi thứ tự quét rồi dừng. Đổi order xong bấm R trước khi so hai lượt. |
+| `F1` / `F2` / `V` / `Esc` | Chuyển cảnh lớn/bảng điều khiển, màu tô/màu phẳng, kiểm vài lưới riêng, thoát. |
 
-- Chuột trái vẽ, chuột phải tẩy. Giữ chuột để rót theo **tick**, không theo FPS.
-- `1` cát, `2` tường, `3` nước, `4` tẩy; `[`/`]` đổi bán kính 0–24 ô.
-- Mũi tên chọn ô, Shift+mũi tên đi 16 ô, Enter tô tại vị trí chọn.
-- Space chạy/dừng; N dừng rồi tiến một tick; `=` đổi speed 0.25/0.5/1/2/4.
-- R đặt lại; K xóa nhưng giữ preset để R khôi phục; P đổi cảnh; B đổi seed;
-  O đổi scan order. Các nút trên panel dùng chung lệnh với phím.
-- F1 xem sạch, F2 đổi màu phẳng/có bóng, V kiểm fixture nhỏ trên lưới riêng,
-  Esc thoát. Chế độ sạch vẫn giữ hotkey; F1 đưa bảng điều khiển trở lại.
+Năm cảnh: `0` khe đá có cửa, `1` phễu, `2` vỡ đập, `3` hỗn hợp, `4` lưới trống. Chỉ cảnh 3 dùng seed để xếp ban đầu. Bốn order tương ứng: `0` từ dưới lên và đổi ngang qua mỗi tick, `1` dưới lên/trái đến phải, `2` dưới lên/phải đến trái, `3` trên xuống và đổi ngang. Resize không đổi lưới. Mất focus dừng và ngắt nét; không vẽ một vệt từ vị trí cũ sang vị trí mới khi quay lại.
 
-Ứng dụng mở ở trạng thái pause. Pause vẫn cho sửa cảnh; reset chọn lại đúng
-preset/seed/order, đưa tick về 0 và dừng chạy. Mất focus dừng/kết thúc nét;
-resize không tạo lại grid. Các checkpoint đầu chỉ có những thao tác đã học.
+### Kiểm nhanh cửa xả
 
-Năm preset theo chỉ số CLI: 0 bậc thềm, 1 phễu, 2 vỡ đập, 3 hỗn hợp, 4 trống.
-Seed uint32 chỉ đổi cách xếp ban đầu của preset 3; luật không gọi RNG mỗi tick.
-Order: 0 alternating bottom-up, 1 left-to-right bottom-up,
-2 right-to-left bottom-up, 3 alternating top-down. Muốn so order từ cùng input,
-chọn order rồi reset; không so hai cảnh đã tiến khác số tick.
+1. Ở mặc định, bấm G khi đang pause. Cánh cửa mất đi; tick, tổng cát và nước không đổi. Dùng F2 để xem đáy đá còn nguyên.
+2. Cho nước chảy. Nước phải đi **qua các bậc** trước khi vào vùng đếm của bể (`x ≥ 302`, `y ≥ 224` trong lưới 512×320). Nước ở giữa khe chưa tính là nước trong bể.
+3. R và chạy lại **không mở cửa**. Dùng cùng số tick và không cầm bút để hai kết quả so được với nhau. Bấm G hai lần không được tẩy một đoạn tường tự vẽ sau lần mở đầu.
 
-## Luật cần hiểu đúng
-
-Biên ngoài đóng. Cát thử xuống rồi hai chéo; nước thử các hướng ấy trước, sau đó
-mới thử hai ô ngang. Cát được swap với nước chưa đi; nước không tự chiếm ô cát.
-Chỉ kiểm ô đích khi đi chéo, không kiểm swept collision của một hạt có bán kính.
-
-Mỗi tick xóa moved mask, default duyệt từ dưới lên và đảo chiều ngang qua tick.
-Chéo ưu tiên dùng parity `x+y+tick`. Hai đầu swap có cờ nhưng **Empty không giữ
-chỗ**: hạt khác được dùng ô vừa trống. Đích Water có cờ thì bị chặn để hạt nước
-không đi lần nữa. Mỗi hạt đi tối đa một lần; vacancy có thể truyền lên nhiều hàng.
-
-Đây là cập nhật tại chỗ, không phải CA đồng bộ. Thứ tự quét là một phần mô hình;
-đảo chiều không đảm bảo đối xứng tuyệt đối. Không có áp suất, độ nhớt hoặc bảo
-toàn động lượng; nước giả có thể tiếp tục đổi chỗ ngang dù bộ đếm đều đúng.
-
-Nhịp chuẩn 30 tick/giây. Mỗi frame nhận tối đa 0,25 giây wall time, nhân speed,
-chạy tối đa bốn tick rồi bỏ các tick còn đến hạn. Dropped time tính bằng **giây
-mô hình** đã nhân speed, không phải số giây thực đã chờ. Pause không tích nợ.
-
-## Kiểm đúng code đang sửa
-
-`tests/tests.cpp` chạy không cần window, không dùng `assert` bị tắt ở Release.
-Fixtures kiểm bounds, brush, vacancy, cát/nước/tường, swap, từng loại vật liệu,
-vị trí tường, thứ tự, RGBA/pitch, viewport, clock và commands. Oracle nhỏ gắn ID
-đi cùng hạt, không gọi production `tryMove` hoặc dùng cùng moved mask.
-Mốc lớn Mixture/seed 46/order 0 chạy 120 tick trên 512×320 và kiểm đủ visits.
-
-Từ thư mục gốc của gói ZIP, bật `-DCOURSE_TEST_STARTER=ON` để kiểm các hàm trong `starter/include`. Target `project_46_check_work` sẽ biên dịch lại bài làm rồi mới chạy CTest.
-
-```bash
-cmake -S . -B build -DCOURSE_TEST_STARTER=ON -DBUILD_CHECKPOINTS=ON
-cmake --build build --config Debug --target project_46_check_work --parallel 1
-cmake --build build --config Release --target project_46_check_work --parallel 1
-```
-
-Thử bỏ một điều kiện trong luật cát rơi, chạy lại rồi khôi phục. Ca kiểm phải đổi từ đỏ sang xanh trên cùng một thư mục bài làm.
-
-## Đo/chụp hữu hạn
+Muốn chụp đúng thời điểm, không lệ thuộc tốc độ máy:
 
 ```powershell
-.\build\Release\project_46_final.exe --benchmark --preset 3 --seed 46 --order 0 --steps 120 --repeats 7
-.\build\Release\project_46_final.exe --hidden --run --seconds 5 --capture frame.bmp
+.\build-work\Release\project_46_final.exe --hidden --ticks 0 --capture dong.png
+.\build-work\Release\project_46_final.exe --hidden --open-gate --ticks 110 --capture qua-khe.png
+.\build-work\Release\project_46_final.exe --hidden --open-gate --ticks 480 --capture xuong-be.png
 ```
 
-Benchmark CPU không mở window: warm-up 32 tick, reset cùng input mỗi repeat,
-đo riêng `stepGrid`, công bố raw samples/median/p95, compiler/configuration/máy,
-grid/seed/order/visits/swaps. Loại allocation/copy/reset, kiểm đếm, encode,
-upload, draw và present khỏi số update. Median chẵn lấy trung bình hai giá trị
-giữa; p95 lấy phần tử `floor(0.95*(N-1))` sau khi sort. Không suy FPS/speedup chung.
+`--ticks` nhận 0–600, không ghép với `--run` hay `--seconds`; `--flat` ghi đúng màu vật liệu. Một lựa chọn khác là `--run --seconds 5` cho một lần chạy theo giây thực. `--help` liệt kê giới hạn. Ảnh chụp là khung do chính renderer dựng, không phải hình minh họa thay dữ liệu.
 
-Giới hạn benchmark: 1–600 bước/repeat, 1–15 repeat, tối đa 500 triệu cell visits
-và deadline 30 giây. Viewer nhận `--seconds` trong 0.05–60 giây; `--hidden` hoặc
-`--capture` bắt buộc có thời lượng. Capture đọc frame một lần trước present,
-ngoài draw timing. Không gộp benchmark với viewer flags. `--help` liệt kê CLI.
+## Luật và những điều dễ nhầm
 
-UI tách update, encode/upload CPU và draw-submission CPU; đây không phải GPU
-time. Bộ đếm phân biệt ô cấp phát, movable, visits và số ô vẽ; grid+mask bytes
-không phải tổng RAM/VRAM. Kiểm native, website, ZIP và benchmark là các phạm vi
-riêng; hồ sơ nghiệm thu trong repository ghi rõ phần nào đã thực sự kiểm.
+- Lưới có biên đóng. Cát thử xuống rồi hai chéo; nước thử thêm hai ô ngang. Cát được đổi với nước chưa đi; nước không chủ động đổi với cát. Ở đường chéo chỉ xét ô đích.
+- Cờ di chuyển ngăn **hạt** đi hai lần. Cả hai đầu đổi chỗ đều có cờ, nhưng ô `Empty` vẫn nhận hạt khác. Vì vậy một cột hạt có thể cùng nhích một hàng trong một tick.
+- Cập nhật tại chỗ có thứ tự; khác với đọc toàn bộ thế hệ cũ rồi mới ghi thế hệ mới. Đảo chiều quét và luân phiên hướng ưu tiên chéo không bảo đảm đối xứng.
+- Mỗi khung nhận tối đa 0,25 giây thực; nhân speed rồi chạy tối đa bốn tick. Phần bỏ tính bằng **giây mô hình**. Sau pause không chạy bù khoảng thời gian đứng xem.
+- Lúc mở cửa, một số ô Wall thành Empty. Chụp mốc đếm **sau khi mở** trước khi kiểm bảo toàn qua các tick. Vẽ, tẩy và reset cũng là thao tác sửa lưới, không phải các bước phải giữ nguyên vật liệu.
 
-## Đọc source
+## Kiểm đúng mã người học
 
-`grid/rules/timing/presets/layout/pixels/commands/validation/benchmark/options`
-là code thuần; `workshop` quản lý state và lệnh. `view/panel/input` nối với SDL;
-`sdl_resources` giữ cleanup texture → renderer → window → SDL. `main` ghép chúng
-thành vòng event/update/draw, không giấu một bộ luật thứ hai trong renderer.
+Đến hết bài 09 mới cần toàn bộ test: bài 01 chưa có luật nước để kiểm. Khi `COURSE_WORKBOOK=ON`, `project_46_check_work` biên dịch tests với `work/include`, **không tìm tiếp trong final**. Đừng sửa một cây mã rồi chạy CTest của một thư mục build đã cấu hình cho cây khác.
 
-Xem `REFERENCES.md` cho API và nguồn tham khảo. Các cảnh/palette do project tạo,
-không có asset tải từ thư viện bên ngoài.
+```powershell
+cmake --build build-work --config Debug --target project_46_check_work --parallel 1
+ctest --test-dir build-work -C Debug -L learner --output-on-failure --timeout 25
+cmake --build build-work --config Release --target project_46_check_work --parallel 1
+ctest --test-dir build-work -C Release -L learner --output-on-failure --timeout 25
+```
+
+`tests/tests.cpp` có kết quả biết trước, kiểm cờ/biên/tường, bút, đồng hồ, RGBA/pitch và một oracle gắn ID theo hạt (không gọi production `tryMove`). `tests/sluice_checks.hpp` so hai cảnh 128×80 trong 160 tick, chỉ một cảnh mở cửa. Thử cố ý bỏ phép đổi chỗ của cát và nước trong work/, build lại: test phải thất bại. Khôi phục trước khi tiếp tục.
+
+## Đo hiệu năng mà không mở cửa sổ
+
+```powershell
+cmake --build build-work --config Release --target project_46_work --parallel 1
+.\build-work\Release\project_46_work.exe --benchmark --preset 3 --seed 46 --order 0 --steps 120 --repeats 3
+```
+
+Trên cảnh hỗn hợp này, sau 120 tick phải có checksum `524100528`. Thời gian tùy máy: giữ các mẫu thô, median/p95, compiler, cấu hình, seed và order. Mỗi lượt dùng cùng lưới ban đầu, chạy nóng tách riêng 32 tick; số đo chỉ bọc `stepGrid`, không gồm khởi tạo, vẽ, upload, kiểm đếm hay present. Deadline 30 giây, không quá 500 triệu lượt xét ô; CLI không cho vượt giới hạn. Thời gian gửi lệnh từ CPU không phải thời gian dựng hình của GPU.
+
+Đọc [REFERENCES.md](REFERENCES.md) để tra các hợp đồng SDL. Dữ liệu địa hình, bảng màu và các cảnh được tạo từ mã trong gói; không cần tải ảnh hoặc tài nguyên ngoài.

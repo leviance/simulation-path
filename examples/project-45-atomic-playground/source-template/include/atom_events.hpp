@@ -16,6 +16,8 @@ inline void Application::command(Command requested) {
             sampling.orbital = presets.at(static_cast<std::size_t>(requested.value)).id;
             sampling.radius = defaultRadius(sampling.orbital);
             refreshSelected();
+            if (!config_.comparison)
+                resetCamera();
         } else if (action == Action::pane) {
 #if LAB_CHECKPOINT >= 9
             if (config_.comparison)
@@ -54,10 +56,12 @@ inline void Application::command(Command requested) {
 #if LAB_CHECKPOINT >= 6
         } else if (action == Action::palette) {
             config_.palette = (config_.palette + 1) % 3;
+            // [snippet atlas-display-opacity]
         } else if (action == Action::opacityLess) {
             config_.opacity = std::max(0.0001F, config_.opacity / 1.25F);
         } else if (action == Action::opacityMore) {
             config_.opacity = std::min(1.0F, config_.opacity * 1.25F);
+            // [/snippet atlas-display-opacity]
         } else if (action == Action::sizeLess) {
             config_.pointSize = std::max(0.5F, config_.pointSize - 0.25F);
         } else if (action == Action::sizeMore) {
@@ -68,8 +72,18 @@ inline void Application::command(Command requested) {
 #if LAB_CHECKPOINT >= 7
             // snippet:atom-display-only-clip
         } else if (action == Action::clip) {
-            config_.clipEnabled = !config_.clipEnabled;
+            // [snippet atlas-cut-cycle]
+            if (!config_.clipEnabled) {
+                config_.clipEnabled = true;
+                config_.thinSlice = false;
+            } else if (!config_.thinSlice) {
+                config_.thinSlice = true;
+            } else {
+                config_.thinSlice = false;
+                config_.clipEnabled = false;
+            }
             ++probeRevision_;
+            // [/snippet atlas-cut-cycle]
         } else if (action == Action::axis) {
             config_.clipAxis = (config_.clipAxis + 1) % 3;
             ++probeRevision_;
@@ -96,12 +110,14 @@ inline void Application::command(Command requested) {
 #if LAB_CHECKPOINT >= 9
             // snippet:atom-comparison
         } else if (action == Action::compare) {
+            // [snippet atlas-two-panes]
             config_.comparison = !config_.comparison;
             selected_ = 0;
             pointer_.release();
             if (config_.comparison && !secondary_.active())
                 requestPane(1);
             resetCamera();
+            // [/snippet atlas-two-panes]
         } else if (action == Action::fit) {
             config_.autoFit = !config_.autoFit;
             // Only the camera changes. Both clouds retain their original units.
@@ -181,12 +197,14 @@ inline void Application::pollEvents() {
             if (event.button.button != SDL_BUTTON_LEFT && event.button.button != SDL_BUTTON_RIGHT &&
                 event.button.button != SDL_BUTTON_MIDDLE)
                 continue;
-            const int sceneWidth = width_ - nativePanelWidth;
-            if (event.button.x >= sceneWidth) {
-                if (event.button.button == SDL_BUTTON_LEFT)
-                    command(panel_.hit(event.button.x, event.button.y));
+            const int sceneWidth = sceneLogicalWidth();
+            const auto control = panel_.hit(event.button.x, event.button.y);
+            if (event.button.button == SDL_BUTTON_LEFT && control.action != Action::none) {
+                command(control);
                 continue;
             }
+            if (event.button.x >= sceneWidth)
+                continue;
 #if LAB_CHECKPOINT >= 8
             if (placeProbe_ && event.button.button == SDL_BUTTON_LEFT) {
                 int paneCount = 1;
@@ -215,7 +233,7 @@ inline void Application::pollEvents() {
         } else if (event.type == SDL_EVENT_MOUSE_MOTION) {
             pointer_.move(camera_, event.motion.x, event.motion.y);
         } else if (event.type == SDL_EVENT_MOUSE_WHEEL) {
-            if (event.wheel.mouse_x < width_ - nativePanelWidth)
+            if (event.wheel.mouse_x < sceneLogicalWidth())
                 camera_.zoom(event.wheel.y);
         }
     }

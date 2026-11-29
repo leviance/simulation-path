@@ -1,4 +1,5 @@
 "use client";
+import { LabControls } from "@/components/labs/lab-controls";
 import {
   useEffect,
   useCallback,
@@ -248,11 +249,7 @@ export default function NormalLab({ mode }: { mode?: InteractiveLabMode }) {
   const r = compassResults(scene);
   return (
     <div className="lab-body">
-      <fieldset
-        className="lab-controls"
-        disabled={!ready}
-        style={{ border: 0, margin: 0, padding: 0, minWidth: 0 }}
-      >
+      <LabControls disabled={!ready}>
         <label>
           Preset
           <select
@@ -337,7 +334,7 @@ export default function NormalLab({ mode }: { mode?: InteractiveLabMode }) {
           </>
         )}
         <button onClick={() => reset()}>Đặt lại</button>
-      </fieldset>
+      </LabControls>
       <canvas
         ref={canvasRef}
         style={{ height: "clamp(380px,58vw,560px)", touchAction: "none" }}

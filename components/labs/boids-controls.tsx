@@ -1,3 +1,4 @@
+import { LabControls } from "@/components/labs/lab-controls";
 import { boidsCounts, type BoidsParams } from "@/lib/labs/boids";
 import type { BoidsScene } from "@/lib/labs/boids-scene";
 
@@ -23,7 +24,7 @@ export function BoidsControls({
   commands: BoidsCommands;
 }) {
   return (
-    <div className="lab-controls">
+    <LabControls>
       <button type="button" onClick={commands.toggle} disabled={reduced || !!scene.job?.active}>
         {scene.paused ? "Chạy mô phỏng" : "Tạm dừng"}
       </button>
@@ -142,6 +143,6 @@ export function BoidsControls({
           </button>
         </>
       )}
-    </div>
+    </LabControls>
   );
 }

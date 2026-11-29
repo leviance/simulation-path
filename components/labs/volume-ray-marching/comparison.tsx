@@ -1,4 +1,5 @@
 "use client";
+import { LabControls } from "@/components/labs/lab-controls";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Camera, Mode, Settings } from "@/lib/labs/volume-ray-marching/model";
 import type { Volume } from "@/lib/labs/volume-ray-marching/volume";
@@ -183,27 +184,29 @@ export function ComparisonStrip({
         Ba ảnh giữ cùng dữ liệu, vị trí camera và tham số. Chọn một ảnh để xem lớn; đổi camera sẽ
         cập nhật cả ba. Đây là preview CPU, không phải số đo GPU C++.
       </p>
-      <div className={styles.comparisonGrid}>
-        {modes.map((item) => (
-          <button
-            key={item.mode}
-            type="button"
-            className={styles.comparisonCard}
-            aria-label={`${item.title}: ${item.question}`}
-            aria-pressed={settings.mode === item.mode}
-            disabled={item.mode === "alpha" && stage < 6}
-            onClick={() => onMode(item.mode)}
-          >
-            <strong>{item.title}</strong>
-            <ComparisonImage
-              image={stored?.images.find((value) => value.mode === item.mode)?.image ?? null}
-              current={current}
-            />
-            <span>{item.question}</span>
-            <small>{item.explanation}</small>
-          </button>
-        ))}
-      </div>
+      <LabControls title="Chọn ảnh để xem lớn">
+        <div className={styles.comparisonGrid}>
+          {modes.map((item) => (
+            <button
+              key={item.mode}
+              type="button"
+              className={styles.comparisonCard}
+              aria-label={`${item.title}: ${item.question}`}
+              aria-pressed={settings.mode === item.mode}
+              disabled={item.mode === "alpha" && stage < 6}
+              onClick={() => onMode(item.mode)}
+            >
+              <strong>{item.title}</strong>
+              <ComparisonImage
+                image={stored?.images.find((value) => value.mode === item.mode)?.image ?? null}
+                current={current}
+              />
+              <span>{item.question}</span>
+              <small>{item.explanation}</small>
+            </button>
+          ))}
+        </div>
+      </LabControls>
       {!current && (
         <p role="status">
           Đang cập nhật ba ảnh… Ảnh cũ chỉ được giữ tạm, chưa phải kết quả của tham số mới.

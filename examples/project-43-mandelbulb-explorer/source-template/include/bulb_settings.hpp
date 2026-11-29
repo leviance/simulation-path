@@ -51,6 +51,7 @@ inline Settings previewSettings(Settings s) {
 
 inline std::uint64_t batchBound(Settings s, std::uint64_t pixels, bool detailed) {
     validate(s);
+    // [snippet batch-ceiling]
     std::uint64_t fieldCalls = static_cast<std::uint64_t>(s.raySteps) + 1 + 8 + 6;
     if (detailed)
         fieldCalls += 16 + 4;
@@ -58,6 +59,7 @@ inline std::uint64_t batchBound(Settings s, std::uint64_t pixels, bool detailed)
     if (pixels > 8160 || bound > maximumBatchWork)
         throw std::invalid_argument("Batch exceeds the four-million orbit-body work limit");
     return bound;
+    // [/snippet batch-ceiling]
 }
 
 inline std::uint64_t bufferBytes(int width, int height) {

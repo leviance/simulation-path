@@ -5,168 +5,185 @@ function term(id: string, label: string): LessonReference {
 const learning = {
   guides: {
     "p42-l01": {
-      focus: "Nối hai bộ điểm vào cửa sổ đã có.",
-      expected: "127/2.048 điểm có thể đi tới nguồn và đích; đây còn là sampling thiên lệch.",
+      focus: "Lần theo đúng một ID giữa vỏ ốc và chiếc tàu.",
+      expected:
+        "Kéo từ đầu xuống cuối thấy các chấm đi từ vỏ sang tàu; bề mặt còn thưa và chưa rải theo diện tích.",
       files: [
+        "include/morph_sculptures.hpp",
         "include/morph_timeline.hpp",
         "include/morph_preparation.hpp",
-        "include/morph_app.hpp",
         "include/morph_renderer.hpp",
       ],
       steps: [
         {
-          title: "Đọc hai vị trí cùng ID",
-          explanation: "Giữ nguồn/đích riêng, tính CURRENT theo t.",
+          title: "Đọc geometry đã có",
+          explanation:
+            "Không dựng lại chiếc tàu: OBJ cung cấp tọa độ và màu mặt; vỏ ốc dùng đường quét của Project 41.",
         },
         {
-          title: "Nối vào frame",
-          explanation: "advance xử lý dữ liệu, draw upload bản CPU và gọi DrawArrays.",
+          title: "Nội suy trước, vẽ sau",
+          explanation: "C++ tính một tọa độ từ A, B và t; vòng vẽ chỉ lấy kết quả để vẽ GL_POINTS.",
         },
       ],
     },
     "p42-l02": {
-      focus: "Thay quy tắc chọn tam giác, không đổi renderer.",
-      expected: "Tam giác diện tích 4 nhận xấp xỉ bốn lần mẫu so với diện tích 1.",
+      focus: "Cho mặt rộng được quyền nhận nhiều hạt.",
+      expected:
+        "Với cặp tam giác 1:4, mặt lớn nhận khoảng bốn lần số mẫu; vị trí trong mặt không dồn về đỉnh.",
       files: ["include/surface_sampler.hpp", "tests/tests.cpp"],
       steps: [
-        { title: "Lập phân bố diện tích", explanation: "Bỏ mặt suy biến, cộng CDF bằng double." },
         {
-          title: "Đặt điểm bên trong mặt",
-          explanation: "Dùng sqrt(u) rồi nhân ba vị trí với ba trọng số.",
+          title: "Dựng bảng diện tích tích lũy",
+          explanation: "Mặt tam giác càng rộng thì chiếm một khoảng càng dài trong bảng.",
+        },
+        {
+          title: "Chọn vị trí trong mặt",
+          explanation:
+            "Dùng căn bậc hai của biến ngẫu nhiên thứ nhất để bù phần diện tích gần đỉnh.",
         },
       ],
     },
     "p42-l03": {
-      focus: "Tách ID, RNG và số liệu mật độ khỏi hình đang vẽ.",
-      expected: "Cùng seed/config tái lập; area và triangle-biased khác histogram.",
-      files: ["include/morph_math.hpp", "include/morph_preparation.hpp", "include/morph_panel.hpp"],
+      focus: "Dùng một con số để kiểm cảm giác “rải chưa đều”.",
+      expected:
+        "Đổi camera hoặc lớp màu không đổi mẫu; đổi seed có thể lặp lại. Tỷ lệ gần 1 là số mẫu phù hợp với diện tích vùng.",
+      files: ["include/morph_math.hpp", "include/morph_preparation.hpp"],
       steps: [
         {
-          title: "Cố định thứ tự lấy số",
-          explanation: "Tách RNG nguồn/đích, không rải lại mỗi frame.",
+          title: "Giữ ID và seed",
+          explanation: "Lưu hai mẫu vào các mảng một lần, không bốc thăm trong hàm vẽ.",
         },
         {
-          title: "So đúng mẫu với đúng diện tích",
-          explanation: "Gom tam giác theo tâm mặt; tính observed/expected của nhóm.",
+          title: "So observed với expected",
+          explanation:
+            "Chia theo tỷ lệ diện tích mà nhóm mặt nguồn thực sự chiếm; không đếm theo độ sáng trên màn hình.",
         },
       ],
     },
     "p42-l04": {
-      focus: "Dựng hai permutation, không thay bộ mẫu.",
-      expected: "Mỗi target ID dùng một lần; A/B thay đường đi ở giữa.",
-      files: ["include/spatial_order.hpp", "include/morph_preparation.hpp"],
+      focus: "Nhìn ra phép ghép trong đoạn phim đang tạm dừng.",
+      expected:
+        "Đổi Random/Spatial giữ nguyên mẫu và hình hai đầu, nhưng đổi hạt nào đi tới cánh tàu.",
+      files: ["include/morph_preparation.hpp", "include/spatial_order.hpp"],
       steps: [
         {
-          title: "Xáo random không lặp ID",
-          explanation: "Fisher–Yates chỉ đổi chỗ các target ID.",
+          title: "Xáo đủ một lần",
+          explanation: "Fisher–Yates hoán đổi các đích đã có, không chọn đích mới có thể bị trùng.",
         },
         {
-          title: "Xếp nguồn và đích theo ô Morton",
+          title: "Ghép theo thứ hạng",
           explanation:
-            "Đếm/prefix/scatter ổn định, rồi ghép cùng hạng; đây không phải optimal transport.",
+            "Lập khóa Morton cho các ô 32³ trong hệ cục bộ rồi ghép hai danh sách đã sắp xếp.",
         },
       ],
     },
     "p42-l05": {
-      focus: "Dùng thời gian tích lũy và nhánh endpoints rõ ràng.",
-      expected: "Pause giữ t; reverse/loop không phụ thuộc số frame.",
-      files: ["include/morph_timeline.hpp", "include/morph_app.hpp"],
+      focus: "Cho hạt tự rời bề mặt thay vì bê cả mảng đi.",
+      expected:
+        "Kéo lùi rồi đặt về cùng t cho cùng trạng thái. Tại hai đầu mọi hạt nằm trên mặt thật.",
+      files: ["include/morph_timeline.hpp"],
       steps: [
         {
-          title: "Tách time khỏi normalized t",
-          explanation: "t bằng time/duration, không tăng một lượng cố định mỗi frame.",
+          title: "Tách đồng hồ khỏi FPS",
+          explanation: "Một giây trong mô hình vẫn là một giây dù số khung hình khác nhau.",
         },
         {
-          title: "Thêm nhịp và vòng cung",
+          title: "Thêm độ trễ và đường cong",
           explanation:
-            "Smoothstep đổi nhịp; offset liên tục đổi đường, sin(pi s) triệt tiêu ở hai đầu.",
-        },
-        {
-          title: "Flow cho từng ID, không kéo cả mảng",
-          explanation:
-            "Hash cố định tạo nhịp/độ lệch riêng; sin²(pi s) triệt tiêu độ lệch và đạo hàm ở endpoints. Không lấy random theo frame.",
+            "Pha riêng gắn với vị trí và ID; độ lệch ngang tan dần về hai đầu, không rút thăm lại mỗi frame.",
         },
       ],
     },
     "p42-l06": {
-      focus: "Cấp candidate SSBO có preflight, chưa dùng compute để cập nhật.",
+      focus: "Kiểm dung lượng rồi chuyển phần vẽ sang SSBO.",
       expected:
-        "Checkpoint 6 vẫn tính CURRENT trên CPU và công bố điều đó; vertex shader đọc SSBO.",
-      files: ["include/morph_gpu.hpp", "shaders/particles.vert", "include/morph_settings.hpp"],
+        "CURRENT vẫn do CPU tính, nhưng vertex shader đọc bằng ID; payload của một generation là 72N+16 byte.",
+      files: ["include/morph_math.hpp", "include/morph_gpu.hpp", "shaders/particles.vert"],
       steps: [
         {
-          title: "Tính peak khi hai thế hệ cùng tồn tại",
-          explanation: "Kể source/target/current/path/mapping và canary, không chỉ một buffer.",
+          title: "Vẽ sơ đồ năm buffer",
+          explanation: "Nêu rõ ý nghĩa .w của source/target, current, path trước khi ghi hay đọc.",
         },
         {
-          title: "Upload theo phần rồi đổi ACTIVE",
-          explanation: "Kiểm byte lưu thực tế, không phá buffers cũ khi cấp phát thất bại.",
+          title: "Giữ ACTIVE khi cấp phát thất bại",
+          explanation:
+            "Kiểm giới hạn context, kích thước thực được cấp và cả ngân sách lúc hai bộ cùng tồn tại.",
         },
       ],
     },
     "p42-l07": {
-      focus: "Chuyển phép cập nhật, không chỉ chuyển chỗ lưu.",
+      focus: "Đưa chính công thức C++ sang một compute shader.",
       expected:
-        "Compute ghi từng CURRENT[id], renderer dùng lại đúng SSBO; N lẻ không chạm canary.",
-      files: ["shaders/morph_update.comp", "include/morph_gpu.hpp", "shaders/particles.vert"],
+        "257 hạt cần hai nhóm 256 lượt; chỉ 257 ID hợp lệ được ghi. GPU cập nhật trước khi vertex shader đọc.",
+      files: ["shaders/morph_update.comp", "include/morph_gpu.hpp"],
       steps: [
-        { title: "Một invocation cho một ID", explanation: "Ceil nhóm 256 và return ở id>=N." },
         {
-          title: "Nói rõ consumer của barrier",
-          explanation: "Vertex shader đọc storage buffer nên dùng SHADER_STORAGE_BARRIER_BIT.",
+          title: "Chặn ID dư",
+          explanation: "Guard phải ở trước cả thao tác đọc mapping.",
+        },
+        {
+          title: "Công bố kết quả",
+          explanation:
+            "Dispatch rồi đặt barrier cho lượt đọc SSBO, không download một triệu vị trí về CPU trong mỗi frame.",
         },
       ],
     },
     "p42-l08": {
-      focus: "Giữ cửa sổ phản hồi trong cả preparation và upload.",
-      expected: "Đổi/cancel/invalid giữ last-good và đúng nhãn source/target/generation.",
-      files: ["include/morph_preparation.hpp", "include/morph_gpu.hpp", "include/morph_app.hpp"],
+      focus: "Đổi tác phẩm khi bộ mới đã sẵn sàng, không sớm hơn.",
+      expected:
+        "STAGED có thể đổi nhiều lần mà ACTIVE không đổi; Apply xong mới đổi hình, hủy hoặc lỗi giữ bản cũ.",
+      files: ["include/morph_preparation.hpp", "include/morph_app.hpp", "tests/tests.cpp"],
       steps: [
         {
-          title: "Chia pass biến thiên theo N",
-          explanation: "Mỗi batch có giới hạn, job có deadline; yêu cầu mới thay yêu cầu cũ.",
+          title: "Dựng candidate theo lô",
+          explanation:
+            "Nhường vòng lặp SDL sau mỗi phần công việc để camera và thao tác hủy vẫn hoạt động.",
         },
         {
-          title: "Chốt CPU và GPU cùng thế hệ",
-          explanation: "Chỉ accept sau khi tất cả buffers đã tải xong.",
+          title: "Đổi cả CPU lẫn GPU",
+          explanation:
+            "Publish sau khi upload xong buffer cuối; nhãn, số liệu và hình phải cùng một generation.",
         },
       ],
     },
     "p42-l09": {
-      focus: "Dùng inspector và timings để trả lời câu hỏi cụ thể.",
+      focus: "Phân biệt quỹ đạo, mật độ và tốc độ bằng ba quan sát riêng.",
       expected:
-        "32 đường đi native tối đa, histogram có expected/observed; query chưa có kết quả không bị gọi là 0 ms.",
-      files: ["include/morph_renderer.hpp", "include/morph_timing.hpp", "include/morph_panel.hpp"],
+        "Đọc được một ID, quãng đường thẳng trung bình, nhóm đường mẫu và thời gian GPU mà không chặn vòng lặp.",
+      files: ["include/morph_renderer.hpp", "include/morph_timing.hpp"],
       steps: [
         {
-          title: "Vẽ subset có công bố",
-          explanation: "Đường hướng dẫn không đại diện cho số hạt thật đang vẽ.",
+          title: "Đọc đường đi",
+          explanation:
+            "Các đường hướng dẫn chỉ là tập con. AVG CHORD trung bình trên cả bộ điểm, không đo độ dài đường Flow.",
         },
         {
-          title: "Đọc query muộn",
-          explanation: "Tách sampling/matching CPU, submit upload, last update GPU, draw và frame.",
+          title: "Đọc query đúng lúc",
+          explanation: "Chỉ đọc kết quả khi available, giữ thời gian update gần nhất có công việc.",
         },
       ],
     },
     "p42-l10": {
-      focus: "Chạy trọn sản phẩm, đối chiếu scale và gói source.",
-      expected: "N=1.000.003 được update/draw thật; 32 tổ hợp khớp CPU, tail còn nguyên.",
+      focus: "Bàn giao một sản phẩm có thể kiểm bằng cả mắt và dữ liệu.",
+      expected:
+        "Khi thử trên máy hỗ trợ, N=1.000.003 được tính và vẽ thật, hai hình đầu/cuối rõ, toàn bộ record và ô canh qua kiểm.",
       files: [
-        "src/main.cpp",
-        "include/morph_verify.hpp",
-        "include/morph_gpu.hpp",
         "include/morph_settings.hpp",
+        "include/morph_gpu.hpp",
+        "include/morph_verify.hpp",
+        "src/main.cpp",
         "tests/tests.cpp",
       ],
       steps: [
         {
-          title: "Kiểm toàn state trong job riêng",
-          explanation: "Readback chia batch, có fence/deadline; không đọc cả buffer mỗi frame.",
+          title: "Chụp ba mốc",
+          explanation:
+            "Giữ seed, camera, cặp hình và matching để ảnh đầu/giữa/cuối kể đúng một hành trình.",
         },
         {
-          title: "Bàn giao và ghi đúng phạm vi",
+          title: "Kiểm chính bản mình viết",
           explanation:
-            "Build starter/checkpoints/final; công bố giới hạn GPU và những thao tác đã/chưa kiểm.",
+            "Build work/ và CTest ở cả hai cấu hình, sau đó đọc GPU theo lô để kiểm ID, vị trí và tail.",
         },
       ],
     },

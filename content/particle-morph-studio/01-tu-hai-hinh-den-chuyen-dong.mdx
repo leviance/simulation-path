@@ -1,45 +1,55 @@
 import { InteractiveLab } from "@/components/labs/interactive-lab";
+import { CourseWorkFile } from "@/components/voxel-work-file";
 
-# Cho những điểm đầu tiên chuyển giữa hai hình
+# Cho vỏ ốc chuyển thành tàu bằng vài dòng nội suy
 
-Thời gian gợi ý: đọc 15 phút, tự viết 25 phút, kiểm và thử biến thể 15 phút. Cài đặt, tải SDL và build lần đầu không tính vào phần này.
+Thời gian gợi ý: 55 phút để đọc, thực hành và thử lại.
 
-## Ta cần giải quyết điều gì?
+## Vấn đề cần giải quyết
 
-Mở starter: bạn có cửa sổ, camera và lưới sàn, nhưng chưa có đám điểm. Ta sẽ thêm một hình cầu và một hình xuyến, rồi cho từng điểm đi từ hình này sang hình kia khi kéo thanh thời gian. Đừng bắt đầu bằng một triệu điểm. Trước tiên phải biết một điểm đang đi đâu và đoạn mã nào đưa nó lên màn hình.
-
-Gói đã có khung SDL3/OpenGL, loader, camera, bảng điều khiển và ba mesh mẫu. `morph_mesh.hpp` chỉ tạo vị trí và tam giác của các hình; nó không quyết định cách rải hạt, ghép điểm hay chuyển động. Phần bạn viết nằm ở các tệp có tiền tố `morph_` và `surface_sampler.hpp`. Không cần tải lại mã của Project 41.
-
-Đây là hiệu ứng đồ họa. Chưa có lực hút, vận tốc hay va chạm; mỗi vị trí được tính trực tiếp từ một tham số `t`.
+Vỏ ốc của Project 41 và tàu Kestrel của Project 34 không có chung số đỉnh, cũng chẳng có phần nào buộc phải khớp nhau. Vậy làm sao một điểm trên miệng vỏ biết phải bay tới đâu trên cánh tàu? Ở bài đầu, ta chỉ cần cho nó một địa chỉ đi và một địa chỉ đến. Chưa cần biết đó đã là một cặp đẹp hay chưa.
 
 ## Hiểu ý tưởng trước khi viết code
 
-Mỗi ID có một vị trí nguồn `A` và một vị trí đích `B` trong cùng hệ tọa độ. Khi `t = 0`, ta lấy `A`; khi `t = 1`, ta lấy `B`. Ở giữa, một phép trộn tuyến tính là đủ:
+Hãy thử Canvas trước khi mở mã: dừng ở đầu, kéo đến cuối, rồi đặt thanh trở lại chính giữa. Hai đầu cho ta hai hình; khoảng giữa kể lại cách ta ghép điểm. Đừng lo nếu ít hạt làm thân tàu còn thưa.
 
-$$P(t)=(1-t)A+tB.$$
+Ở mặc định, chiếc vỏ ở trạm bên trái, tàu ở trạm bên phải. Camera đứng yên khi bạn kéo thanh; chính các hạt đi qua khoảng trống. Đổi góc nhìn rồi nhìn lại mặt sàn để tách chuyển động của hạt khỏi chuyển động của camera.
 
-Ví dụ, từ `A=(0,0,0)` tới `B=(2,0,0)`, `t=0.25` cho `P=(0.5,0,0)`. Không cần nhớ vị trí của frame trước. Kéo timeline lùi cũng không phải chạy ngược một integrator: ta tính lại đúng công thức ở `t` mới.
-
-Hai bộ điểm được tạo một lần và giữ nguyên trong lúc quan sát. Ở checkpoint này, bộ lấy mẫu còn chọn các tam giác với xác suất bằng nhau. Nó đủ để hiện hình và đặt câu hỏi, nhưng **chưa được gọi là đều theo diện tích**. Ta sẽ sửa đúng chỗ đó ở bài sau.
+Gọi hai vị trí của một hạt là $A$ và $B$. Ở mốc $t$, lấy $P=(1-t)A+tB$. Nếu $A=(0,0,0)$ và $B=(2,0,0)$, một phần tư hành trình cho $P=(0.5,0,0)$. Kéo ngược lại cũng dùng công thức ấy; không cần phát lại các khung hình đã bỏ qua.
 
 <InteractiveLab demo="particle-morph-studio" mode="first" />
 
-Đưa timeline về 0 rồi tới 1 trước khi bấm Play. Dự đoán điểm ID 0 ở `t=0.5` phải nằm ở đâu trên đoạn nối nguồn–đích. Canvas dùng 127 mẫu CPU; ứng dụng C++ ở mốc này mặc định dùng 2.048 mẫu. Cả hai vẫn chỉ là bản nhỏ để hiểu phép dựng.
+## Viết code từng bước
 
-## Bắt tay xây dựng
+### 1. Mở mô hình thật được cấp trong ZIP
 
-### 1. Viết phép nội suy, giữ riêng hai đầu
+Vào include/morph_sculptures.hpp. File OBJ chính là mô hình ở Project 34, không phải ảnh vẽ chiếc tàu. Đọc vị trí các đỉnh và màu từng mặt từ cùng tài nguyên; vỏ ốc được dựng từ đường xoắn và tiết diện của Project 41. Hai bộ hình học này đã có sẵn. Bạn không phải viết lại trình đọc OBJ trước khi thử biến hình.
 
-Mở `include/morph_timeline.hpp`. `morphPosition` nhận hai vị trí, không tự tìm chúng và không đọc bàn phím. Như vậy ta có thể kiểm hàm mà không mở cửa sổ.
+{/* snippet include/morph_sculptures.hpp#borrowed-kestrel */}
 
-```cpp title="include/morph_timeline.hpp — vị trí ở checkpoint 1"
-inline Vec3 morphPosition(Vec3 source, Vec3 target, Vec3 offset, double t, Easing easing, Path path, std::uint32_t id = 0) {
+```cpp title="include/morph_sculptures.hpp — Mở mô hình thật được cấp trong ZIP"
+const auto loaded = obj21::parseObj(geometryFile);
+if (!loaded.hasRenderableMesh())
+    throw std::runtime_error("Kestrel OBJ has invalid geometry");
+const auto pigments = ship::readFaceColors(pigmentFile);
+```
+
+### 2. Viết hàm biết chính xác hai đầu
+
+Con tàu và vỏ ốc, trình đọc OBJ, camera và cửa sổ đã có trong ZIP. Phần của bạn bắt đầu ở phép tính một điểm. Trả thẳng tọa độ nguồn khi về đầu và tọa độ đích khi đến cuối; chỉ nội suy ở những mốc nằm giữa. Hai lần trả thẳng cũng giúp kiểm hai hình bằng phép so chính xác sau này.
+
+{/* snippet include/morph_timeline.hpp#mix-position */}
+
+```cpp title="include/morph_timeline.hpp — Viết hàm biết chính xác hai đầu"
+inline Vec3 morphPosition(Vec3 source, Vec3 target, Vec3 offset, double t, Easing easing, Path path, std::uint32_t id = 0, Vec3 origin = {}) {
+    // Copy endpoints exactly, even when an individual particle has already landed.
     if (t <= 0.0)
         return source;
     if (t >= 1.0)
         return target;
     const double s = eased(t, easing);
     Vec3 point = source * (1.0 - s) + target * s;
+    (void)origin;
     (void)offset;
     (void)path;
     (void)id;
@@ -47,58 +57,61 @@ inline Vec3 morphPosition(Vec3 source, Vec3 target, Vec3 offset, double t, Easin
 }
 ```
 
-Ở mốc 1, `eased` trả lại `t`. `offset` và `path` được giữ trong giao diện để các mốc sau thêm đường cong mà không đổi mọi lời gọi; chúng chưa tác động tới hình. Hai nhánh đầu trả đúng record nguồn/đích, thay vì trông chờ một phép tính gần đúng vô tình cho kết quả bằng nhau.
+### 3. Chỉ định đích đến của từng ID
 
-### 2. Từ ID tìm đúng cặp điểm
+ID là số thứ tự trong mảng, không phải tọa độ và cũng không phải chỉ số đỉnh của OBJ. Tạm ghép ID nguồn i với ID đích i. Hai bộ mẫu được rải riêng nên đó là một phép ghép có thể chạy được, chưa phải cách giữ dáng cánh tàu. Lần theo hàm để tìm đủ hai tọa độ trước khi gọi phép nội suy.
 
-Trong `morph_preparation.hpp`, các vector `source` và `target` lưu hai bộ vị trí. `mapping[id].random` là ID đích đã được ghép cho ID nguồn đang xét:
+{/* snippet include/morph_preparation.hpp#pair-position */}
 
-```cpp title="include/morph_preparation.hpp — đọc cặp của một ID"
+```cpp title="include/morph_preparation.hpp — Chỉ định đích đến của từng ID"
 inline Vec3 positionAt(const Prepared &data, std::size_t id, double t, Matching matching, Easing easing, Path path) {
     std::uint32_t target = data.mapping[id].random;
     (void)matching;
-    return morphPosition(xyz(data.source[id]), xyz(data.target[target]), xyz(data.path[id]), t, easing, path, static_cast<std::uint32_t>(id));
+    return morphPosition(xyz(data.source[id]), xyz(data.target[target]), xyz(data.path[id]), t, easing, path, static_cast<std::uint32_t>(id), sourceStation);
 }
 ```
 
-Ở ba checkpoint đầu, mapping này đơn giản là ID nguồn i đi tới ID đích i. Hai bộ mẫu được lấy độc lập nên các đoạn nối vẫn có tính ngẫu nhiên, chưa cần một thuật toán shuffle giấu bên trong. Bài 4 mới thêm Fisher–Yates và spatial order. Không lấy “điểm gần con trỏ” làm ID và không đổi target mỗi frame: nếu cặp của một ID đổi liên tục, bạn sẽ thấy nhiễu chuyển động dù công thức nội suy hoàn toàn đúng. Trước mắt hãy lần ID 0 qua ba lần truy cập trong hàm trên.
+### 4. Từ mảng vị trí tới những chấm đầu tiên
 
-### 3. Nối phép tính vào frame đang chạy
+Lúc này CPU tính vị trí, đưa chúng vào vertex buffer; OpenGL chỉ vẽ. Lệnh dưới đây chính là chỗ bức tượng thực sự hiện ra: vẽ GL_POINTS với số mẫu đang sử dụng, không vẽ các mặt tam giác của mô hình. Khung SDL đã xử lý sự kiện; không thêm một vòng lặp riêng bên trong hàm vẽ.
 
-Trong `App::draw`, nhánh của checkpoint 1 gọi `renderer_.uploadCpu(*data, time, view)`. Hàm đó chạy `positionAt` cho các ID, đưa vị trí vào VBO rồi `Renderer::scene` vẽ:
+{/* snippet include/morph_renderer.hpp#draw-count */}
 
-```cpp title="include/morph_renderer.hpp — vẽ số điểm thật của ACTIVE"
-gl_.BindVertexArray(pointsVao_);
+```cpp title="include/morph_renderer.hpp — Từ mảng vị trí tới những chấm đầu tiên"
 gl_.DrawArrays(GL_POINTS, 0, static_cast<GLsizei>(data->settings.count));
 drawn_ = data->settings.count;
 ```
 
-Luồng đầy đủ là `start → preparation → ACTIVE → draw → uploadCpu → scene`. `src/main.cpp` vẫn poll sự kiện trước khi gọi `app.advance(dt)` và `app.draw()`. Không thêm một vòng lặp riêng trong hàm nội suy; vòng lặp của SDL phải tiếp tục nhận sự kiện.
+### Áp dụng vào mã của bạn
 
-## Chạy thử và quan sát
+Tự sửa phép nội suy trong `work/include/morph_timeline.hpp` trước; sau đó nối cách khởi động timeline trong `work/src/main.cpp`. Các khối dưới đây chỉ rõ đoạn cũ, đoạn thay và vị trí. Những tệp hình học, hàm ghép ID và phần vẽ mà ta vừa đọc có sẵn trong starter.
 
-Giải nén ZIP, mở terminal cạnh `CMakeLists.txt`. Gói khóa SDL 3.4.8; cần CMake 3.24+, C++20 và driver OpenGL 4.3. Configure một lần:
+<CourseWorkFile project="42" step={1} path="include/morph_timeline.hpp" />
+
+<CourseWorkFile project="42" step={1} path="src/main.cpp" />
+
+## Ghép các phần lại
+
+Giải nén ZIP. Mở terminal **ở thư mục chứa `CMakeLists.txt`**. Lệnh cấu hình bên dưới tạo `work/` từ `starter/` lần đầu; những lần sau nó giữ nguyên bài làm. Sửa các tệp vừa chỉ trong `work/`, không viết vào `final/`. Trước khi chép thay đổi, chạy thử một lần: starter đã có vỏ ốc nhưng khi kéo thanh thời gian, các hạt chưa đi đâu cả. Sau bài 1, bản C++ dùng mặc định 2.048 mẫu; Canvas của bài dùng 127 để bạn còn nhìn được từng hạt.
 
 ```powershell
-cmake -S . -B build -DBUILD_CHECKPOINTS=ON -DBUILD_TESTING=ON
-cmake --build build --config Debug --parallel 2 --target project_42_starter project_42_checkpoint_1
-.\build\Debug\project_42_starter.exe --seconds 120
-.\build\Debug\project_42_checkpoint_1.exe --source sphere --target torus --seconds 120
+cmake -S . -B build-work -DCOURSE_WORKBOOK=ON -DBUILD_TESTING=ON
+cmake --build build-work --config Release --target project_42_work --parallel 1
+.\build-work\Release\project_42_work.exe --source shell --target kestrel --count 2048 --t 0
 ```
 
-Với generator một cấu hình, executable nằm ngay trong `build`. Starter chỉ có sàn. Ở Bài 1, nhấn Home/End để nhìn hai hình, rồi Space để chạy. Kéo nền viewport để orbit, nút phải để pan, wheel để zoom. Chọn nguồn/đích ở panel chỉ sửa STAGED; Enter mới chuẩn bị yêu cầu. ACTIVE cho biết bộ nào đang được vẽ.
+Các lệnh bên trên dùng PowerShell với Visual Studio 2022. Nếu dùng một generator một cấu hình như Ninja, cấu hình thêm `-DCMAKE_BUILD_TYPE=Release` và chạy `./build-work/project_42_work`. Source, shader và mô hình nằm trong ZIP, không cần tải riêng từ bài trước.
 
-## Thử tạo lỗi
+## Thử làm sai để hiểu đúng
 
-Trong bản thực hành, thay `source * (1.0 - s)` bằng `source * s` nhưng giữ nguyên vế target. Trước khi chạy, tính kết quả ở `s=0.5` và `s=0`. Vì sao nhìn ở giữa có thể chưa thấy lỗi, trong khi kéo tới gần đầu lại thấy hình co sai? Khôi phục công thức trước khi đi tiếp.
+Đổi cả hai hệ số trong phép trộn thành `t`. Tại đúng giữa đường, hai công thức tình cờ cho cùng kết quả. Thử ở một phần tư đường mới lộ lỗi: cụm hạt co về gốc thay vì xuất phát từ vỏ ốc. Khôi phục hệ số `1-t` trước khi sang bài hai.
 
-## Checklist hoàn thành
+## Tự kiểm tra kết quả
 
-- Starter không có đám hạt; checkpoint 1 hiện được nguồn và đích bằng cùng một tập ID.
-- Home và End cho đúng hai hình; `t=0.5` đặt mỗi ID ở trung điểm cặp của nó.
-- Camera đổi góc nhìn, không đổi seed hoặc generation. Ở mốc này CURRENT vẫn được tính trên CPU.
-- Không mô tả bộ mẫu hiện tại là đều theo diện tích và không gọi chuyển động là lực hút.
+Về đầu thấy hình nguồn, tới cuối thấy hình đích. Tạm dừng, xoay camera rồi quay lại cùng t: hạt vẫn ở cùng vị trí trong thế giới. Mốc này tính vị trí trên CPU; đừng dùng FPS ở đây để kết luận máy có vẽ nổi một triệu hạt hay không.
 
-## Hướng mở rộng
+## Bài tập mở rộng
 
-Đổi nguồn thành xuyến, đích thành cầu mà không sửa hàm nội suy. Nếu hai hình lệch tâm, nên sửa mesh hay thêm “lực kéo về giữa”? Giải thích bằng hệ tọa độ trước khi thử. Tiếp theo: [rải mẫu theo diện tích bề mặt](/projects/particle-morph-studio/02-lay-mau-theo-dien-tich).
+Đổi vai nguồn và đích. Đường thẳng nào không đổi, và tín hiệu màu hoặc cách ghép khiến bạn nhận ra hai lượt không nhất thiết là một đoạn phim chiếu ngược?
+
+Bài tiếp theo: [Vì sao cánh tàu rộng mà lại ít hạt?](/projects/particle-morph-studio/02-lay-mau-theo-dien-tich).

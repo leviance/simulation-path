@@ -65,9 +65,13 @@ class Panel {
     void build(Overlay& overlay, int width, int height, const PanelState& state) {
         buttons_.clear();
         overlay.reset(width, height);
+        if (!state.config.debug) {
+            buildAtlas(overlay, width, height, state);
+            return;
+        }
         const float left = static_cast<float>(width - nativePanelWidth);
         overlay.rect({left, 0, nativePanelWidth, static_cast<float>(height)}, {0.035F, 0.045F, 0.07F});
-        text(overlay, left + 14, 16, "ATOMIC PLAYGROUND", {0.65F, 0.85F, 1}, 2);
+        text(overlay, left + 14, 16, "ORBITAL ATLAS / INSPECT", {0.65F, 0.85F, 1}, 2);
         text(overlay, left + 14, 40, "LOCATION SAMPLES / NOT ELECTRONS");
         button(overlay, left + 14, 62, 155, "TAB: EDIT PANE " + std::to_string(state.selected + 1), {Action::pane});
         button(overlay, left + 179, 62, 155, "F1: CLEAN / DEBUG", {Action::debug});
@@ -82,7 +86,7 @@ class Panel {
         button(overlay, left + 179, 249, 155, "C: CANCEL JOB", {Action::cancel});
         button(overlay, left + 14, 276, 155, "F2: COMPARE", {Action::compare});
         button(overlay, left + 179, 276, 155, "F3: SCALE MODE", {Action::fit});
-        button(overlay, left + 14, 303, 155, "F5: CLIP", {Action::clip});
+        button(overlay, left + 14, 303, 155, "F5: HALF / SLICE", {Action::clip});
         button(overlay, left + 179, 303, 155, "P: PLACE PROBE", {Action::probe});
         button(overlay, left + 14, 330, 155, "F4: PALETTE", {Action::palette});
         button(overlay, left + 179, 330, 155, "M: SAMPLER MODE", {Action::mode});
@@ -118,6 +122,63 @@ class Panel {
     }
 
     private:
+    static std::string sectionLabel(const PlaygroundConfig& config) {
+        if (!config.clipEnabled)
+            return "FULL CLOUD";
+        const std::array<std::string, 3> axes{"X", "Y", "Z"};
+        if (config.thinSlice)
+            return "SLAB " + axes[config.clipAxis] + " = " + number(config.clipOffset) + " +/- " + number(config.sliceHalfWidth) + " A0";
+        return "HALF " + axes[config.clipAxis] + " <= " + number(config.clipOffset) + " A0";
+    }
+
+    void buildAtlas(Overlay& overlay, int width, int height, const PanelState& state) {
+        const auto& config = state.config;
+        int count = 1;
+        if (config.comparison)
+            count = 2;
+        const float paneWidth = static_cast<float>(width) / count;
+        const Vec3 quiet{0.50F, 0.65F, 0.70F};
+        for (int i = 0; i < count; ++i) {
+            const auto& pane = state.panes[i];
+            const float left = i * paneWidth + 26;
+            overlay.rect({left, 23, 22, 2}, {0.35F, 0.74F, 0.76F});
+            overlay.text(left + 32, 20, "ORBITAL ATLAS  /  HYDROGEN", quiet, 1, paneWidth - 145);
+            overlay.text(left, 41, preset(pane.config.orbital).name, {0.89F, 0.94F, 0.96F}, 3, paneWidth - 145);
+            overlay.text(left, 74, pane.label, quiet, 1, paneWidth - 80);
+            std::string facts = sectionLabel(config);
+            if (pane.accepted)
+                facts += "  /  " + std::to_string(pane.accepted) + " SAMPLES";
+            overlay.text(left, 91, facts, quiet, 1, paneWidth - 85);
+            if (pane.pendingRequested)
+                overlay.text(left, 109, "BUILDING " + std::to_string(pane.pendingGenerated) + "/" + std::to_string(pane.pendingRequested) + "  /  C CANCEL", {0.94F, 0.68F, 0.35F}, 1, paneWidth - 85);
+            if (pane.mode != SamplingMode::weighted)
+                overlay.text(left, 126, "INTENTIONAL SAMPLING BIAS", {1, 0.65F, 0.3F}, 1, paneWidth - 86);
+            std::string scale = "SHARED WORLD SCALE";
+            if (config.autoFit)
+                scale = "AUTO-FIT / SEPARATE SCALE";
+            if (config.comparison) {
+                overlay.text(left, 146, scale, quiet, 1, paneWidth - 66);
+                if (i == 1)
+                    overlay.rect({i * paneWidth, 20, 1, static_cast<float>(height - 54)}, {0.12F, 0.19F, 0.22F});
+            }
+            const float base = static_cast<float>(height - 52);
+            if (config.palette == 0) {
+                overlay.rect({left, base, 8, 8}, {1, 0.62F, 0.29F});
+                overlay.text(left + 15, base + 1, "PSI +", quiet, 1, 40);
+                overlay.rect({left + 64, base, 8, 8}, {0.21F, 0.79F, 0.86F});
+                overlay.text(left + 79, base + 1, "PSI -  /  SIGN, NOT CHARGE", quiet, 1, paneWidth - 260);
+            } else if (config.palette == 1) {
+                overlay.text(left, base, "COLOR: RADIAL DISTANCE / TEAL NEAR, VIOLET FAR", quiet, 1, paneWidth - 170);
+            } else {
+                overlay.text(left, base, "COLOR: -LOG(RHO)/20 / BLUE HIGH DENSITY", quiet, 1, paneWidth - 170);
+            }
+            overlay.text(left, base + 18, "ORBIT: DRAG   PAN: RIGHT DRAG   ZOOM: WHEEL", quiet, 1, paneWidth - 160);
+        }
+        button(overlay, static_cast<float>(width - 137), 16, 111, "F1  INSPECT", {Action::debug});
+        if (!state.message.empty())
+            overlay.text(26, static_cast<float>(height - 85), state.message, {0.92F, 0.75F, 0.47F}, 1, width - 200.0F);
+    }
+
     static void text(Overlay& overlay, float x, float y, const std::string& value, Vec3 color = {0.65F, 0.7F, 0.8F}, float scale = 1) {
         overlay.text(x, y, value, color, scale, 326);
     }
@@ -144,11 +205,7 @@ class Panel {
                 scale = "AUTO-FIT / SCALE DIFFERS";
             overlay.text(x, 46, scale, {0.6F, 0.7F, 0.85F}, 1, paneWidth - 32);
             overlay.text(x, 64, "LMB ORBIT / RMB PAN / WHEEL TRAVERSE", {0.6F, 0.7F, 0.85F}, 1, paneWidth - 32);
-            std::string clip = "CLIP OFF";
-            if (config.clipEnabled) {
-                const std::array<std::string, 3> axes{"X", "Y", "Z"};
-                clip = "CLIP " + axes[config.clipAxis] + " <= " + number(config.clipOffset);
-            }
+            const std::string clip = sectionLabel(config);
             overlay.text(x, 84, clip, {0.6F, 0.8F, 0.75F}, 1, paneWidth - 32);
             if (pane.mode != SamplingMode::weighted)
                 overlay.text(x, 158, "WRONG SAMPLER EXPERIMENT / N <= 16384", {1, 0.5F, 0.25F}, 1, paneWidth - 32);
@@ -159,13 +216,13 @@ class Panel {
                 overlay.text(x, 138, "CANDIDATE BUF " + number(pane.candidateBufferMiB) + " MIB", {1, 0.7F, 0.3F}, 1, paneWidth - 32);
             if (config.debug)
                 measurement(overlay, x, static_cast<float>(height - 150), paneWidth - 32, config, pane);
-            std::string legend = "BLUE - / ORANGE + PHASE / NOT CHARGE";
+            std::string legend = "TEAL - / AMBER + PHASE / NOT CHARGE";
             if (config.palette == 1)
                 legend = "COLOR: R/RMAX / TEAL NEAR VIOLET FAR";
             if (config.palette == 2)
                 legend = "COLOR: -LOG(RHO)/20 / BLUE HIGH RHO";
             overlay.text(x, static_cast<float>(height - 30), legend, {0.6F, 0.75F, 0.95F}, 1, paneWidth - 32);
-            std::string transfer = "ADDITIVE SPLAT / 1-EXP(-EXPOSURE*L)";
+            std::string transfer = "SPLAT: HUE X (1-EXP(-EXPOSURE*WEIGHT))";
             if (config.densityBoost)
                 transfer += " / EXTRA RHO BOOST";
 #if LAB_CHECKPOINT < 6

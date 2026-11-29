@@ -5,6 +5,8 @@
 #include <numeric>
 #include <string>
 
+void testAtlasObservations();
+
 namespace {
 
 using namespace atom;
@@ -422,6 +424,8 @@ void testConfigurationAndStatistics() {
     config.clipEnabled = true;
     config.clipAxis = 1;
     config.clipOffset = -1.25F;
+    config.thinSlice = true;
+    config.sliceHalfWidth = 0.625F;
     config.probeCenter = {1.5F, -2.75F, 3};
     config.probeRadius = 0.75F;
     config.palette = 2;
@@ -431,6 +435,30 @@ void testConfigurationAndStatistics() {
     check(encoded(loaded) == bytes, "configuration round-trip preserves all parameters and exact float values");
     check(loaded.primary.seed == std::numeric_limits<std::uint32_t>::max() && loaded.secondary.seed == 0, "unsigned seed boundaries preserved");
     check(loaded.densityBoost && loaded.comparison && !loaded.autoFit, "configuration restores view modes, not only sample parameters");
+    check(loaded.thinSlice && loaded.sliceHalfWidth == 0.625F, "v2 restores the thin slice and its half-width in a0");
+    // This is a literal v1 file: older users saved their half-space without any
+    // slab fields. Importing it must not silently turn half a cloud into a slice.
+    const std::string oldFields = "4 731 257 2048 64 128 32\n1 19 257 2048 64 128 32\n0 1 0 1 1 0\n0 -1.25 3 -2 1.5 2.75\n2 1 0.04 2\n";
+    const auto old = decoded("ATOMIC_PLAYGROUND 1\n" + oldFields);
+    check(old.clipEnabled && !old.thinSlice && old.clipAxis == 0 && old.clipOffset == -1.25F, "v1 keeps the original half-space");
+    check(old.primary.orbital == Orbital::pz && old.primary.seed == 731 && old.probeCenter.x == 3 && old.probeRadius == 2.75F, "v1 restores the cloud and independent measurement sphere");
+    const std::string newFields = "ATOMIC_PLAYGROUND 2\n" + oldFields;
+    rejects([&] {
+        decoded(newFields);
+    },
+        "v2 must not silently default a missing slice row");
+    rejects([&] {
+        decoded(newFields + "2 1\n");
+    },
+        "v2 rejects nonboolean slice mode");
+    rejects([&] {
+        decoded(newFields + "1 0\n");
+    },
+        "v2 rejects a zero-width slice");
+    rejects([&] {
+        decoded(newFields + "1 129\n");
+    },
+        "v2 rejects a slice beyond the published extent");
     rejects([&] {
         decoded(bytes + "unexpected");
     },
@@ -444,7 +472,7 @@ void testConfigurationAndStatistics() {
     },
         "config input budget is bounded");
     rejects([] {
-        decoded("ATOMIC_PLAYGROUND 2\n");
+        decoded("ATOMIC_PLAYGROUND 3\n");
     },
         "unknown configuration version rejected");
     rejects([] {
@@ -495,6 +523,7 @@ void testConfigurationAndStatistics() {
 
 int main() {
     try {
+        testAtlasObservations();
         testSuppliedDensity();
         testRadialReference();
         testTablesAndRandom();

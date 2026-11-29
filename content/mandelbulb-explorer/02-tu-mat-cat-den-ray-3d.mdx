@@ -1,35 +1,29 @@
 import { InteractiveLab } from "@/components/labs/interactive-lab";
+import { CourseWorkFile } from "@/components/voxel-work-file";
 
+Thời gian gợi ý: 70 phút.
 
-Thời gian gợi ý: đọc 20 phút, tự viết 35 phút, kiểm và thử biến thể 20 phút; không tính setup/build lần đầu.
+## Vấn đề cần giải quyết
 
-## Ta cần giải quyết điều gì?
-
-Checkpoint 1 chỉ hỏi field tại một mặt phẳng. Để thấy vật thể có trước/sau, mỗi pixel phải nhìn từ camera vào một hướng và tìm điểm gặp đầu tiên. Ta giữ nguyên phép lặp, thay cách chọn các điểm cần hỏi.
-
-Chưa cần đoán một “khoảng cách an toàn” để nhảy. Bản đầu cứ đi bước đều trong vùng khảo sát. Nó sẽ tốn công và bỏ sót một số chi tiết; chính những lỗi nhìn được đó là lý do cần DE ở bài sau.
+Lát cắt của bài trước giống một hình cắt giấy: nhìn thấy đường viền, nhưng chưa biết gờ nào ở trước. Muốn dựng được mặt trước của vật, mỗi pixel phải nhìn vào trong cảnh từ một vị trí mắt và tìm chỗ đầu tiên tia nhìn gặp khối Mandelbulb.
 
 ## Hiểu ý tưởng trước khi viết code
 
-Một ray có gốc o ở camera, hướng đơn vị d và tham số t tính bằng world units:
+Hãy tưởng tượng có một sợi chỉ căng từ mắt bạn xuyên qua tâm của một pixel. Dọc sợi chỉ, điểm cách mắt $t$ đơn vị là $P(t)=O+tD$. Với $D$ có độ dài 1, hai mẫu ở $t=2$ và $t=2.1$ cách nhau đúng 0,1 đơn vị trong cảnh. Mỗi khi lấy một mẫu, ta lại làm phép thử ở bài một. Gặp điểm chưa thoát đầu tiên thì ghi độ sâu của nó; các điểm phía sau không còn quyết định màu pixel.
 
-$$p(t)=o+t\,d.$$
-
-Hướng d được ghép từ ba trục camera `forward/right/up`. Pixel ở tâm nhìn theo forward; pixel lệch phải cần thêm một phần right. Aspect 16:9 giữ hình không méo, còn `tanHalfFov` điều khiển góc mở. Không lấy thẳng tọa độ màn hình làm điểm world như ở lát cắt nữa.
-
-Ta chỉ dò đoạn ray đi qua sphere bán kính 2 và trước `farBound`. Giao ray–sphere cho t vào/ra; ray không gặp sphere trả miss mà không cần tính fractal. Đây là clipping được công bố, không phải một lần thử “đi vô hạn tới khi gặp gì đó”.
+Không cần dò từ mắt tới vô cực. Ta chỉ khảo sát phần nằm trong quả cầu bán kính 2, lại giới hạn ở `farBound`. Quả cầu là khung giới hạn công việc, không phải bề mặt cuối cùng.
 
 <InteractiveLab demo="mandelbulb-explorer" mode="rays" />
 
-Giữ nguyên camera, chọn một ray giữa khối và một ray sát rìa. Các vạch bên dưới đánh dấu vị trí từng bước đều. Dự đoán: giảm số bước thì ray sẽ bỏ qua chi tiết hay làm khối chính xác hơn? Canvas có thể orbit ngay để so các ray; native đến checkpoint 5 mới nối thao tác camera vào event loop.
+## Viết code từng bước
 
-## Bắt tay xây dựng
+### 1. Dựng hướng nhìn cho từng pixel
 
-### 1. Dựng hướng nhìn cho pixel
+Hãy mở hàm `Camera::ray` có sẵn trong starter và dùng nó làm mẫu cho shader của bạn. `forward` chỉ thẳng tới mục tiêu, `right` sang bên và `up` hướng lên. Tia giữa ảnh đi gần như theo `forward`; tia bên phải nhận thêm một phần `right`. Tỷ lệ 16:9 là tỷ lệ của **ảnh đang tính**, không phải kích thước cả cửa sổ chứa thêm bảng điều khiển.
 
-`Camera::ray` trong `bulb_camera.hpp` là bản C++ để kiểm công thức. x/y đã bao gồm offset tâm pixel. Chú ý đảo chiều y của màn hình trước khi cộng trục up:
+{/* snippet include/bulb_camera.hpp#camera-basis-ray */}
 
-```cpp title="include/bulb_camera.hpp — ray của một pixel"
+```cpp title="include/bulb_camera.hpp — Dựng hướng nhìn cho từng pixel"
 Vec3 ray(double x, double y, int width, int height) const {
     const double aspect = 960.0 / 540.0;
     const double u = (2 * x / width - 1) * aspect * tanHalfFov;
@@ -38,95 +32,74 @@ Vec3 ray(double x, double y, int width, int height) const {
 }
 ```
 
-Không đổi aspect thành tỷ lệ của panel hoặc cửa sổ đã resize: buffer ảnh vẫn dùng khung 16:9, presentation sẽ letterbox nó. `unit` là bắt buộc để t còn có nghĩa khoảng cách dọc ray.
+### 2. Cắt tia tại quả cầu khảo sát
 
-### 2. Chặn đoạn dò trước khi gọi field
+Thay $P(t)$ vào phương trình $P\cdot P=2^2$. Vì $D$ là vector đơn vị, nghiệm theo $t$ là $-b\pm\sqrt{b^2-O\cdot O+4}$, với $b=O\cdot D$. Nếu biểu thức dưới căn âm thì có thể trả `miss` ngay; nếu không, chỉ giữ đoạn phía trước mắt.
 
-Thêm hàm `trace` trước shader main. `RayHit` đã có trong scaffold với t/trap/state; direction truyền vào phải có độ dài 1. Đây là cả hàm ở checkpoint 2, gồm chặn đoạn, hỏi field, tiến bước và trả lý do dừng:
+{/* snippet shaders/bulb.comp#ray-sphere */}
 
-```glsl title="shaders/bulb.comp — giao ray với vùng khảo sát R=2"
-RayHit trace(vec3 origin, vec3 direction) {
-    float b = dot(origin, direction);
-    float discriminant = b * b - dot(origin, origin) + 4.0;
-    if (discriminant < 0.0)
-        return RayHit(0.0, 0.0, 2u);
-    float root = sqrt(discriminant);
-    float farT = min(farBound, -b + root);
-    float t = max(0.001, -b - root);
-    if (farT < t)
-        return RayHit(0.0, 0.0, 2u);
-    if (length(origin) < 2.0) {
-        Field cameraField = evaluate(origin);
-        if (cameraField.state == 2)
-            return RayHit(0.0, 0.0, 16u);
-        if (cameraField.state == 1)
-            return RayHit(0.0, 0.0, 8u);
-    }
-    float previous = t;
-    for (int step = 0; step < 256; ++step) {
-        if (step >= rayLimit)
-            break;
-        ++primaryWork;
-        Field field = evaluate(origin + direction * t);
-        if (field.state == 2)
-            return RayHit(t, field.trap, 16u);
-        if (field.state == 1) {
-            return RayHit(t, field.trap, 1u);
-        }
-        float advance = (farT - max(0.001, -b - root)) / float(rayLimit);
-        previous = t;
-        t += advance;
-        if (t > farT)
-            return RayHit(t, field.trap, 2u);
-    }
-    return RayHit(t, 0.0, 4u);
-}
+```glsl title="shaders/bulb.comp — Cắt tia tại quả cầu khảo sát"
+float b = dot(origin, direction);
+float discriminant = b * b - dot(origin, origin) + 4.0;
+if (discriminant < 0.0)
+    return RayHit(0.0, 0.0, 2u);
+float root = sqrt(discriminant);
+float farT = min(farBound, -b + root);
+float t = max(0.001, -b - root);
+if (farT < t)
+    return RayHit(0.0, 0.0, 2u);
 ```
 
-4 là R², không phải số vòng hay epsilon của fractal. `max` tránh bắt đầu ở sau camera; `farT<t` cũng loại đoạn giao chỉ nằm phía sau. `RayHit.state` dùng các bit khác `Field.state`: 1 hit, 2 miss, 4 budget, 8 inside, 16 invalid. Đừng dùng nhầm số 1 bounded của Field như một lời khẳng định mọi ray đã hit.
+### 3. Lấy các mẫu cách đều trước khi tối ưu
 
-### 3. Đi bước đều và nối vào màu ảnh
+Ở mốc này ta cố ý dùng cùng một bước cho cả đoạn. Chẳng hạn đoạn dài 3,2 đơn vị chia cho 32 lượt thì mỗi lần tia tiến 0,1. Trong vòng `for`, hỏi `evaluate` tại `origin + t * direction`; nếu chưa gặp mặt, cộng `advance` vào `t` trước khi lấy mẫu tiếp. Một tia xuyên qua phần lớn khối sẽ gặp mặt khá dễ; một tia vừa sượt qua rìa có thể bước qua cả một nhánh mỏng. Đó là lỗi có ích cho bài kế tiếp.
 
-Trong vòng ray vừa viết, sau `evaluate(origin+direction*t)`, nếu Field báo bounded thì trả hit; invalid phải trả riêng, không coi nó là một điểm thuộc vật thể. Nhánh kiểm origin bảo vệ trường hợp camera ở trong; hiện camera cố định ngoài sphere, đến Bài 5 mới có input để chủ động thử nhánh ấy.
+{/* snippet shaders/bulb.comp#even-steps */}
 
-Trở lại main, thêm nhánh `else` sau `sliceMode` của bài trước. Từ uv tính direction rồi gọi đúng hàm mới:
+```glsl title="shaders/bulb.comp — Lấy các mẫu cách đều trước khi tối ưu"
+float advance = (farT - max(0.001, -b - root)) / float(rayLimit);
+```
 
-```glsl title="shaders/bulb.comp — nối ray camera vào shader main"
+### 4. Đưa hướng và độ sâu vào shader
+
+Cùng hệ trục ấy phải được dùng ở cả CPU lẫn GPU, kể cả dấu của trục dọc. Shader gọi `trace` từ `eye`; chỉ tia đã gặp mặt mới tô màu khối. Nền ngoài khối không cần giả một độ sâu bằng 0.
+
+{/* snippet shaders/bulb.comp#camera-pixel */}
+
+```glsl title="shaders/bulb.comp — Đưa hướng và độ sâu vào shader"
 vec3 direction = normalize(forward + right * ((2.0 * uv.x - 1.0) * aspect * tanHalfFov) + up * ((1.0 - 2.0 * uv.y) * tanHalfFov));
 hit = trace(eye, direction);
-color = mix(vec3(0.012, 0.022, 0.041), vec3(0.065, 0.11, 0.16), clamp(uv.y, 0.0, 1.0));
-if (hit.state == 1u) {
-    color = vec3(0.25, 0.68, 0.78);
-}
 ```
 
-`previous` được giữ để bài sau chia đôi khi một bước đi vào vùng bounded. Vòng ngoài có trần 256 và còn dừng sớm ở `rayLimit`; khi dùng hết mà chưa kết luận, trả budget chứ không đổi thành miss. Một ray chưa kiểm đủ khác với ray đã đi hết vùng khảo sát.
+### Hoàn thành thay đổi trong `work/`
 
-Trở lại nhánh 3D của `main` trong shader: tính direction từ `uv`, gọi `trace(eye,direction)`, dùng màu cyan khi `hit.state==1u`. Đây là chỗ nối hàm mới vào ảnh. `GpuRenderer::submit` chuyển eye/forward/right/up cùng `tanHalfFov` vào uniforms trước dispatch; không có một camera khác chỉ tồn tại trong đoạn minh họa.
+Tiếp tục từ `work/` bài một. Viết bản dò bước đều trong `bulb_trace.hpp`, lặp lại phép tính ở shader, rồi chuyển điểm khởi đầu của chương trình từ lát cắt sang ảnh tia. Đừng xóa chế độ lát cắt: nó vẫn là dụng cụ soi riêng một quỹ đạo.
 
-## Chạy thử và quan sát
+<CourseWorkFile project="43" step={2} path="include/bulb_app.hpp" />
+
+<CourseWorkFile project="43" step={2} path="include/bulb_trace.hpp" />
+
+<CourseWorkFile project="43" step={2} path="shaders/bulb.comp" />
+
+## Ghép các phần lại
+
+Chạy mốc 02 với power 8 rồi so đường bao của bạn với ảnh chụp bên trên. Tâm ảnh và một góc nền không có cùng màu: một tia đã gặp mặt, tia kia thì chưa. Cắt qua quả cầu bao chỉ cho ta một đoạn để tìm kiếm, không bảo đảm sẽ gặp fractal. Phần chạm mặt ở mốc này vẫn được tô phẳng; chưa có pháp tuyến hay ánh sáng để làm lộ các nếp.
 
 ```powershell
-cmake --build build --config Debug --parallel 2 --target project_43_checkpoint_2
-.\build\Debug\project_43_checkpoint_2.exe --power 8 --seconds 120
+cmake --build build-work --config Release --target project_43_work --parallel 1
+.\build-work\Release\project_43_work.exe --power 8
 ```
 
-Mốc này mặc định tắt slice; S bật lại để so hai cách xem. Kết quả mới còn phẳng màu vì chưa có normals/lighting, nhưng đường bao là kết quả dò các điểm trong không gian 3D. Dùng `--detail` để chạy lại với camera gần hơn; thao tác chuột native chưa được dạy ở mốc này. Đổi power vẫn đổi field, không chỉ palette.
+## Thử làm sai để hiểu đúng
 
-Native checkpoint 2 vẫn là preview 120×68, 40 bước và tối đa 8 orbit iterations. Tăng hàng RAY LIMIT chưa làm preview vượt giới hạn đó. Đừng hiểu việc hình còn thiếu hoặc nhiều ray budget là “GPU đã hỏng”; ghi lại hiện tượng để so với checkpoint 3 trên cùng camera/power.
+Đổi dấu của thành phần dọc khi dựng hướng trong GLSL nhưng không đổi phần C++. Ảnh có thể vẫn đẹp, nhưng một chi tiết nằm phía trên ảnh sẽ được tia C++ tìm ở phía dưới. Khôi phục dấu trước khi dùng CPU để kiểm ảnh GPU.
 
-## Thử tạo lỗi
+## Tự kiểm tra kết quả
 
-Bỏ phép normalize khi dựng direction, giữ nguyên phương trình giao sphere và bước t. Hãy dự đoán vì sao pixel ngoài tâm hỏng trước pixel giữa ảnh. Sau khi khôi phục, đổi dấu `(1-2*uv.y)` thành `(2*uv.y-1)`: bạn đang lật camera theo chiều nào, chứ không phải đổi hình học Mandelbulb?
+Nền ngoài quả cầu trả về ngay. Mẫu gặp mặt có độ sâu dương, không phải vị trí trên lát cắt Y cố định. Bạn phân biệt được tia không cắt cầu với tia cắt cầu nhưng vẫn đi qua một khe trống của fractal.
 
-## Checklist hoàn thành
+## Bài tập mở rộng
 
-- Từ tâm pixel dựng được ray world với hướng đơn vị; tâm ảnh trùng forward.
-- Ray không cắt sphere được loại trước vòng recurrence.
-- Phân biệt được miss, budget và invalid; không dùng hết bước rồi nhận bừa là miss.
-- Tìm được cả lời gọi `trace` trong shader lẫn uniforms camera được gửi từ C++.
-- Giải thích được vì sao một phép lặp cũ nay tạo ra đường bao 3D mà chưa cần mesh.
+Chọn hai pixel kề nhau dọc viền. Tại sao chỉ dịch một pixel có thể làm số mẫu hoặc độ sâu đổi nhiều? Thử sửa `raySteps` trong thí nghiệm trước khi đoán xem tăng số bước có sửa được mọi lỗ thủng không.
 
-## Hướng mở rộng
-
-Vẽ lại vị trí những bước dò trên một ray sát nhánh nhỏ. Với cùng 40 bước, bạn muốn dành nhiều điểm gần bề mặt hay chia đều cả đoạn không gian? Tiếp theo, [ước lượng khoảng cách để chọn bước thích hợp](/projects/mandelbulb-explorer/03-uoc-luong-khoang-cach).
+Bài tiếp theo: [Tiến nhanh qua khoảng trống, chậm lại gần mặt](/projects/mandelbulb-explorer/03-uoc-luong-khoang-cach).

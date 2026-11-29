@@ -57,19 +57,23 @@ class GpuTimings {
         for (std::size_t index = 0; index < pending_.size(); ++index) {
             if (!pending_[index])
                 continue;
+            // [snippet query-ready]
             GLint updateReady{};
             GLint drawReady{};
             gl_.GetQueryObjectiv(queries_[index * 2], GL_QUERY_RESULT_AVAILABLE, &updateReady);
             gl_.GetQueryObjectiv(queries_[index * 2 + 1], GL_QUERY_RESULT_AVAILABLE, &drawReady);
+            // [/snippet query-ready]
             if (updateReady && drawReady) {
                 GLuint64 update{};
                 GLuint64 draw{};
                 gl_.GetQueryObjectui64v(queries_[index * 2], GL_QUERY_RESULT, &update);
                 gl_.GetQueryObjectui64v(queries_[index * 2 + 1], GL_QUERY_RESULT, &draw);
+                // [snippet record-update-time]
                 if (hasWork_[index] && serial_[index] > lastUpdate_) {
                     updateMs_ = static_cast<double>(update) / 1e6;
                     lastUpdate_ = serial_[index];
                 }
+                // [/snippet record-update-time]
                 if (serial_[index] > lastDraw_) {
                     drawMs_ = static_cast<double>(draw) / 1e6;
                     lastDraw_ = serial_[index];

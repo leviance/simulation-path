@@ -1,0 +1,114 @@
+import { CourseWorkFile } from "@/components/voxel-work-file";
+import { InteractiveLab } from "@/components/labs/interactive-lab";
+
+# Sửa shader mà không mất góc đang xem
+
+## Vấn đề cần giải quyết
+
+Chọn góc mà bóng cánh vừa chạm một đường lưới. Bạn muốn thử một màu sáng khác mà không phải khởi động lại, kéo đèn rồi tìm góc đó lần nữa. Nếu gõ nhầm GLSL, càng không nên để cả cửa sổ chuyển sang đen.
+
+## Hiểu ý tưởng trước khi viết code
+
+Giữ hai khái niệm tách biệt: program đang thực sự vẽ và program ứng viên vừa biên dịch. Hoàn thành các bước compile, link, kiểm kiểu uniform trên ứng viên. Chỉ sau khi mọi bước thành công mới đổi program đang chạy. Trạng thái sân khấu không phụ thuộc vào việc phép thay thế này thành công hay thất bại.
+
+<InteractiveLab demo="shader-hot-reload" mode="stage-reload" />
+
+## Viết code từng bước
+
+### Bước 1. Đợi file được ghi xong
+
+Một lần nhấn Save có thể cập nhật file qua nhiều bước. Gom chúng lại trước khi đọc; nếu không, thỉnh thoảng trình biên dịch gặp một shader mới ghi được một nửa.
+
+{/* snippet include/shader_files.hpp#debounce */}
+
+```cpp title="include/shader_files.hpp — Đợi file được ghi xong"
+inline bool updateShaderWatch(ShaderWatchState& state, const ShaderFileStamps& stamps, std::uint64_t now, std::uint64_t debounce = 140) {
+    if (!state.initialized) {
+        state = {true, false, stamps, now};
+        return false;
+    }
+    if (stamps != state.observed || now < state.changedAtMilliseconds) {
+        state.observed = stamps;
+        state.pending = true;
+        state.changedAtMilliseconds = now;
+        return false;
+    }
+    if (!state.pending || now - state.changedAtMilliseconds < debounce)
+        return false;
+    state.pending = false;
+    return true;
+}
+```
+
+<CourseWorkFile project="35" step={6} path="include/shader_files.hpp" />
+
+### Bước 2. Thử program mới mà vẫn giữ bản cũ
+
+Theo dõi thời điểm handle đang dùng được thay. Nếu ứng viên không link được hoặc có uniform sai kiểu, quay về vòng lặp vẽ bằng program cũ; không xóa program cũ ngay khi phát hiện file thay đổi.
+
+{/* snippet include/shader_renderer.hpp#commit-program */}
+
+```cpp title="include/shader_renderer.hpp — Thử program mới mà vẫn giữ bản cũ"
+const GLuint previous = std::exchange(active, candidate);
+locations = next;
+gl.UseProgram(active);
+if (previous)
+    gl.DeleteProgram(previous);
+++reload.generation;
+reload.diagnostics.clear();
+return true;
+```
+
+### Bước 3. Nối thao tác nạp vào vòng chạy
+
+Nạp lại từ thư mục shader mà target đang dùng. Người sửa `work/` phải sửa `work/shaders/stage.frag`, không sửa shader của `final/`. Phần giao diện cần báo lỗi đủ để lần về đúng file.
+
+{/* snippet include/shader_application.hpp#reload-material */}
+
+```cpp title="include/shader_application.hpp — Nối thao tác nạp vào vòng chạy"
+inline bool reloadMaterial(GlApi& gl, StageProgram& material, const std::filesystem::path& directory) {
+    ShaderSources candidate{};
+    std::string error;
+    if (readShaderFiles(directory, candidate, error)) {
+        return material.replace(gl, candidate);
+    }
+
+    ++material.reload.attempts;
+    material.reload.lastReloadSucceeded = false;
+    material.reload.diagnostics = error;
+    return false;
+}
+```
+
+<CourseWorkFile project="35" step={6} path="include/shader_application.hpp" />
+
+### Nối vào chương trình đang viết
+
+Các tệp sau nối phần vừa viết với vòng lặp, điều khiển hoặc shader của checkpoint này. Mở từng tệp để xem đúng dòng cần sửa trong `work/`.
+
+<CourseWorkFile project="35" step={6} path="include/shader_input.hpp" />
+
+<CourseWorkFile project="35" step={6} path="include/shader_overlay.hpp" />
+
+## Ghép các phần lại
+
+Build một lần, mở ứng dụng rồi mở file shader trong trình soạn thảo. Ở `work/shaders/stage.frag`, thử đổi nhẹ một màu, lưu và nhấn F5 nếu cần. Sau đó bỏ một dấu chấm phẩy và thử lại. Thí nghiệm biên dịch là của C++/OpenGL; Canvas chỉ giúp bạn giữ đúng góc đối chiếu.
+
+```sh title="Terminal — chạy mã của bạn trong work/"
+cmake --build build-work --config Release --target project_35_work --parallel 1
+.\build-work\Release\project_35_work.exe
+```
+
+## Thử làm sai để hiểu đúng
+
+Xóa program cũ **trước** lúc link ứng viên. Một lỗi đánh máy sẽ khiến bạn mất đường quay về ảnh đang tốt. Khôi phục thứ tự rồi thử lại đúng lỗi GLSL vừa dùng.
+
+## Tự kiểm tra kết quả
+
+Sửa GLSL hợp lệ làm ảnh đổi, sửa sai báo log mà ảnh cũ vẫn vẽ được; khi sửa đúng lại, ảnh cập nhật. Tàu, góc đèn và camera không bị đưa về trạng thái mặc định.
+
+## Bài tập mở rộng
+
+Thử một lỗi không phải lỗi cú pháp: đổi tên một uniform bắt buộc ở cả khai báo lẫn chỗ dùng trong shader. Vì sao link có thể thành công mà ứng dụng vẫn phải từ chối program?
+
+Tiếp theo: [Đổi chỗ đứng, bóng vẫn ở nguyên ô sàn](/projects/shader-hot-reload-lab/07-kiem-chung-bong-bam-san).

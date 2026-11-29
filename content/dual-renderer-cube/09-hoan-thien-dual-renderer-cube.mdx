@@ -161,7 +161,7 @@ ZIP có assets và LICENSE, starter, chín checkpoint, final và tests. Không c
 ## Tự kiểm tra kết quả
 
 - [ ] Starter, chín checkpoint và final build Debug/Release, CTest đạt.
-- [ ] Rocket và sphere dùng được ở cả CPU/GPU, không giảm về cube.
+- [ ] Tàu Kestrel giữ nguyên dáng và màu ở cả CPU/GPU; quả cầu đủ 2.976 tam giác. Dùng lại chính tệp tàu này cho sân khấu bóng đổ ở Project 35.
 - [ ] Orbit/pan/zoom/lighting/culling/model giữ nguyên qua F1/F2.
 - [ ] --verify qua trace, ảnh/depth, fixture, 24 switch, resize/model và resource cleanup.
 - [ ] Desktop được kiểm riêng: drag, focus, keyboard, pause/step và resize.
@@ -175,4 +175,4 @@ ZIP có assets và LICENSE, starter, chín checkpoint, final và tests. Không c
 2. Thêm non-uniform scale rồi triển khai normal matrix ở cả CPU/GPU, viết test trước khi so ảnh.
 3. Ghi nhiều lượt benchmark Release và độ phân tán, không chỉ chọn lượt đẹp nhất.
 
-Ở [Project 35: Nắng qua cửa chớp](/projects/shader-hot-reload-lab), bạn dùng cùng một mesh hộp để dựng căn phòng, vẽ nó từ phía nguồn sáng rồi mới vẽ từ mắt. Hãy giữ thói quen tách cảnh khỏi tài nguyên: nạp lại GLSL không được làm lá chớp hoặc camera về vị trí ban đầu.
+Ở [Project 35: Sân khấu bóng đổ](/projects/shader-hot-reload-lab), ta đặt **chính con tàu Kestrel này** lên sàn. Kéo đèn sang trái rồi nâng tàu lên: bóng dịch đi và tách khỏi đáy tàu. Giữ nguyên tàu và đèn, sau đó đi vòng quanh sàn. Vì sao chiếc bóng vẫn phủ đúng những ô gạch cũ?

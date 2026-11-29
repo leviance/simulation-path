@@ -1,5 +1,6 @@
 "use client";
 
+import { LabControls } from "@/components/labs/lab-controls";
 import type {
   VectorLabController,
   VectorLabState,
@@ -27,13 +28,7 @@ export default function VectorControls({
   const inspect = view === "vectors" || view === "layout";
   const validate = state.mode === "gpu-validation" || state.mode === "vector-gpu-final";
   return (
-    <fieldset
-      className="lab-controls"
-      disabled={!ready}
-      aria-busy={!ready}
-      aria-label="Điều khiển mô hình vector"
-      style={{ margin: 0, minWidth: 0, borderTop: 0, borderLeft: 0, borderRight: 0 }}
-    >
+    <LabControls title="Điều khiển mô hình vector" disabled={!ready} aria-busy={!ready}>
       <label>
         Preset N
         <select
@@ -227,6 +222,6 @@ export default function VectorControls({
       <button type="button" onClick={reset}>
         Đặt lại
       </button>
-    </fieldset>
+    </LabControls>
   );
 }

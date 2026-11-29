@@ -180,7 +180,7 @@ export default function WindWorkshop({ stage }: { stage: number }) {
         disabled={!ready}
         data-wind-ready={ready}
         aria-label="Điều khiển bản đồ gió"
-        style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}
+        className="lab-ready-gate"
       >
         <WindControls app={app} reducedMotion={reducedMotion} invoke={invoke} />
       </fieldset>

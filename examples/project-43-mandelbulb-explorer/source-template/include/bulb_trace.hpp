@@ -17,10 +17,12 @@ struct RaySample {
 inline RaySample march(Vec3 origin, Vec3 direction, Settings s) {
     RaySample result;
     validate(s);
+    // [snippet valid-ray]
     if (!finite(origin) || !finite(direction) || std::abs(length(direction) - 1.0) > 0.000001) {
         result.state = invalidFlag;
         return result;
     }
+    // [/snippet valid-ray]
     const double b = dot(origin, direction);
     const double discriminant = b * b - dot(origin, origin) + 4.0;
     if (discriminant < 0)
@@ -55,6 +57,7 @@ inline RaySample march(Vec3 origin, Vec3 direction, Settings s) {
         }
         if (field.state == OrbitState::bounded) {
 #if LAB_CHECKPOINT >= 3
+            // [snippet refine-shell]
             double low = previous, high = t;
             for (int refinement = 0; refinement < 8; ++refinement) {
                 const double middle = (low + high) * 0.5;
@@ -71,6 +74,7 @@ inline RaySample march(Vec3 origin, Vec3 direction, Settings s) {
             }
             // Shade the outside of the finite-resolution surface, not its flat interior.
             result.t = low;
+            // [/snippet refine-shell]
 #endif
             result.state = hitFlag;
             return result;

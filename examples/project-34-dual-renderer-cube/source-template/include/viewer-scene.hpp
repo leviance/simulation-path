@@ -6,11 +6,11 @@ namespace lab {
 #if LAB_CHECKPOINT >= 1
 // Camera/object state follows Project 21; renderer resources live elsewhere.
 struct ViewerState {
-    double angleX{-0.35};
-    double angleY{0.65};
+    double angleX{0.64};
+    double angleY{2.48};
     double cameraYaw{};
     double cameraPitch{};
-    double distance{4.2};
+    double distance{3.2};
     bool cameraDrag{};
     bool paused{true};
     bool wireframe{};

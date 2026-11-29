@@ -167,7 +167,9 @@ export function renderViewer(
     const intensity = scene.lit
       ? 0.22 + 0.78 * Math.max(0, objDot(objNormalize(rotated)!, light))
       : 1;
-    const color = [scene.baseColor.x, scene.baseColor.y, scene.baseColor.z]
+    const material = mesh.faceColors?.[triangle];
+    const albedo = material ? material.map(value => value / 255) : [scene.baseColor.x, scene.baseColor.y, scene.baseColor.z];
+    const color = albedo
       .map((n) => Math.round(Math.max(0, Math.min(1, n * intensity)) * 255))
       .concat(255);
     if (scene.view.wireframe)

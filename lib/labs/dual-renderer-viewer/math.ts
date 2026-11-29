@@ -4,11 +4,11 @@ import type { Mat4, Vec3, Vec4, ViewerScene, ScreenVertex } from "./types.ts";
 export function initialViewerScene(): ViewerScene {
   return {
     view: {
-      angleX: -0.35,
-      angleY: 0.65,
+      angleX: 0.64,
+      angleY: 2.48,
       cameraYaw: 0,
       cameraPitch: 0,
-      distance: 4.2,
+      distance: 3.2,
       cameraDrag: false,
       paused: true,
       wireframe: false,

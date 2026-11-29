@@ -1,5 +1,6 @@
 "use client";
 
+import { LabControls } from "@/components/labs/lab-controls";
 import { lazy, Suspense, useState } from "react";
 import type {
   ChamberController,
@@ -22,7 +23,7 @@ export default function ChamberControls({
   const [expanded, setExpanded] = useState(state.mode !== "chamber-view");
   return (
     <>
-      <div className="lab-controls">
+      <LabControls title="Buồng hạt và góc nhìn">
         <button
           type="button"
           onClick={() => (state.paused ? controller.resume() : controller.pause())}
@@ -73,7 +74,7 @@ export default function ChamberControls({
           />
           Màu theo tốc độ
         </label>
-      </div>
+      </LabControls>
       <details open={expanded} onToggle={(event) => setExpanded(event.currentTarget.open)}>
         <summary>Cấu hình thí nghiệm — chỉnh trước, áp dụng sau</summary>
         {expanded && (
@@ -82,7 +83,7 @@ export default function ChamberControls({
           </Suspense>
         )}
       </details>
-      <div className="lab-controls">
+      <LabControls title="Kiểm tra bước thời gian">
         <label>
           Integrator CPU
           <select
@@ -108,7 +109,7 @@ export default function ChamberControls({
         >
           Hủy đối chiếu
         </button>
-      </div>
+      </LabControls>
       {reducedMotion && (
         <p className="lab-hint">
           Reduced motion đang bật: không tự chạy. Bạn vẫn có thể dùng Một bước, điều khiển camera và

@@ -1,3 +1,4 @@
+import { LabControls } from "@/components/labs/lab-controls";
 import type { MapKind, MapLayout } from "@/lib/labs/map-data";
 import type { MapScene, MapTool } from "@/lib/labs/map-scene";
 
@@ -17,7 +18,7 @@ export interface MapCommands {
 }
 export function MapEditorControls({ scene, commands }: { scene: MapScene; commands: MapCommands }) {
   return (
-    <div className="lab-controls">
+    <LabControls>
       {scene.stage >= 2 && (
         <label>
           Công cụ
@@ -148,6 +149,6 @@ export function MapEditorControls({ scene, commands }: { scene: MapScene; comman
           </button>
         </>
       )}
-    </div>
+    </LabControls>
   );
 }

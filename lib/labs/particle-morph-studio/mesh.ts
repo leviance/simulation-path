@@ -11,8 +11,12 @@ import {
   type Shape,
   type Vec3,
 } from "./math.ts";
+import { makeSculpture } from "./sculptures.ts";
+import type { ShipMaterial } from "../shared-spacecraft.ts";
 
 export interface Mesh {
+  shape?: Shape;
+  materials?: ShipMaterial[];
   vertices: Vec3[];
   triangles: [number, number, number][];
 }
@@ -34,6 +38,7 @@ function transport(normal: Vec3, oldTangent: Vec3, tangent: Vec3) {
   return unit(subtract(normal, scale(tangent, dot(normal, tangent))));
 }
 export function makeMesh(shape: Shape, uSegments = 64, vSegments = 32): Mesh {
+  if (shape === "shell" || shape === "kestrel") return makeSculpture(shape);
   if (
     !["sphere", "torus", "knot"].includes(shape) ||
     !Number.isInteger(uSegments) ||
@@ -102,5 +107,5 @@ export function makeMesh(shape: Shape, uSegments = 64, vSegments = 32): Mesh {
       triangles.push([a, b, a + 1], [a + 1, b, b + 1]);
     }
   }
-  return { vertices, triangles };
+  return { shape, vertices, triangles };
 }

@@ -2,6 +2,7 @@
 #include "obj21/normalize.hpp"
 #include "obj21/obj-parser.hpp"
 #include "pipeline.hpp"
+#include "ship-palette.hpp"
 #include <map>
 #include <stdexcept>
 #include <type_traits>
@@ -24,6 +25,7 @@ struct ViewerMesh {
     std::vector<MeshVertex> vertices{};
     std::vector<std::uint32_t> indices{};
     std::string name{};
+    std::vector<std::optional<ship::Color>> faceColors{};
 
     std::size_t triangleCount() const {
         return indices.size() / 3;
@@ -32,6 +34,8 @@ struct ViewerMesh {
 
 inline bool validViewerMesh(const ViewerMesh& mesh) {
     if (mesh.vertices.empty() || mesh.indices.empty() || mesh.indices.size() % 3 != 0)
+        return false;
+    if (!mesh.faceColors.empty() && mesh.faceColors.size() != mesh.triangleCount())
         return false;
     for (std::uint32_t index : mesh.indices) {
         if (index >= mesh.vertices.size())
@@ -50,7 +54,7 @@ inline bool validViewerMesh(const ViewerMesh& mesh) {
     return true;
 }
 
-inline ViewerMesh prepareViewerMesh(obj21::ObjMesh source, const std::string& name) {
+inline ViewerMesh prepareViewerMesh(obj21::ObjMesh source, const std::string& name, const std::vector<std::optional<ship::Color>>& sourceColors = {}) {
     if (source.triangles.size() > 400'000 || !obj21::normalizeMesh(source)) {
         throw std::invalid_argument("Invalid mesh bounds or triangle budget");
     }
@@ -68,6 +72,11 @@ inline ViewerMesh prepareViewerMesh(obj21::ObjMesh source, const std::string& na
         const auto normal = obj21::normalized(obj21::cross(b - a, c - a));
         if (!normal)
             continue;
+        if (!sourceColors.empty()) {
+            std::optional<ship::Color> color;
+            if (triangle.sourceFace < sourceColors.size()) color = sourceColors[triangle.sourceFace];
+            result.faceColors.push_back(color);
+        }
         for (std::size_t index : triangle.indices) {
             const auto point = source.positions[index];
             const std::array<float, 6> key{float(point.x), float(point.y), float(point.z), float(normal->x), float(normal->y), float(normal->z)};
@@ -104,7 +113,8 @@ inline std::optional<ViewerMesh> loadViewerMesh(const std::string& path, std::st
     try {
         const auto nativePath = std::filesystem::path(std::u8string(path.begin(), path.end()));
         const auto utf8Name = nativePath.stem().u8string();
-        auto result = prepareViewerMesh(std::move(loaded.mesh), std::string(utf8Name.begin(), utf8Name.end()));
+        std::ifstream materialRecords(nativePath);
+        auto result = prepareViewerMesh(std::move(loaded.mesh), std::string(utf8Name.begin(), utf8Name.end()), ship::readFaceColors(materialRecords));
         diagnostics.clear();
         return result;
     } catch (const std::exception& error) {

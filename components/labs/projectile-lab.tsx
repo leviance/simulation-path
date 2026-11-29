@@ -1,4 +1,5 @@
 "use client";
+import { LabControls } from "@/components/labs/lab-controls";
 import {
   useCallback,
   useEffect,
@@ -245,7 +246,7 @@ export default function ProjectileLab({ mode }: { mode?: InteractiveLabMode }) {
         Thông số dưới đây dành cho <strong>phát tiếp theo</strong>. Đường vàng và chấm đỏ luôn đối
         chiếu với phát đang xem; đường xám là tối đa bốn phát trước.
       </p>
-      <div className="lab-controls">
+      <LabControls>
         <label>
           Góc bắn
           <input
@@ -357,7 +358,7 @@ export default function ProjectileLab({ mode }: { mode?: InteractiveLabMode }) {
         <button type="button" onClick={reset}>
           Đặt lại
         </button>
-      </div>
+      </LabControls>
       <canvas
         ref={canvasRef}
         className="lab-canvas"

@@ -33,6 +33,16 @@ export function SandReadout({ summary }: { summary: Summary }) {
     });
   }
   if (summary.stage >= 7) {
+    if (summary.preset === 0) {
+      items.push({ label: "Ô nước trong bể dưới", value: String(summary.basinWater) });
+      if (summary.stage >= 8)
+        items.push({
+          label: "Lệnh mở cửa",
+          value: summary.gateOpen
+            ? "Cửa đã gỡ · đặt lại để khôi phục"
+            : "Chưa dùng · G khi chọn Canvas",
+        });
+    }
     items.push({
       label: "Grid + moved mask",
       value: `${summary.gridBytes} bytes · chưa tính ảnh và runtime`,

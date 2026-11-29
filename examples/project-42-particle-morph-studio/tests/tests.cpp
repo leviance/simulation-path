@@ -1,4 +1,5 @@
 #include "morph_preparation.hpp"
+#include "morph_camera.hpp"
 
 #include <cstdlib>
 #include <iostream>
@@ -81,6 +82,60 @@ void samplingFixtures() {
     rejects([&] { AreaDistribution invalid(fixture); });
 }
 
+void sculptureFixtures() {
+    const Settings defaults;
+    require(defaults.source == Shape::shell && defaults.target == Shape::kestrel, "The first sculpture is the P41 shell; its target is the real P34 Kestrel");
+    const Mesh shell = makeMesh(Shape::shell);
+    const Mesh ship = makeMesh(Shape::kestrel);
+    // The side panel stays open by default. Use all mesh vertices, not just their centres.
+    for (const double aspect : {390.0 / 510.0, 924.0 / 820.0, 960.0 / 540.0}) {
+        const Mat4 matrix = OrbitCamera{}.viewProjection(aspect);
+        for (const Mesh *mesh : {&shell, &ship}) {
+            Vec3 station = sourceStation;
+            if (mesh == &ship)
+                station = targetStation;
+            for (const Vec3 local : mesh->vertices) {
+                const Vec3 p = local + station;
+                const double clipX = matrix[0] * p.x + matrix[4] * p.y + matrix[8] * p.z + matrix[12];
+                const double clipY = matrix[1] * p.x + matrix[5] * p.y + matrix[9] * p.z + matrix[13];
+                const double clipW = matrix[3] * p.x + matrix[7] * p.y + matrix[11] * p.z + matrix[15];
+                require(clipW > 0.0 && std::abs(clipX) < 0.95 * clipW && std::abs(clipY) < 0.95 * clipW,
+                        "Opening the panel must not crop the shell or the ship in the initial view");
+            }
+        }
+    }
+    require(shell.vertices.size() == 97 * 32 && shell.triangles.size() == 96 * 32 * 2, "The shell samples the full 2.6-turn open P41 sweep");
+    require(ship.vertices.size() == 63 && ship.triangles.size() >= 102, "Kestrel comes from its authored OBJ, not a proxy outline");
+    std::set<std::array<int, 3>> materials;
+    for (const Vec3 tint : ship.facePigments)
+        materials.insert({int(std::lround(tint.x * 255)), int(std::lround(tint.y * 255)), int(std::lround(tint.z * 255))});
+    require(materials.size() == 6 && materials.contains({61, 200, 219}) && materials.contains({255, 142, 68}),
+            "Keep the cyan canopy and orange nozzles from the six authored materials");
+    for (const Mesh *mesh : {&shell, &ship}) {
+        require(mesh->facePigments.size() == mesh->triangles.size(), "Each real face has a material");
+        Vec3 low = mesh->vertices.front(), high = low;
+        for (const auto p : mesh->vertices) {
+            low = {std::min(low.x, p.x), std::min(low.y, p.y), std::min(low.z, p.z)};
+            high = {std::max(high.x, p.x), std::max(high.y, p.y), std::max(high.z, p.z)};
+        }
+        near(length(low + high), 0.0, 1e-10, "Each local mesh is centered before placement on the two stations");
+        const Vec3 span = high - low;
+        double expected = 4.30;
+        if (mesh == &shell)
+            expected = 3.75;
+        near(std::max({span.x, span.y, span.z}), expected, 1e-10, "Fit is uniform, not a per-axis stretch");
+        const AreaDistribution distribution(*mesh);
+        Random random(929);
+        std::set<float> inks;
+        for (int sample = 0; sample < 2400; ++sample) {
+            const auto point = distribution.sample(*mesh, random, Sampling::area);
+            require(point.bin == surfaceBin(point.ink) && point.ink < 4194304.0F, "Every packed RGB666 and histogram bin fits exactly in float");
+            inks.insert(point.ink);
+        }
+        require(inks.size() >= 16, "Surface lighting distinguishes real facets");
+    }
+}
+
 void matchingFixtures() {
     std::vector<Vec4> source;
     std::vector<Vec4> target;
@@ -129,7 +184,15 @@ void timelineFixtures() {
     }
     const auto firstFlow = morphPosition(a, b, offset, 0.5, Easing::smooth, Path::flow, 7);
     const auto secondFlow = morphPosition(a, b, offset, 0.5, Easing::smooth, Path::flow, 8);
-    require(length(firstFlow - secondFlow) > 0.1, "Flow gives different IDs independent trajectories, not one moving tile");
+    // Trên mép rời sau cùng, cả hai ID có thể còn nằm yên ở t=0.5. Kiểm tra cả lượt chuyển.
+    double separation = length(firstFlow - secondFlow);
+    for (int frame = 1; frame < 100; ++frame) {
+        const double t = frame / 100.0;
+        const auto p = morphPosition(a, b, offset, t, Easing::smooth, Path::flow, 7);
+        const auto q = morphPosition(a, b, offset, t, Easing::smooth, Path::flow, 8);
+        separation = std::max(separation, length(p - q));
+    }
+    require(separation > 0.1, "Flow gives coincident IDs independent trajectories during release, not a moving tile");
     near(length(firstFlow - morphPosition(a, b, offset, 0.5, Easing::smooth, Path::flow, 7)), 0, 0, "Flow is a deterministic function of ID and time");
     for (std::uint32_t id = 0; id < 64; ++id) {
         double previous = -1.0;
@@ -188,6 +251,8 @@ void preparationFixtures() {
     std::set<std::uint32_t> randomIds;
     std::set<std::uint32_t> spatialIds;
     std::uint64_t observed = 0;
+    int onShell = 0, onShip = 0, crossing = 0;
+    double measuredRandom = 0.0, measuredSpatial = 0.0;
     for (const auto count : a->observed)
         observed += count;
     require(observed == settings.count, "Histogram accounts for every source ID");
@@ -195,7 +260,24 @@ void preparationFixtures() {
         require(a->mapping[id].random == b->mapping[id].random && a->mapping[id].spatial == b->mapping[id].spatial, "Matching is reproducible");
         randomIds.insert(a->mapping[id].random);
         spatialIds.insert(a->mapping[id].spatial);
+        const Vec3 from = xyz(a->source[id]);
+        const Vec3 to = xyz(a->target[a->mapping[id].spatial]);
+        measuredRandom += length(xyz(a->target[a->mapping[id].random]) - from);
+        measuredSpatial += length(to - from);
+        const Vec3 midway = positionAt(*a, id, 0.5, Matching::spatial, Easing::smooth, Path::flow);
+        if (length(midway - from) == 0.0)
+            ++onShell;
+        else if (length(midway - to) == 0.0)
+            ++onShip;
+        else
+            ++crossing;
     }
+    near(a->meanRandomChord, measuredRandom / settings.count, 1e-9, "Random panel chord is the average over all true pairs");
+    near(a->meanSpatialChord, measuredSpatial / settings.count, 1e-9, "Spatial panel chord is independent of path and frame rate");
+    const int minimumGroup = static_cast<int>(settings.count) / 12;
+    require(onShell > minimumGroup && onShip > minimumGroup && crossing > minimumGroup,
+            "At mid-time the warm source, cool destination and loose particles must all exist");
+    std::cout << "Midpoint IDs: shell=" << onShell << " flying=" << crossing << " Kestrel=" << onShip << '\n';
     require(randomIds.size() == settings.count && spatialIds.size() == settings.count, "Both correspondences are permutations");
     PreparationSession session;
     require(session.request(settings), "Accept initial settings");
@@ -223,6 +305,7 @@ void preparationFixtures() {
 int main() {
     try {
         samplingFixtures();
+        sculptureFixtures();
         matchingFixtures();
         timelineFixtures();
         preparationFixtures();

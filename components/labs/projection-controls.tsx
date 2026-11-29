@@ -1,5 +1,6 @@
 "use client";
 
+import { LabControls } from "@/components/labs/lab-controls";
 import type { Vec3 } from "@/lib/labs/normal";
 import type { PointLens } from "@/lib/labs/projection-point";
 import type { PointScene } from "@/lib/labs/projection-scene";
@@ -34,7 +35,7 @@ export function ProjectionControls({
   editAspect,
 }: ProjectionControlsProps) {
   return (
-    <div className="lab-controls">
+    <LabControls>
       {stage >= 2 && (
         <label>
           Vị trí camera (Z)
@@ -156,6 +157,6 @@ export function ProjectionControls({
         </>
       )}
       <button onClick={() => reset()}>Đặt lại</button>
-    </div>
+    </LabControls>
   );
 }

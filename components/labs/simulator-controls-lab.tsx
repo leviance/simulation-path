@@ -1,4 +1,5 @@
 "use client";
+import { LabControls } from "@/components/labs/lab-controls";
 import {
   useCallback,
   useEffect,
@@ -226,33 +227,7 @@ function ControlsLab({ stage }: { stage: number }) {
         {stage >= 5 &&
           " Tab chọn control; Enter/Space nhấn nút, ← → và Home/End chỉnh slider. Tab ở cuối đi ra ngoài Canvas."}
       </p>
-      <canvas
-        ref={canvas}
-        width={760}
-        height={428}
-        style={{ width: "100%", height: 428, touchAction: "none" }}
-        tabIndex={0}
-        role="application"
-        aria-label="Simulator Controls Lab"
-        aria-describedby={help}
-        onPointerDown={down}
-        onPointerMove={move}
-        onPointerUp={up}
-        onPointerCancel={cancelled}
-        onLostPointerCapture={cancelled}
-        onPointerLeave={() => {
-          if (pointer.current === null) {
-            ui.current.hot = "None";
-            publish();
-          }
-        }}
-        onKeyDown={keyboard}
-      />
-      <p>
-        Các control HTML dưới đây là cách điều khiển tương đương cho bàn phím và trình đọc màn hình;
-        chúng sửa cùng Model, không phải một mô phỏng khác.
-      </p>
-      <div className="lab-controls">
+      <LabControls>
         <button
           type="button"
           disabled={reduced}
@@ -314,7 +289,33 @@ function ControlsLab({ stage }: { stage: number }) {
             </label>
           </>
         )}
-      </div>
+      </LabControls>
+      <canvas
+        ref={canvas}
+        width={760}
+        height={428}
+        style={{ width: "100%", height: 428, touchAction: "none" }}
+        tabIndex={0}
+        role="application"
+        aria-label="Simulator Controls Lab"
+        aria-describedby={help}
+        onPointerDown={down}
+        onPointerMove={move}
+        onPointerUp={up}
+        onPointerCancel={cancelled}
+        onLostPointerCapture={cancelled}
+        onPointerLeave={() => {
+          if (pointer.current === null) {
+            ui.current.hot = "None";
+            publish();
+          }
+        }}
+        onKeyDown={keyboard}
+      />
+      <p>
+        Các control HTML dưới đây là cách điều khiển tương đương cho bàn phím và trình đọc màn hình;
+        chúng sửa cùng Model, không phải một mô phỏng khác.
+      </p>
       <LabReadout
         items={[
           { label: "Trạng thái", value: m.paused ? "Đang tạm dừng" : "Đang chạy" },

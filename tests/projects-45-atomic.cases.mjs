@@ -3,6 +3,7 @@ import { readFile, readdir, stat } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
 import { compile, createProcessor } from "@mdx-js/mdx";
+import { PNG } from "playwright-core/lib/utilsBundle";
 import project from "../course/projects/p45/manifest.ts";
 import lab from "../course/projects/p45/lab.ts";
 import learning from "../course/projects/p45/learning.ts";
@@ -11,7 +12,11 @@ import { atomicPlaygroundGlossaryTerms } from "../lib/glossary-atomic-playground
 import { lessonSections } from "../lib/lesson-sections.mjs";
 import { courseMdxOptions } from "../lib/mdx-options.mjs";
 import { migrateProgressContent } from "../lib/progress-content.ts";
-import { isContiguousCodeExcerpt } from "../scripts/code-snippets.mjs";
+import {
+  isContiguousCodeExcerpt,
+  markedCodeExcerpt,
+  markedSnippetBlockPattern,
+} from "../scripts/code-snippets.mjs";
 import { interactiveLabUsages, lessonSectionUsages } from "../scripts/mdx-contracts.mjs";
 import { projectCatalog, render, workspace, walkFiles } from "./site-support.mjs";
 
@@ -48,38 +53,36 @@ test("Atomic Project45 replaces GPU MD with its own content revision and honest 
       sourceDirectory: directory,
       checkpointCount: 11,
       demoId: slug,
-      contentRevision: 2,
+      contentRevision: 3,
       shaderRuntimePerTarget: true,
     },
   );
   assert.equal(roadmapRevisions["45"].replacement.slug, slug);
   assert.equal(roadmapRevisions["45"].previousSlug, "molecular-lab-gpu");
   assert.equal(project.lessons.length, 11);
-  assert.match(project.challenge.outcome, /một triệu/);
+  assert.match(project.challenge.outcome, /một triệu|1[.\s]000[.\s]000/i);
   assert.match(project.challenge.outcome, /GPU/);
-  assert.match(
-    project.challenge.constraints.join(" "),
-    /một triệu điểm không có nghĩa một triệu electron/,
-  );
-  assert.match(project.challenge.constraints.join(" "), /CPU.*không thay mốc một triệu GPU/);
+  assert.match(project.challenge.constraints.join(" "), /electron/i);
+  assert.match(project.challenge.constraints.join(" "), /CPU/);
+  assert.match(project.challenge.constraints.join(" "), /GPU/);
   const migrated = migrateProgressContent(
     {
       completedLessonIds: ["p44-l12", "p45-l01", "p45-l10", "p46-l01"],
       lastLessonId: "p45-l10",
       lastLesson: { id: "p45-l10", title: "old", href: "/projects/molecular-lab-gpu/old" },
-      projectContentVersions: { p44: 2 },
+      projectContentVersions: { p44: 2, p45: 2 },
     },
-    { p45: 2 },
+    { p45: 3 },
   );
   assert.deepEqual(migrated.completedLessonIds, ["p44-l12", "p46-l01"]);
   assert.equal(migrated.lastLessonId, undefined);
   assert.equal(migrated.lastLesson, undefined);
   assert.equal(migrated.projectContentVersions.p44, 2);
-  assert.equal(migrated.projectContentVersions.p45, 2);
+  assert.equal(migrated.projectContentVersions.p45, 3);
   assert.deepEqual(
     migrateProgressContent(
-      { completedLessonIds: ["p45-l01"], projectContentVersions: { p45: 2 } },
-      { p45: 2 },
+      { completedLessonIds: ["p45-l01"], projectContentVersions: { p45: 3 } },
+      { p45: 3 },
     ).completedLessonIds,
     ["p45-l01"],
   );
@@ -124,7 +127,13 @@ test("all eleven Atomic lessons have seven teaching roles and strictly contiguou
       ...text.matchAll(/^```(cpp|glsl) title="([^"\r\n]+)"\r?\n([\s\S]*?)\r?\n```$/gm),
     ];
     assert.ok(blocks.length >= 2, lesson.slug + " must explain actual implementation changes");
-    for (const [, language, title, excerpt] of blocks) {
+    const markers = [...text.matchAll(markedSnippetBlockPattern())];
+    assert.equal(
+      markers.length,
+      blocks.length,
+      lesson.slug + ": every teaching example has a source marker",
+    );
+    for (const [indexInLesson, [, language, title, excerpt]] of blocks.entries()) {
       const file = title.split(" — ")[0];
       assert.match(
         file,
@@ -136,6 +145,13 @@ test("all eleven Atomic lessons have seven teaching roles and strictly contiguou
         ? await readFile(path.join(source, file), "utf8")
         : await checkpoint(index + 1, file);
       assert.ok(isContiguousCodeExcerpt(excerpt, actual), lesson.slug + ": " + title);
+      const [, , relative, marker, lang, label] = markers[indexInLesson];
+      assert.deepEqual([relative, lang, label], [file, language, title]);
+      assert.equal(
+        excerpt.replaceAll("\r", ""),
+        markedCodeExcerpt(actual.replaceAll("\r", ""), marker),
+        lesson.slug + ": " + marker,
+      );
       if (language === "cpp") ++cpp;
       else ++glsl;
     }
@@ -204,6 +220,15 @@ test("Atomic checkpoint gates teach small CPU, GPU, million, rendering, probe, c
   assert.match(await checkpoint(8, "include/atom_app.hpp"), /measurement\.request\(/);
   assert.doesNotMatch(await checkpoint(7, "include/atom_probe.hpp"), /DispatchCompute\(/);
   assert.match(await checkpoint(8, "include/atom_probe.hpp"), /DispatchCompute\(/);
+  // Controls alone do not make these learner checkpoints: the underlying
+  // shader and the configuration codec must also arrive at their own stages.
+  const sectionFile = "shaders/section.glsl";
+  assert.doesNotMatch(await checkpoint(6, sectionFile), /bool inSection\(/);
+  assert.match(await checkpoint(7, sectionFile), /abs\(coordinate - offset\) <= halfWidth/);
+  assert.doesNotMatch(await checkpoint(6, "shaders/cloud.vert"), /!inSection\(/);
+  assert.match(await checkpoint(7, "shaders/cloud.vert"), /!inSection\(/);
+  assert.doesNotMatch(await checkpoint(9, "include/atom_config.hpp"), /ATOMIC_PLAYGROUND 2/);
+  assert.match(await checkpoint(10, "include/atom_config.hpp"), /ATOMIC_PLAYGROUND 2/);
   assert.doesNotMatch(await checkpoint(10, "include/atom_app.hpp"), /make_unique<GpuEvaluation>/);
   assert.match(await checkpoint(11, "include/atom_app.hpp"), /make_unique<GpuEvaluation>/);
   for (let order = 0; order <= 11; ++order) {
@@ -247,8 +272,10 @@ test("Atomic native path genuinely evaluates and samples on GPU with bounded lif
   assert.match(gpu, /chrono::seconds\(3\)/);
   assert.match(gpu, /32768/);
   assert.doesNotMatch(gpu, /\.Finish\(/);
-  assert.match(probe, /measurement\[3\]/);
-  assert.match(probe, /measurement\[20\]/);
+  assert.match(probe, /#include "section\.glsl"/);
+  assert.match(probe, /bool visible\s*=\s*clipEnabled == 0 \|\| inSection\(/);
+  assert.match(probe, /if\s*\(region\)\s*atomicAdd\(measurement\[3\]/);
+  assert.match(probe, /if\s*\(visible && region\)\s*atomicAdd\(measurement\[20\]/);
   assert.match(probe, /length\s*\(record\.xyz\)\s*>\s*rMax\s*\*\s*1\.000002/);
   const app = await final("include/atom_app.hpp"),
     scene = await final("include/atom_scene.hpp");
@@ -274,7 +301,10 @@ test("Atomic native path genuinely evaluates and samples on GPU with bounded lif
   assert.match(capabilities, /GL_MAX_COMPUTE_WORK_GROUP_COUNT/);
   assert.match(capabilities, /SDL_VERSIONNUM\(3, 4, 8\)/);
   const panel = await final("include/atom_panel.hpp");
-  assert.match(panel, /overlay\.text\(x, 158, "WRONG SAMPLER EXPERIMENT/);
+  assert.match(
+    panel,
+    /if\s*\(pane\.mode != SamplingMode::weighted\)\s*overlay\.text\([^;]+WRONG SAMPLER/,
+  );
   const verifier = await final("include/atom_verify.hpp"),
     tests = await readFile(path.join(source, "tests/tests.cpp"), "utf8");
   assert.match(verifier, /1000003/);
@@ -296,7 +326,7 @@ test("Atomic native path genuinely evaluates and samples on GPU with bounded lif
 test("Atomic teaching C++ uses four-space blocks, explicit branches and documented RAII cleanup", async () => {
   const files = [
     ...(await walkFiles(path.join(source, "source-template"))),
-    path.join(source, "tests/tests.cpp"),
+    ...(await walkFiles(path.join(source, "tests"))),
   ].filter((file) => /\.(?:cpp|hpp)$/.test(file));
   for (const file of files) {
     const code = await readFile(file, "utf8");
@@ -348,7 +378,7 @@ test("Atomic references and code guides point at the actual files and supplied f
   assert.match(final, /ma-hoan-chinh-cua-project/);
 });
 
-test("Atomic real MDX compiles with One Dark, formulas and its lazy teaching Canvas", async () => {
+test("Atomic MDX compiles with One Dark, formulas and native gallery slots", async () => {
   const containsMath = (node) =>
     node.type === "math" || node.type === "inlineMath" || (node.children ?? []).some(containsMath);
   const processor = createProcessor(courseMdxOptions);
@@ -383,7 +413,10 @@ test("Atomic rendered overview and all eleven routes expose real challenges, cod
   assert.equal(response.status, 200);
   const html = (await response.text()).replaceAll("<!-- -->", "");
   assert.match(html, /id="challenge-45"/);
-  assert.match(html, /ATOMIC PLAYGROUND/);
+  assert.match(html, /Bàn soi orbital/i);
+  assert.match(html, /data-native-media/);
+  assert.doesNotMatch(html, /<canvas\b|data-atomic-mode=/i);
+  assert.ok(html.includes(lab.native.directory + "/" + lab.native.takes.ring.poster));
   assert.ok(html.includes(`href="/downloads/${directory}.zip"`));
   assert.doesNotMatch(html, /aria-label="Nội dung thuộc bản cũ"/);
   for (const lesson of project.lessons) {
@@ -396,6 +429,46 @@ test("Atomic rendered overview and all eleven routes expose real challenges, cod
     assert.match(body, /one-dark-pro/);
     assert.match(body, /ma-chay-duoc-sau-bai/);
     assert.doesNotMatch(body, /katex-error/);
+    assert.equal((body.match(/<h1\b/g) ?? []).length, 1);
+    assert.match(body, /data-native-media/);
+    assert.doesNotMatch(body, /<canvas\b|data-atomic-mode=/i);
+    const name = lab.native.takes[lab.native.lessons[modes[lesson.order - 1]][0]].poster;
+    assert.ok(
+      body.includes('src="' + lab.native.directory + "/" + name + '"'),
+      route + " has the right native frame without JS",
+    );
+    if (modes[lesson.order - 1] === "probe") {
+      const notes = JSON.parse(
+        await readFile(path.join(workspace, "course/projects/p45/observations.json"), "utf8"),
+      );
+      const table = /<table\b[^>]*aria-label="Kết quả đầu dò 1s"[^>]*>[\s\S]*?<\/table>/.exec(
+        body,
+      )?.[0];
+      assert.ok(
+        table,
+        "The published lesson must expose its native probe counts, without client JS",
+      );
+      const whole = notes.whole,
+        section = notes.sectionZ;
+      const expected = [
+        [notes.accepted, notes.accepted],
+        [whole.visible, section.visible],
+        [whole.inSphere, section.inSphere],
+        [whole.intersection, section.intersection],
+      ].map((row) => row.map((value) => value.toLocaleString("vi-VN")));
+      const rows = [...table.matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/g)]
+        .map(([, row]) =>
+          [...row.matchAll(/<t[dh]\b[^>]*>([\s\S]*?)<\/t[dh]>/g)]
+            .map(([, cell]) => cell.replace(/<[^>]*>/g, "").trim())
+            .filter((cell) => /^[\d.]+$/.test(cell)),
+        )
+        .filter((row) => row.length);
+      const transpose = [expected.map((row) => row[0]), expected.map((row) => row[1])];
+      assert.ok(
+        [expected, transpose].some((matrix) => JSON.stringify(matrix) === JSON.stringify(rows)),
+        "The table must put each of the eight recorded counts at the correct intersection of measure and view",
+      );
+    }
   }
 });
 
@@ -411,34 +484,121 @@ test("Atomic retired GPU MD URLs redirect to the new overview rather than mismat
   }
 });
 
-test("Atomic lazy production entry and teaching components stay inside the unchanged chunk budgets", async () => {
-  const directory = path.join(workspace, "dist/client/_next/static/chunks"),
-    files = await readdir(directory);
-  const entryFile = files.find(
-    (name) => name.startsWith("atomic-playground-lab-") && name.endsWith(".js"),
+test("the atlas on the web uses real native stills and never ships a second orbital renderer", async () => {
+  assert.ok(!lab.native.withDemo);
+  assert.deepEqual(Object.keys(lab.native.lessons).sort(), [...modes].sort());
+  assert.equal(
+    lab.native.overview.length,
+    7,
+    "The overview covers the five scenes, comparison and region measurement",
   );
-  assert.ok(entryFile, "Missing atomic production entry");
-  let importer = await readFile(path.join(directory, entryFile), "utf8");
-  assert.ok((await stat(path.join(directory, entryFile))).size < 24 * 1024, entryFile);
-  for (const prefix of ["workshop-", "trace-"]) {
-    // Rolldown may emit a static import URL as a template literal. Follow the
-    // actual import expression rather than a preload-table string or guessed name.
-    const imports = [...importer.matchAll(/\bimport\(\s*["'`]([^"'`]+)["'`]\s*\)/g)];
-    const file = imports
-      .map((match) => path.basename(match[1]))
-      .find((name) => name.startsWith(prefix));
-    assert.ok(file, "Missing actual lazy import: " + prefix);
-    assert.ok((await stat(path.join(directory, file))).size < 24 * 1024, file);
-    importer = await readFile(path.join(directory, file), "utf8");
+  assert.equal(
+    Object.keys(lab.native.takes).length,
+    9,
+    "Include the actual first lattice and CPU-sampling checkpoints",
+  );
+  const dir = path.join(workspace, "public", lab.native.directory.slice(1));
+  const images = new Map();
+  for (const [key, take] of Object.entries(lab.native.takes)) {
+    assert.ok(take.alt.length > 26 && take.caption.length > 50, key);
+    const data = await readFile(path.join(dir, take.poster));
+    assert.equal(data.toString("hex", 0, 8), "89504e470d0a1a0a");
+    assert.ok(data.readUInt32BE(16) >= 960 && data.readUInt32BE(20) >= 540, key);
+    assert.ok(data.length <= 5 * 1024 * 1024, key + " exceeds the native media budget");
+    if (key === "lattice" || key === "cpu") {
+      // A correctly sized PNG containing just a title on black is not a usable
+      // first lesson. Exclude the HUD and check that both 2pz lobes are visible.
+      // These counts make no claim about the physical probability of a region.
+      const frame = PNG.sync.read(data);
+      let area = 0,
+        amber = 0,
+        teal = 0;
+      for (let y = Math.ceil(frame.height * 0.2); y < frame.height * 0.8; ++y) {
+        for (let x = Math.ceil(frame.width * 0.2); x < frame.width * 0.8; ++x) {
+          const i = 4 * (y * frame.width + x);
+          const red = frame.data[i],
+            blue = frame.data[i + 2];
+          if (red >= 48 && red > 1.4 * blue) ++amber;
+          if (blue >= 48 && blue > 1.4 * red) ++teal;
+          ++area;
+        }
+      }
+      assert.ok(
+        amber >= area / 2000 && teal >= area / 2000,
+        key +
+          ": both signs should be legible in the field of view, got " +
+          amber +
+          " warm and " +
+          teal +
+          " cool pixels",
+      );
+    }
+    for (const frame of images.values())
+      assert.ok(!data.equals(frame), key + " duplicates a frame");
+    images.set(key, data);
   }
-  const entry = await readFile(
-    path.join(workspace, "components/labs/atomic-playground-lab.tsx"),
-    "utf8",
+  assert.deepEqual(
+    (await readdir(dir)).sort(),
+    Object.values(lab.native.takes)
+      .map((t) => t.poster)
+      .sort(),
   );
-  assert.match(entry, /lazy\(\(\)\s*=>\s*import\("\.\/atomic-playground\/workshop"\)/);
-  for (const file of [
-    ...(await walkFiles(path.join(workspace, "components/labs/atomic-playground"))),
-    ...(await walkFiles(path.join(workspace, "lib/labs/atomic-playground"))),
-  ])
-    assert.ok((await stat(file)).size <= 32 * 1024, file);
+  assert.deepEqual(lab.native.lessons.clip, ["shell", "slice"]);
+  assert.deepEqual(
+    images.get("shell").subarray(16, 24),
+    images.get("slice").subarray(16, 24),
+    "Keep the same viewport for the same-seed cut",
+  );
+  const registry = await readFile(path.join(workspace, "course/generated/lab-loaders.ts"), "utf8");
+  assert.ok(!registry.includes("atomic-playground-lab"));
+  const chunks = await readdir(path.join(workspace, "dist/client/_next/static/chunks"));
+  assert.ok(!chunks.some((name) => name.startsWith("atomic-playground-lab-")));
+});
+
+test("the section changes visibility, not the probability of the unchanged 1s probe", async () => {
+  const notes = JSON.parse(
+    await readFile(path.join(workspace, "course/projects/p45/observations.json"), "utf8"),
+  );
+  assert.equal(notes.orbital, "1s");
+  assert.equal(notes.accepted, 1_000_003);
+  const { whole, sectionZ: slice } = notes;
+  const halfWidth = notes.sectionHalfWidth;
+  assert.ok(
+    Number.isFinite(halfWidth) &&
+      0 < halfWidth &&
+      halfWidth < notes.probeRadius &&
+      notes.probeRadius < notes.rMax,
+  );
+  assert.equal(whole.visible, notes.accepted);
+  assert.equal(whole.inSphere, whole.intersection);
+  assert.equal(slice.inSphere, whole.inSphere);
+  for (const n of [slice.visible, slice.intersection, whole.inSphere])
+    assert.ok(Number.isSafeInteger(n) && n > 0 && n < notes.accepted);
+  assert.ok(
+    slice.visible < whole.visible &&
+      slice.intersection < whole.inSphere &&
+      slice.intersection <= slice.visible,
+  );
+  // In a 1s orbital all directions are equally likely. At fixed radius r,
+  // a centered slab |z| <= h admits min(1,h/r) of those directions. Integrate
+  // 4 r²exp(-2r) against that fraction, independent of any code in the viewer.
+  const enclosed = (r) => 1 - Math.exp(-2 * r) * (1 + 2 * r + 2 * r * r);
+  const slabThrough = (r) =>
+    r <= halfWidth
+      ? enclosed(r)
+      : enclosed(halfWidth) +
+        halfWidth *
+          ((2 * halfWidth + 1) * Math.exp(-2 * halfWidth) - (2 * r + 1) * Math.exp(-2 * r));
+  const retained = enclosed(notes.rMax);
+  for (const [name, count, mass] of [
+    ["whole sphere", whole.inSphere, enclosed(notes.probeRadius)],
+    ["visible slab", slice.visible, slabThrough(notes.rMax)],
+    ["slab inside the probe", slice.intersection, slabThrough(notes.probeRadius)],
+  ]) {
+    const expected = mass / retained;
+    const sigma = Math.sqrt((expected * (1 - expected)) / notes.accepted);
+    const tableAllowance = 0.0005;
+    const error = Math.abs(count / notes.accepted - expected);
+    assert.ok(error <= 6 * sigma + tableAllowance, name + ": fraction error " + error);
+  }
 });

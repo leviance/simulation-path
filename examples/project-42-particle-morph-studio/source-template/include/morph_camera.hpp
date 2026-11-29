@@ -19,10 +19,10 @@ inline Mat4 multiply(const Mat4 &a, const Mat4 &b) {
 
 // Supplied orbit/pan/perspective scaffold, shared in spirit with the mesh workshop.
 struct OrbitCamera {
-    Vec3 target{0.0, 0.2, 0.0};
-    double yaw{-0.78};
-    double pitch{0.44};
-    double distance{7.4};
+    Vec3 target{};
+    double yaw{-0.83};
+    double pitch{0.51};
+    double distance{6.6};
 
     Vec3 eye() const {
         const double horizontal = distance * std::cos(pitch);
@@ -72,9 +72,13 @@ struct OrbitCamera {
         };
         constexpr float nearPlane = 0.025F;
         constexpr float farPlane = 100.0F;
-        const float focal = 1.0F / std::tan(0.42F);
+        // Mở bảng điều khiển làm khung 3D hẹp đi. Giữ cả hai trạm trong hình
+        // bằng cách nới góc nhìn, không di chuyển camera hay đổi vị trí của hạt.
+        const float viewportAspect = static_cast<float>(std::max(0.01, aspect));
+        const float fit = std::min(1.0F, viewportAspect / 1.35F);
+        const float focal = fit / std::tan(0.42F);
         Mat4 projection{};
-        projection[0] = focal / static_cast<float>(std::max(0.01, aspect));
+        projection[0] = focal / viewportAspect;
         projection[5] = focal;
         projection[10] = -(farPlane + nearPlane) / (farPlane - nearPlane);
         projection[11] = -1;

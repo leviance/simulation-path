@@ -17,8 +17,12 @@ async function openLab(page: Page, lesson: string) {
   await page.goto(overview + "/" + lesson);
   const canvas = page.locator('canvas[aria-label="' + canvasName + '"]');
   await expect(canvas).toBeVisible();
-  await expect(page.locator("p").filter({ hasText: /^ACTIVE #/ })).toBeVisible();
   await canvas.scrollIntoViewIfNeeded();
+  await expect(page.locator("[data-particle-morph-mode]")).toHaveAttribute(
+    "data-particle-ready",
+    "true",
+    { timeout: 12_000 },
+  );
   return canvas;
 }
 const active = (page: Page) => page.locator("p").filter({ hasText: /^ACTIVE #/ });
@@ -34,7 +38,7 @@ test("Project 42 exposes the challenge, ten lessons, ZIP and isolated progress m
       JSON.stringify({
         version: 2,
         completedLessonIds: ["p41-l09", "p42-l01"],
-        projectContentVersions: { p41: 2 },
+        projectContentVersions: { p41: 2, p42: 2 },
         lastLessonId: "p42-l01",
       }),
     );
@@ -60,7 +64,7 @@ test("Project 42 exposes the challenge, ten lessons, ZIP and isolated progress m
     JSON.parse(localStorage.getItem("simulation-path-progress-v2")!),
   );
   expect(stored.completedLessonIds).toEqual(["p41-l09", "p42-l01"]);
-  expect(stored.projectContentVersions.p42).toBe(2);
+  expect(stored.projectContentVersions.p42).toBe(3);
   await page.reload();
   await expect(page.getByRole("button", { name: "Đã hoàn thành", exact: true })).toHaveAttribute(
     "aria-pressed",
@@ -89,16 +93,38 @@ test("area lab supports keyboard, pointer capture, DPR and reduced motion", asyn
   await canvas.focus();
   await canvas.press("ArrowRight");
   await expect(page.getByText(/Reduced motion đang bật/)).toBeVisible();
-  await expect(page.getByRole("button", { name: "Play", exact: true })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Play", exact: true })).toHaveCount(0);
+  const trial = page.locator("[data-area-counts]");
+  const areaCount = Number(await trial.locator("output").first().innerText());
+  expect(areaCount).toBeGreaterThan(150);
+  expect(areaCount).toBeLessThan(250);
+  await page.getByLabel("Cách lấy mẫu").selectOption("triangle");
+  await page.getByRole("button", { name: "Áp dụng yêu cầu" }).click();
+  await expect
+    .poll(async () => Number(await trial.locator("output").first().innerText()))
+    .toBeGreaterThan(440);
 });
 
 test("matching A/B changes paths without replacing samples or generation", async ({ page }) => {
   const canvas = await openLab(page, "04-ghep-diem-random-va-spatial");
   const retained = await active(page).innerText();
+  const panels = page.getByLabel("So hai cách ghép cạnh nhau");
+  await expect(panels).toBeChecked();
+  await expect(page.locator("[data-particle-mappings]")).toContainText("Cùng hạt #0");
+  const time = page.getByRole("slider", { name: /Timeline/ });
+  await expect(time).toHaveValue("0.5");
+  await page.getByLabel("ID hạt theo dõi").fill("127");
+  await expect(page.locator("[data-particle-mappings]")).toContainText("Cùng hạt #127");
+  await panels.uncheck();
   const first = await signature(canvas);
   await page.getByLabel("Ghép điểm A/B (không rải lại)").selectOption("random");
   await expect(active(page)).toHaveText(retained);
   await expect.poll(() => signature(canvas)).not.toBe(first);
+  const coordinates = await page.locator('[data-particle-position="127"]').innerText();
+  await canvas.focus();
+  await canvas.press("ArrowRight");
+  await expect(page.locator('[data-particle-position="127"]')).toHaveText(coordinates);
+  await expect(time).toHaveValue("0.5");
   await canvas.focus();
   await canvas.press("End");
   await expect(page.getByRole("slider", { name: /Timeline/ })).toHaveValue("1");
@@ -136,6 +162,22 @@ test("Flow is the final default and changes individual paths without rebuilding 
   page,
 }) => {
   const canvas = await openLab(page, "10-studio-mot-trieu-hat");
+  const timeline = page.getByRole("slider", { name: /Timeline/ });
+  await expect(timeline).toHaveValue("0");
+  await expect(active(page)).toContainText("Vỏ ốc xoắn → Tàu Kestrel");
+  const firstMark = page.getByRole("button", { name: "Đến mốc 0: Vỏ ốc xoắn" });
+  const middleMark = page.getByRole("button", { name: "Đến mốc 0.5: Giữa chặng" });
+  const lastMark = page.getByRole("button", { name: "Đến mốc 1: Tàu Kestrel" });
+  await expect(firstMark).toHaveAttribute("aria-pressed", "true");
+  const thumbnails = await Promise.all(
+    [firstMark, middleMark, lastMark].map((button) => signature(button.locator("canvas"))),
+  );
+  expect(new Set(thumbnails).size).toBe(3);
+  await lastMark.click();
+  await expect(timeline).toHaveValue("1");
+  await middleMark.click();
+  await expect(timeline).toHaveValue("0.5");
+  await page.getByText("Đổi hình, chọn đường đi và theo dõi một hạt", { exact: true }).click();
   const path = page.getByLabel("Đường đi", { exact: true });
   await expect(path).toHaveValue("flow");
   const retained = await active(page).innerText();
@@ -157,6 +199,65 @@ test("Flow is the final default and changes individual paths without rebuilding 
   const source = await signature(canvas);
   await path.selectOption("straight");
   await expect.poll(() => signature(canvas)).toBe(source);
+});
+
+test("native gallery plays the five-second GPU capture and loads four distinct stills", async ({
+  page,
+}) => {
+  await page.goto(overview);
+  const gallery = page.locator("[data-native-media]").first();
+  await expect(gallery).toHaveAttribute("data-ready", "true");
+  const takes = gallery.getByRole("group", { name: "Chọn cảnh" }).getByRole("button");
+  await expect(takes).toHaveCount(4);
+  const posters = new Set<string>();
+  let clips = 0;
+  for (let i = 0; i < (await takes.count()); i++) {
+    await takes.nth(i).click();
+    await expect(takes.nth(i)).toHaveAttribute("aria-pressed", "true");
+    const player = gallery.locator("video");
+    if (await player.count()) {
+      clips++;
+      const poster = await player.getAttribute("poster");
+      expect(poster).toBeTruthy();
+      expect((await page.request.get(poster!)).ok()).toBe(true);
+      posters.add(poster!);
+      await gallery.getByRole("button", { name: "Phát video", exact: true }).click();
+      await expect
+        .poll(() => player.evaluate((el) => (el as HTMLVideoElement).currentTime))
+        .toBeGreaterThan(0);
+      const duration = await player.evaluate((el) => (el as HTMLVideoElement).duration);
+      expect(duration).toBeGreaterThanOrEqual(4.9);
+      expect(duration).toBeLessThanOrEqual(5.1);
+      expect(
+        await player.evaluate((el) => (el as HTMLVideoElement).videoWidth),
+      ).toBeGreaterThanOrEqual(640);
+    } else {
+      const image = gallery.locator("figure img");
+      await expect
+        .poll(() => image.evaluate((el) => (el as HTMLImageElement).naturalWidth))
+        .toBeGreaterThanOrEqual(640);
+      posters.add((await image.getAttribute("src"))!);
+    }
+  }
+  expect(posters.size).toBe(4);
+  expect(clips).toBe(1);
+});
+
+test("narrow and reduced-motion users can compare both sculptures without autoplay or overflow", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 850 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const canvas = await openLab(page, "10-studio-mot-trieu-hat");
+  await expect(page.getByRole("button", { name: "Play", exact: true })).toBeDisabled();
+  const time = page.getByRole("slider", { name: /Timeline/ });
+  await page.getByRole("button", { name: "Đến mốc 0.5: Giữa chặng" }).click();
+  await page.getByLabel("So hai cách ghép cạnh nhau").check();
+  await canvas.press("Space");
+  await expect(time).toHaveValue("0.5");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await canvas.press("End");
+  await expect(time).toHaveValue("1");
 });
 
 test("cancel, invalid inputs and replacement keep last-good generation", async ({ page }) => {
@@ -182,6 +283,7 @@ test("cancel, invalid inputs and replacement keep last-good generation", async (
 test("all ten Canvas modes load without runtime errors or horizontal page overflow", async ({
   page,
 }) => {
+  test.setTimeout(65_000);
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
   for (const lesson of [

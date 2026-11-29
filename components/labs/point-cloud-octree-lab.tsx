@@ -1,5 +1,6 @@
 "use client";
 
+import { LabControls } from "@/components/labs/lab-controls";
 import {
   lazy,
   Suspense,
@@ -455,11 +456,11 @@ function CloudSurveyScene({ mode }: { mode?: string }) {
         Dữ liệu đứng yên; Pause chỉ dừng tác vụ kiểm tra/đo, không khóa camera.{" "}
         {reduced && "Reduced motion: tác vụ bắt đầu ở trạng thái tạm dừng."}
       </p>
-      <div className="lab-controls">
+      <LabControls title="Tác vụ đang chạy">
         <button type="button" onClick={() => setPaused((value) => !value)}>
           {paused ? "Tiếp tục tác vụ" : "Tạm dừng tác vụ"}
         </button>
-      </div>
+      </LabControls>
       <p role="status">
         {scene.notice}
         {renderInfo.error && ` · ${renderInfo.error}`}

@@ -9,6 +9,8 @@ export interface NativeTake {
   source: string;
   poster: string;
   video?: string;
+  /** Optional surface pick on a still image, measured from its top-left corner. */
+  landmark?: { u: number; v: number };
   alt: string;
   caption: string;
 }

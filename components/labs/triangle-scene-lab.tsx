@@ -1,4 +1,5 @@
 "use client";
+import { LabControls } from "@/components/labs/lab-controls";
 import {
   useCallback,
   useEffect,
@@ -236,7 +237,7 @@ export default function TriangleSceneLab() {
   ];
   return (
     <div className="lab-body">
-      <div className="lab-controls">
+      <LabControls>
         <label>
           Preset
           <select
@@ -295,7 +296,7 @@ export default function TriangleSceneLab() {
         </button>
         <button onClick={toggleDebug}>{scene.debug ? "Ẩn debug" : "Hiện debug"}</button>
         <button onClick={() => reset()}>Đặt lại</button>
-      </div>
+      </LabControls>
       <canvas
         ref={canvasRef}
         tabIndex={0}

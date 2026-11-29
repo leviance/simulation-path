@@ -14,8 +14,8 @@ struct Button {
     Action action;
 };
 
-inline const std::array<Button, 14>& buttons() {
-    static const std::array<Button, 14> items{{
+inline const std::array<Button, 15>& buttons() {
+    static const std::array<Button, 15> items{{
         {{24, 68, 92, 28}, "1 SAND", Action::Sand},
         {{124, 68, 92, 28}, "2 WALL", Action::Wall},
         {{224, 68, 92, 28}, "3 WATER", Action::Water},
@@ -30,6 +30,7 @@ inline const std::array<Button, 14>& buttons() {
         {{892, 238, 192, 28}, "O SCAN ORDER", Action::Order},
         {{892, 294, 92, 28}, "[ SMALLER", Action::RadiusLess},
         {{992, 294, 92, 28}, "] LARGER", Action::RadiusMore},
+        {{892, 325, 192, 20}, "G RELEASE GATE", Action::OpenGate},
     }};
     return items;
 }
@@ -56,6 +57,30 @@ inline std::string decimal(double value) {
 }
 
 #if LAB_CHECKPOINT >= 7
+inline void drawShowcaseGuide(SDL_Renderer* renderer, const Grid& grid, const Workshop& state) {
+    // Keep the readout off the active channel. It is an overlay, never part of the grid.
+    const SDL_FRect namePlate{8, 8, 162, 16};
+    setColor(renderer, {40, 45, 57, 255});
+    requireSdl(SDL_RenderFillRect(renderer, &namePlate), "scene label");
+    const SDL_FRect accent{8, 8, 2, 16};
+    setColor(renderer, {242, 178, 105, 255});
+    requireSdl(SDL_RenderFillRect(renderer, &accent), "scene accent");
+    text(renderer, 15, 12, presetName(state.preset), {249, 223, 175, 255});
+    std::string hint = "SPACE RUN   F1 TOOLS";
+#if LAB_CHECKPOINT >= 8
+    if (!state.paused) {
+        hint = "SPACE PAUSE   F1 TOOLS";
+    }
+    if (state.preset == 0 && !state.gateOpen) {
+        hint = "G OPEN GATE   " + hint;
+    }
+#endif
+    const SDL_FRect footer{8, static_cast<float>(grid.height - 18), static_cast<float>(hint.size() * 8 + 12), 13};
+    setColor(renderer, {40, 43, 53, 255});
+    requireSdl(SDL_RenderFillRect(renderer, &footer), "controls strip");
+    text(renderer, footer.x + 6, footer.y + 3, hint, {224, 213, 191, 255});
+}
+
 inline void drawPanel(SDL_Renderer* renderer, const Grid& grid, const Workshop& state) {
     text(renderer, 24, 25, "FALLING SAND / CELLULAR WORKSHOP", {235, 201, 131, 255});
     text(renderer, 24, 45, "Local swaps. Closed boundaries. Toy water - not a fluid solver.");
@@ -79,7 +104,12 @@ inline void drawPanel(SDL_Renderer* renderer, const Grid& grid, const Workshop& 
         if (button.action == Action::Run && !state.paused) {
             label = "SPACE PAUSE";
         }
-        text(renderer, r.x + 8, r.y + 10, label);
+        if (button.action == Action::OpenGate && state.preset != 0) {
+            label = "G  /  SLUICE ONLY";
+        } else if (button.action == Action::OpenGate && state.gateOpen) {
+            label = "G  /  GATE OPEN";
+        }
+        text(renderer, r.x + 8, r.y + (r.height - 8) * 0.5F, label);
     }
 #else
     text(renderer, 24, 78, "SPACE run/pause | N tick | 1 sand 2 wall 3 water 4 erase | [ ] brush");

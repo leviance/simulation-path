@@ -1,4 +1,5 @@
 "use client";
+import { LabControls } from "@/components/labs/lab-controls";
 import { useEffect, useRef, useState } from "react";
 import {
   inspectPair,
@@ -55,12 +56,8 @@ export function PairForceExperiment({ stage }: { stage: number }) {
   }, [size, value.pressureForce]);
   return (
     <div data-sph-pair-ready={ready ? "true" : "false"}>
-      <fieldset
-        disabled={!ready}
-        style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}
-        aria-label="Điều khiển cặp hạt"
-      >
-        <div className="lab-controls">
+      <fieldset disabled={!ready} className="lab-ready-gate" aria-label="Điều khiển cặp hạt">
+        <LabControls title="Khảo sát cặp hạt">
           <label>
             Density A{" "}
             <select
@@ -109,7 +106,7 @@ export function PairForceExperiment({ stage }: { stage: number }) {
           >
             Đặt lại cặp hạt
           </button>
-        </div>
+        </LabControls>
       </fieldset>
       <canvas
         ref={ref}

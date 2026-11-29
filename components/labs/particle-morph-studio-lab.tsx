@@ -29,7 +29,8 @@ import {
   useReducedMotion,
 } from "./lab-shared";
 import { paintMorph, type Probe } from "./particle-morph-studio/paint";
-import { MorphControls } from "./particle-morph-studio/controls";
+import { ReferenceStrip } from "./particle-morph-studio/reference-strip";
+import { MorphControls, MorphTransport } from "./particle-morph-studio/controls";
 import { MorphReadout } from "./particle-morph-studio/readout";
 import styles from "./particle-morph-studio/studio.module.css";
 
@@ -48,14 +49,12 @@ function Studio({ mode }: { mode: MorphMode }) {
   const size = useCanvasSize(canvasRef);
   const reducedMotion = useReducedMotion();
   const [session] = useState(() => {
-    const created = new MorphSession();
-    created.request(initialSettings(mode));
-    return created;
+    return new MorphSession();
   });
   const [revision, setRevision] = useState(0);
   const [staged, setStaged] = useState(() => initialSettings(mode));
   const [view, setView] = useState(() => initialView(mode));
-  const [time, setTime] = useState(mode === "matching" || mode === "showcase" ? 0.65 : 0);
+  const [time, setTime] = useState(mode === "matching" ? 0.5 : 0);
   const [playing, setPlaying] = useState(false);
   const [reverse, setReverse] = useState(false);
   const [loop, setLoop] = useState(true);
@@ -81,13 +80,21 @@ function Studio({ mode }: { mode: MorphMode }) {
   }, []);
   const step = useCallback(() => {
     const previous = session.active;
-    session.advance(mode === "generation" ? 128 : 512);
+    session.advance(mode === "generation" && previous ? 128 : 1024);
     if (previous !== session.active && resetOnPublish.current) {
       resetOnPublish.current = false;
       setTime(0);
       setPlaying(false);
     }
     setRevision((value) => value + 1);
+  }, [mode, session]);
+
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => {
+      if (!session.active && !session.busy) session.request(initialSettings(mode));
+      setRevision((value) => value + 1);
+    });
+    return () => cancelAnimationFrame(frame);
   }, [mode, session]);
 
   useEffect(() => {
@@ -137,13 +144,17 @@ function Studio({ mode }: { mode: MorphMode }) {
       if (now - previous >= 33) {
         const dt = (now - previous) / 1000;
         previous = now;
-        setTime((current) => advanceTime(current * 5, dt, 5, reverse, loop) / 5);
+        if (dt <= 60) setTime((current) => advanceTime(current * 5, dt, 5, reverse, loop) / 5);
       }
       frame = requestAnimationFrame(animate);
     };
     frame = requestAnimationFrame(animate);
     return () => cancelAnimationFrame(frame);
   }, [loop, playing, reducedMotion, reverse, visible]);
+
+  useEffect(() => {
+    if (playing && !loop && (reverse ? time === 0 : time === 1)) setPlaying(false);
+  }, [loop, playing, reverse, time]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -230,7 +241,7 @@ function Studio({ mode }: { mode: MorphMode }) {
       setView((current) => ({ ...current, camera: zoom(current.camera, key === "-" ? -1 : 1) }));
     } else if (key === " " && !event.repeat) {
       event.preventDefault();
-      if (!reducedMotion) setPlaying((value) => !value);
+      if (!reducedMotion && mode !== "area" && active) setPlaying((value) => !value);
     } else if (key === "home" || key === "end") {
       event.preventDefault();
       scrub(key === "home" ? 0 : 1);
@@ -255,12 +266,42 @@ function Studio({ mode }: { mode: MorphMode }) {
     "Xếp điểm đích",
     "Ghép theo hạng",
   ];
+  const controls = {
+    id,
+    staged,
+    setStaged,
+    view,
+    setView,
+    apply,
+    cancel,
+    busy: session.busy,
+    ready: !!active,
+    activeCount: active?.settings.count ?? 0,
+    playing,
+    reducedMotion,
+    setPlaying,
+    time,
+    scrub,
+    reset: () => scrub(0),
+    reverse,
+    setReverse,
+    loop,
+    setLoop,
+    probe,
+    setProbe,
+    area: mode === "area",
+    hold,
+    setHold,
+    step,
+    generation: mode === "generation",
+  };
   return (
-    <div data-particle-morph-mode={mode}>
+    <div data-particle-morph-mode={mode} data-particle-ready={Boolean(active)}>
+      <MorphTransport {...controls} />
       <canvas
         ref={canvasRef}
         className="lab-canvas"
-        style={{ height: "clamp(320px,48vw,460px)" }}
+        style={{ height: view.compare ? "clamp(420px,58vw,540px)" : "clamp(320px,52vw,510px)" }}
         tabIndex={0}
         aria-label="Canvas Project 42: biến hình hạt"
         aria-describedby={id + "-hint"}
@@ -276,56 +317,51 @@ function Studio({ mode }: { mode: MorphMode }) {
         Dùng các điều khiển và số liệu bên dưới để so sampling, ghép điểm và timeline. Canvas chỉ
         chạy CPU tối đa 4.096 mẫu.
       </canvas>
+      {active && mode !== "area" && (
+        <ReferenceStrip data={active} view={view} time={time} scrub={scrub} />
+      )}
+      {view.compare && mode !== "area" && (
+        <p className="lab-fallback">
+          A ghép ngẫu nhiên; B ghép các vị trí gần nhau theo thứ tự không gian. Hai ô dùng cùng bộ
+          hạt, seed, thời điểm và góc nhìn. Chọn một ID để theo nó trong cả hai ô.
+        </p>
+      )}
+      <details className={styles.options} open={mode !== "showcase" && mode !== "first"}>
+        <summary>
+          {mode === "area"
+            ? "Đổi seed hoặc cách chọn tam giác"
+            : "Đổi hình, chọn đường đi và theo dõi một hạt"}
+        </summary>
+        <MorphControls {...controls} />
+      </details>
       <p id={id + "-hint"} className="lab-fallback">
-        Kéo để orbit; Shift hoặc nút phải để pan. Đặt focus vào Canvas rồi cuộn để zoom. Phím mũi
-        tên đổi góc nhìn, Shift + mũi tên để pan, +/− để zoom, 0 đặt lại camera; Space Play/Pause,
-        Home/End về hai đầu, R Reset thời gian, Esc dừng và hủy yêu cầu mới.
         {mode === "area"
-          ? " Ở bài tam giác, kéo hoặc dùng phím mũi tên để đổi u/v của điểm trắng."
-          : ""}
+          ? "Kéo trên Canvas hoặc dùng các phím mũi tên để đổi u, v của điểm trắng. Nút Đặt lại trả điểm về vị trí ban đầu."
+          : "Kéo để xoay góc nhìn; giữ Shift rồi kéo để dịch camera. Bạn cũng có thể dùng các phím mũi tên hoặc Shift + mũi tên. Khi Canvas có focus, cuộn hoặc nhấn +/− để thu phóng; phím 0 đặt lại camera. Space phát/dừng, Home/End về hai đầu, R về thời điểm 0, Esc dừng và hủy yêu cầu đang chuẩn bị."}
       </p>
       <p className={styles.status} role="status" aria-live="polite">
         {session.busy
-          ? "Yêu cầu đang chuẩn bị: " + phases[session.phase] + ". ACTIVE cũ vẫn được giữ."
-          : session.error || "ACTIVE đã sẵn sàng. Các lựa chọn STAGED chỉ có hiệu lực sau Áp dụng."}
+          ? "Đang chuẩn bị: " +
+            phases[session.phase] +
+            (active ? ". Bạn vẫn đang xem bộ hạt trước." : ".")
+          : session.error ||
+            (active
+              ? "Bộ hạt đã sẵn sàng. Đổi hình hoặc seed rồi bấm Áp dụng để rải bộ mới."
+              : "Đang mở xưởng hạt…")}
       </p>
-      <MorphControls
-        id={id}
-        staged={staged}
-        setStaged={setStaged}
-        view={view}
-        setView={setView}
-        apply={apply}
-        cancel={cancel}
-        busy={session.busy}
-        playing={playing}
-        reducedMotion={reducedMotion}
-        setPlaying={setPlaying}
-        time={time}
-        scrub={scrub}
-        reset={() => scrub(0)}
-        reverse={reverse}
-        setReverse={setReverse}
-        loop={loop}
-        setLoop={setLoop}
-        probe={probe}
-        setProbe={setProbe}
-        area={mode === "area"}
-        hold={hold}
-        setHold={setHold}
-        step={step}
-        generation={mode === "generation"}
-      />
       {reducedMotion && (
         <p className="lab-fallback">
-          Reduced motion đang bật: Play được vô hiệu hóa; bạn vẫn kéo timeline, đổi cấu hình và điều
-          khiển camera bằng chuột hoặc bàn phím.
+          {mode === "area"
+            ? "Reduced motion đang bật. Thí nghiệm tĩnh: chỉ đổi điểm trắng khi bạn kéo chuột hoặc nhấn phím."
+            : "Reduced motion đang bật: Play được vô hiệu hóa; bạn vẫn kéo timeline, đổi cấu hình và điều khiển camera bằng chuột hoặc bàn phím."}
         </p>
       )}
-      <p className="lab-fallback">
-        Một lượt morph dài 5 giây model time khi đang hiển thị. Focus/visibility bị mất sẽ dừng tiến
-        thời gian. Không có lực, collision hoặc integrator vật lý.
-      </p>
+      {mode !== "area" && (
+        <p className="lab-fallback">
+          Mỗi lượt biến hình dài 5 giây. Khi cửa sổ mất focus, đồng hồ dừng lại. Các hạt đi theo
+          đường tính sẵn chứ không hút hay va vào nhau.
+        </p>
+      )}
       <MorphReadout
         data={active}
         view={view}

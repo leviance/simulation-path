@@ -12,7 +12,7 @@ export const atomicPlaygroundGlossaryTerms: GlossaryTerm[] = [
     id: "atom-real-basis",
     term: "Orbital thực, thùy và vùng nút — Real orbital basis",
     definition:
-      "Bộ field được cung cấp dùng các hàm góc thực để hiện thùy và vùng có ψ=0. Dấu của ψ dùng để tô hai nhóm màu, không phải điện tích âm/dương và cũng không làm mật độ ρ âm. Các dạng 2px/2py/2pz là những hướng khác nhau trong bộ cơ sở này; đây không phải quỹ đạo một electron bay quanh hạt nhân.",
+      "Nhìn hình 2pz, bạn sẽ thấy hai thùy ở hai phía của một mặt phẳng. Trên mặt phẳng ấy, ψ bằng 0 nên không lấy được mẫu nào đúng tại đó. Sang thùy bên kia, ψ đổi dấu; hai màu trên ảnh giúp nhận ra chỗ đổi dấu này. Mật độ |ψ|² vẫn không âm. Xoay từ 2pz sang 2px là đổi hướng mặt phẳng nút, không phải đổi chiều chuyển động của electron.",
     keywords: "real basis lobe node nodal sign phase orbital thùy nút",
   },
   {
@@ -52,23 +52,23 @@ export const atomicPlaygroundGlossaryTerms: GlossaryTerm[] = [
   },
   {
     id: "atom-candidate",
-    term: "Cloud đang dựng và cloud đã kiểm — Candidate / last-good",
+    term: "Đám mây đang dựng và kết quả gần nhất dùng được — Candidate / last-good",
     definition:
-      "Khi đổi orbital hay seed, cloud mới được dựng riêng. Chỉ khi đủ số mẫu, không có dữ liệu lỗi và job hoàn tất mới thay cloud đang xem. Cancel hoặc lỗi cấp phát giữ cloud cũ cùng nhãn cũ. Budget phải tính đồng thời cloud đang dùng, candidate, pane so sánh, bảng CDF và framebuffer; không chỉ tính bộ nhớ của kết quả cuối.",
+      "Khi bạn chọn orbital khác, chương trình vẫn giữ hình đang xem và lấy mẫu mới vào một buffer riêng. Chỉ khi đủ mẫu hợp lệ nó mới thay cả hình lẫn nhãn. Nếu hủy giữa chừng, bạn quay lại đúng kết quả cũ. Vì hai buffer cùng tồn tại trong lúc chờ, ngân sách bộ nhớ phải tính cả hai, cùng với bảng CDF, framebuffer và khung so sánh nếu đang mở.",
     keywords: "candidate last good publish cancel memory peak budget cloud job",
   },
   {
     id: "atom-transfer-function",
     term: "Từ mẫu tới độ sáng — Display transfer function",
     definition:
-      "Splat, opacity, palette, exposure và tone mapping biến dữ liệu mẫu thành pixel dễ quan sát. Các splat chồng lên nhau làm vùng dày sáng hơn, nhưng màu trên màn hình không phải một thang xác suất tuyến tính. Dùng thêm densityBoost sẽ nhân mật độ thêm một lần và phải ghi rõ là chế độ hiển thị, không dùng độ sáng đó để đo phân bố.",
+      "Một chấm lấy mẫu góp ánh sáng vào vài pixel. Nhiều chấm chồng nhau khiến vùng ấy sáng lên; tăng exposure cũng làm ảnh sáng dù số mẫu không đổi. Vì thế không thể kết luận một vùng có xác suất gấp đôi chỉ vì nó sáng gấp đôi. Muốn đo phân bố, hãy đếm các vị trí trong đầu dò.",
     keywords: "splat opacity exposure HDR tone mapping brightness legend density boost",
   },
   {
     id: "atom-clip-probability",
     term: "Mặt cắt không chuẩn hóa lại phân bố — Clipping",
     definition:
-      "Mặt cắt chỉ ẩn một phần cloud để nhìn cấu trúc bên trong. Nó không sinh lại mẫu, không thay field và không đổi mẫu số N của phép đo trên cloud đầy đủ. Vùng đo được xác định trong world space, tách khỏi góc nhìn; phần còn thấy không được tự động gán tổng xác suất bằng 1.",
+      "Cắt đôi để nhìn vào trong; giữ một lát mỏng để soi gần một mặt phẳng. Cả hai thao tác chỉ ẩn điểm khi vẽ, không bỏ mẫu khỏi buffer. Ví dụ, nếu 700 trong 1.000 mẫu nằm trong đầu dò thì tỉ lệ vẫn là 70% sau khi cắt. Số nằm trong đầu dò và đồng thời còn nhìn thấy là một phép đếm khác.",
     keywords: "clip clipping plane world space full denominator normalized visible",
   },
   {

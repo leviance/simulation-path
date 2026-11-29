@@ -1,171 +1,101 @@
 import { InteractiveLab } from "@/components/labs/interactive-lab";
+import { CourseWorkFile } from "@/components/voxel-work-file";
 
-# Lưu điều kiện để mở lại đúng thí nghiệm
+Dự kiến 90 phút: đọc 20 phút, viết 45 phút, chạy và kiểm 25 phút.
 
-Dự kiến 90 phút: đọc 20 phút, viết 45 phút, thử và kiểm tra 25 phút.
+## Vấn đề cần giải quyết
 
-## Ta cần giải quyết điều gì?
-
-Ta đã có hai pane và phép đo. Nếu bạn tìm được một cấu hình thú vị rồi đóng ứng dụng, một ảnh chụp không đủ để tạo lại nó. Ta cần giữ orbital, seed, số mẫu, bảng, miền và các lựa chọn hiển thị/đo.
-
-Các file làm việc là `starter/include/atom_config.hpp`, `atom_events.hpp` và phần app dùng config. Chạy bản tự sửa qua `project_45_starter`; checkpoint 10 giúp so toàn bộ parser và các action Save/Load/Reset.
-
-Bài này lưu một file cấu hình nhỏ, **không** ghi toàn bộ triệu vị trí. Khi load, chương trình kiểm đầy đủ file trước, sau đó yêu cầu dựng candidate. Cloud cũ vẫn còn cho tới khi candidate đạt yêu cầu. Reset cũng không được tự đổi seed theo thời gian hệ thống.
+Bạn tìm được một lát `2s` nhìn rõ vành nút. Muốn bạn học mở đúng thí nghiệm ấy, bạn sẽ gửi gì: một ảnh chụp, một triệu tọa độ hay vài dòng cấu hình? Ảnh không cho họ thử tiếp; danh sách tọa độ vừa lớn vừa không nói các điểm đã được sinh thế nào. Ta sẽ lưu **cách tạo đám mây và điều kiện quan sát**.
 
 ## Hiểu ý tưởng trước khi viết code
 
-Một bộ mẫu được xác định bởi field, miền, độ phân giải bảng, sampler, seed và N. Cùng seed nhưng đổi độ phân giải không còn là cùng thí nghiệm. Cùng hình ảnh nhưng khác exposure cũng không có nghĩa cloud khác.
-
-Lưu tham số có hai lợi ích: file rất nhỏ và người khác thấy rõ điều kiện. Đổi lại, nó không phải archive từng byte vị trí GPU; khác nền tảng/driver có thể có sai khác float nhỏ. Camera trong khung này được reset bằng Home/R, không được hứa rằng config lưu một ảnh hay mọi trạng thái của cửa sổ.
-
-Trong Lab, lưu cấu hình trong phiên, đổi preset/seed rồi nạp lại. Đọc nhãn để phân biệt việc khôi phục tham số với việc cloud mới đã sinh xong.
+Cùng orbital, miền, bảng CDF, số mẫu và seed thì mỗi ID sẽ nhận lại cùng các lượt rút như bài 3. Để xem lại một lát còn cần biết trục, độ lệch, chế độ cắt và nửa độ dày. Màu, độ đậm và kích thước điểm không quyết định tọa độ, nhưng chúng có thể khiến hai ảnh của cùng đám mây trông khác nhau.
 
 <InteractiveLab demo="atomic-playground" mode="config" />
 
-Lab giữ cấu hình nhỏ phục vụ minh họa, không thay cho file I/O native. Source C++ ở dưới dùng một định dạng có magic/version, budget đầu vào và kiểm token; không “đọc được phần nào dùng phần ấy”.
+Ảnh gợi ý một cảnh để thử lưu rồi mở lại. **File cấu hình không lưu từng vị trí mắt hoặc hướng kéo chuột của camera.** Nó tái tạo dữ liệu, phép cắt và cách hiển thị đã lưu; muốn đối chiếu góc nhìn hãy đưa camera về cùng góc. Không hứa hai GPU khác nhau cho ảnh giống từng pixel.
 
-## Bắt tay xây dựng
+## Viết code từng bước
 
-### Bước 1 — Ghi thông số với độ chính xác đủ để đọc lại
+Đến đây `work/` đã sinh và so được hai orbital. Giữ nguyên pipeline ấy; phần mới là đọc/ghi điều kiện trước khi yêu cầu nó tạo dữ liệu.
 
-Mở `include/atom_config.hpp`. `PlaygroundConfig` chứa hai SamplingConfig và các lựa chọn comparison, scale, palette, clip, probe, splat. Writer kiểm trước khi ghi:
+### 1. Ghi số phiên bản cùng các giá trị cần dựng lại
 
-```cpp title="include/atom_config.hpp — ghi cấu hình, không ghi vị trí"
-inline void writeConfig(std::ostream& output, const PlaygroundConfig& config) {
-    config.validate();
-    output.imbue(std::locale::classic());
-    output << std::dec << std::noboolalpha << std::defaultfloat << std::setprecision(std::numeric_limits<float>::max_digits10);
-    output << "ATOMIC_PLAYGROUND 1\n";
-    writeSamplingConfig(output, config.primary);
-    writeSamplingConfig(output, config.secondary);
-    output << static_cast<std::uint32_t>(config.mode) << ' ' << config.comparison << ' ' << config.autoFit << ' ' << config.debug << ' ' << config.clipEnabled << ' ' << config.densityBoost << '\n';
-    output << config.clipAxis << ' ' << config.clipOffset << ' ' << config.probeCenter.x << ' ' << config.probeCenter.y << ' ' << config.probeCenter.z << ' ' << config.probeRadius << '\n';
-    output << config.palette << ' ' << config.exposure << ' ' << config.opacity << ' ' << config.pointSize << '\n';
-    if (!output)
-        throw std::runtime_error("Configuration write failed");
-}
+Mở `work/include/atom_config.hpp`. Ghi một dòng nhận dạng, sau đó lần lượt ghi phần lấy mẫu của từng ngăn, chế độ hiển thị, vùng đo và tham số lát cắt.
+
+{/* snippet include/atom_config.hpp#atlas-store */}
+
+```cpp title="include/atom_config.hpp — Ghi cấu hình của hai ngăn và lát cắt"
+output << std::dec << std::noboolalpha << std::defaultfloat << std::setprecision(std::numeric_limits<float>::max_digits10);
+output << "ATOMIC_PLAYGROUND 2\n";
+writeSamplingConfig(output, config.primary);
+writeSamplingConfig(output, config.secondary);
+output << static_cast<std::uint32_t>(config.mode) << ' ' << config.comparison << ' ' << config.autoFit << ' ' << config.debug << ' ' << config.clipEnabled << ' ' << config.densityBoost << '\n';
+output << config.clipAxis << ' ' << config.clipOffset << ' ' << config.probeCenter.x << ' ' << config.probeCenter.y << ' ' << config.probeCenter.z << ' ' << config.probeRadius << '\n';
+output << config.palette << ' ' << config.exposure << ' ' << config.opacity << ' ' << config.pointSize << '\n';
+output << config.thinSlice << ' ' << config.sliceHalfWidth << '\n';
 ```
 
-`ATOMIC_PLAYGROUND 1` là định danh và version, không phải một tiêu đề cho đẹp. Khi cấu trúc thay đổi, loader phải nhận biết thay vì âm thầm đọc nhầm thứ tự.
+`max_digits10` giữ đủ chữ số để khi đọc lại kiểu `float` nhận cùng giá trị ban đầu. Dùng locale cố định cho tệp để dấu thập phân không phụ thuộc ngôn ngữ máy. Tệp không chứa buffer tọa độ, ảnh hay shader.
 
-Locale classic giữ dấu chấm thập phân; `max_digits10` giúp float ghi ra rồi đọc lại giữ được giá trị. Các cờ format cũng được đặt rõ để stream của bên gọi không vô tình chuyển số sang dạng khác.
+### 2. Nhận cấu hình cũ mà không đoán ý người ghi
 
-### Bước 2 — Đọc hết và kiểm hết trước khi áp dụng
+Bản 1 chỉ biết cắt nửa đám mây; bản 2 mới ghi thêm lát mỏng. Vừa đọc xong số phiên bản thì kiểm ngay có hỗ trợ không. Chỉ với bản 2 mới được lấy hai trường bổ sung:
 
-Loader giới hạn file 16 KiB, đọc magic/version, hai cấu hình, flags và các thông số hiển thị/đo rồi từ chối token dư:
+{/* snippet include/atom_config.hpp#atlas-versioned-cut */}
 
-```cpp title="include/atom_config.hpp — tạo một cấu hình đã kiểm"
-inline PlaygroundConfig readConfig(std::istream& source) {
-    std::string bytes;
-    for (char value; source.get(value);) {
-        if (bytes.size() >= 16384)
-            throw std::invalid_argument("Configuration exceeds the 16 KiB input budget");
-        bytes.push_back(value);
-    }
-    if (!source.eof())
-        throw std::runtime_error("Configuration input failed");
-    std::istringstream input(bytes);
-    input.imbue(std::locale::classic());
-    std::string magic;
-    if (!(input >> magic) || magic != "ATOMIC_PLAYGROUND" || readUnsigned(input) != 1)
-        throw std::invalid_argument("Unsupported Atomic Playground configuration");
-    PlaygroundConfig config;
-    config.primary = readSamplingConfig(input);
-    config.secondary = readSamplingConfig(input);
-    const auto mode = readUnsigned(input);
-    const auto comparison = readUnsigned(input), autoFit = readUnsigned(input);
-    const auto debug = readUnsigned(input), clip = readUnsigned(input), boost = readUnsigned(input);
-    if (comparison > 1 || autoFit > 1 || debug > 1 || clip > 1 || boost > 1)
-        throw std::invalid_argument("Invalid configuration mode/boolean fields");
-    config.mode = static_cast<SamplingMode>(mode);
-    config.comparison = comparison != 0;
-    config.autoFit = autoFit != 0;
-    config.debug = debug != 0;
-    config.clipEnabled = clip != 0;
-    config.densityBoost = boost != 0;
-    if (!(input >> config.clipAxis >> config.clipOffset >> config.probeCenter.x >> config.probeCenter.y >> config.probeCenter.z >> config.probeRadius >> config.palette >> config.exposure >> config.opacity >> config.pointSize))
-        throw std::invalid_argument("Incomplete display/probe configuration");
-    std::string trailing;
-    if (input >> trailing)
-        throw std::invalid_argument("Configuration has trailing tokens");
-    config.validate();
-    return config;
-}
+```cpp title="include/atom_config.hpp — Đọc đúng phần mở rộng của bản 2"
+const auto slice = readUnsigned(input);
+if (slice > 1 || !(input >> config.sliceHalfWidth))
+    throw std::invalid_argument("Invalid slice configuration");
+config.thinSlice = slice != 0;
 ```
 
-`readUnsigned` dùng `from_chars` cho token số nguyên; nó từ chối dấu âm, tràn và phần đuôi không hợp lệ. Không chỉ đọc trực tiếp vào uint rồi hy vọng −1 sẽ bị từ chối: formatted extraction có thể chấp nhận dấu trừ rồi chuyển thành một giá trị unsigned.
+Sau khi đọc hết, `validate()` kiểm độ dày hữu hạn, nằm trong giới hạn cho phép. Từ chối token lạ ở cuối, tệp thiếu giá trị, seed âm hay tệp dài hơn 16 KiB. Đọc vào một `PlaygroundConfig` tạm; chỉ gán vào ứng dụng **sau** khi toàn bộ tệp hợp lệ. Như vậy tệp hỏng ở dòng cuối không thể đổi mất orbital đang xem.
 
-`config.validate` cuối kiểm cả những trường đọc đúng cú pháp nhưng không hợp nghĩa: count vượt giới hạn, radius NaN, trục clip sai, opacity ngoài miền. Tạo đủ biến tạm trước giúp config đang dùng không bị sửa một nửa.
+### Áp dụng vào bản của bạn
 
-### Bước 3 — Nối Save/Load vào action của ứng dụng
+Trong xử lý phím, `F6` lưu `atomic-playground.cfg` vào thư mục hiện hành; `F7` đọc lại tệp đó. Tham số `--load` giúp mở tệp đã đặt tên riêng. Reset bằng `R` không phải gieo một seed mới: nó dựng lại với seed đã chọn, đưa camera và tâm đầu dò về vị trí ban đầu.
 
-Mở `include/atom_events.hpp`, trong chuỗi xử lý `Application::command`. Save/Load là hai nhánh được thêm ở checkpoint 10; đoạn sau nằm **trong** hàm ấy, không phải một chương trình độc lập:
+<CourseWorkFile project="45" step={10} path="include/atom_config.hpp" />
 
-```cpp title="include/atom_events.hpp — nhánh Save/Load trong Application::command"
-} else if (action == Action::save) {
-    std::ofstream output("atomic-playground.cfg");
-    if (!output)
-        throw std::runtime_error("Could not open configuration output");
-    writeConfig(output, config_);
-    message_ = "SAVED PARAMETERS / NO POSITION DATA";
-} else if (action == Action::load) {
-    std::ifstream input("atomic-playground.cfg");
-    if (!input)
-        throw std::runtime_error("Could not open atomic-playground.cfg");
-    const auto candidate = readConfig(input);
-    pointer_.release();
-    config_ = candidate;
-    selected_ = 0;
-    ++probeRevision_;
-    refresh();
-    message_ = "CONFIG VALIDATED / LAST-GOOD UNTIL READY";
+<CourseWorkFile project="45" step={10} path="include/atom_events.hpp" />
+
+<CourseWorkFile project="45" step={10} path="include/atom_options.hpp" />
+
+## Ghép các phần lại
+
+```powershell
+cmake --build build-work --config Release --target project_45_work --parallel 1
+.\build-work\Release\project_45_work.exe --orbital 2s --seed 12345 --section z --face
 ```
 
-File `atomic-playground.cfg` nằm trong working directory của lần chạy. F6 ghi tham số hiện tại; F7 đọc file đó. Khi load thành công, `refresh` chỉ gửi yêu cầu candidate; nó không đổi nhãn của active cloud thành cấu hình mới trước khi job ready.
+Bấm `F6` khi bạn đã chọn xong, ghi lại seed và số trong đầu dò rồi thoát. **Vẫn ở thư mục vừa chạy**, mở tệp vừa lưu:
 
-Nếu đọc file lỗi, exception đi tới phần báo lỗi chung của action, cloud tốt vẫn tồn tại. Không xóa active ở đầu nhánh Load để “chuẩn bị chỗ”.
-
-### Bước 4 — Reset giữ điều kiện, không gieo seed mới
-
-Nhánh Reset cũng nằm trong `Application::command`:
-
-```cpp title="include/atom_events.hpp — reset tái lập điều kiện hiện tại"
-pointer_.release();
-config_.probeCenter = {};
-++probeRevision_;
-resetCamera();
-refresh();
+```powershell
+.\build-work\Release\project_45_work.exe --load atomic-playground.cfg --face
 ```
 
-Reset giải phóng drag, đưa probe về gốc, reset camera rồi tạo lại cùng mô hình/bảng/seed. Chọn seed mới là một action riêng. Đừng gọi thời gian hệ thống trong reset rồi vẫn ghi “tái lập” trên UI.
+Trước khi so số, chờ đám mây và đầu dò mới hoàn tất. Nếu muốn giữ một thí nghiệm khác, sao chép tệp sang tên riêng trước khi lưu lần tiếp theo; `F6` ghi lại cùng tên mặc định.
 
-## Chạy checkpoint và đọc kết quả
+## Thử làm sai để hiểu đúng
 
-Chạy checkpoint 10 từ một working directory bạn biết. Chọn hai orbital, seed/N và một vùng đo; F6 lưu. Đổi chúng rồi F7 load. So tham số và một vài sample ID sau khi candidate ready; không chỉ nhìn ảnh có vẻ giống.
+### Thí nghiệm 1 — Một tệp sai ở dòng cuối
 
-Kiểm file là vài dòng tham số, không có một triệu record. Rồi thử R hai lần với cùng cấu hình: ID được đối chiếu và kết quả thống kê phải trở lại cùng trạng thái trong giới hạn float đã ghi.
+Sao chép tệp hợp lệ để giữ bản gốc, thêm chữ `thua` vào cuối tệp thử rồi dùng `--load` tên tệp đó. Nó phải báo lỗi thay vì lặng lẽ chấp nhận phần đầu. Trong cửa sổ đang mở, `F7` với tệp mặc định hỏng cũng không được thay hình đang xem.
 
-## Thử tạo lỗi
+### Thí nghiệm 2 — Reset khác với đổi seed
 
-### Thí nghiệm 1 — File đúng nửa đầu, sai nửa sau
+Với quả cầu đo ở gốc, ghi `seed` và số mẫu nằm trong quả cầu. `R` phải trả lại cùng phép lấy mẫu; `S` chủ động đổi seed nên con số có thể xê dịch. Cả hai đám mây vẫn có thể đúng. So **số đếm và điều kiện** chứ không đòi mọi pixel khớp.
 
-Sao chép config, sửa palette thành một giá trị ngoài miền hoặc bỏ dòng cuối. Load phải từ chối toàn bộ; không được áp dụng orbital mới nhưng để nửa style cũ. Kiểm nhãn/counters last-good vẫn đúng.
+## Tự kiểm tra kết quả
 
-### Thí nghiệm 2 — Token đáng ngờ
+- Lưu rồi mở lại phục hồi đúng orbital, seed, N, vùng đo và kiểu cắt kể cả độ dày.
+- Cấu hình bản 1 không tự bật lát mỏng; bản 2 thiếu trường mới bị từ chối.
+- Lỗi khi đọc không làm mất đám mây đang xem. Bạn biết tệp nào được ghi và biết camera không được lưu như một bức ảnh.
 
-Trong bản sao config, thử seed=−1, count quá lớn, version lạ và token dư ở cuối. Mỗi trường hợp cần một lỗi hữu hạn, không bắt đầu cấp phát GPU. Khôi phục file hợp lệ rồi load lại để chắc ứng dụng còn phục hồi được.
+## Bài tập mở rộng
 
-## Kiểm tra trước khi sang bài mới
+Gửi cho một bạn tệp cấu hình cùng một câu hỏi có thể kiểm lại, chẳng hạn «cắt qua tâm có đổi tỷ lệ trong quả cầu bán kính $2a_0$ không?». Họ phải trả lời được bằng số, không cần ảnh màn hình của bạn.
 
-- Save chỉ ghi tham số nhỏ, có magic/version và float round-trip.
-- Loader giới hạn kích thước, từ chối âm/tràn/NaN/token dư và config ngoài miền.
-- Parse/validate xong mới áp dụng và request candidate; lỗi giữ active lẫn nhãn.
-- Cùng điều kiện/seed/ID được tái lập; Reset không tự đổi seed.
-- Working directory và file được ghi rõ; không nhầm config với screenshot hay archive vị trí.
-- Nạp file khi có job khác không xếp vô hạn candidate hoặc vượt budget.
-
-## Thử đi thêm một bước
-
-Gửi một config cùng ba dòng ghi lại môi trường, commit source và giới hạn float cho người khác. Họ có thể dựng lại hình và phép đo mà không cần bạn chỉ bằng chuột không? Nếu chưa, bổ sung điều kiện còn thiếu vào tài liệu, không nhét cả cloud vào config ngay.
-
-Bài cuối [ghép sản phẩm, kiểm mốc triệu mẫu và đo chi phí từng phần](/projects/atomic-playground/11-hoan-thien-atomic-playground). Cấu hình bạn vừa lưu sẽ là một phần của hồ sơ kiểm chứng.
+Tiếp theo: [Chạy và kiểm toàn bộ chương trình từ bản của bạn](/projects/atomic-playground/11-hoan-thien-atomic-playground)

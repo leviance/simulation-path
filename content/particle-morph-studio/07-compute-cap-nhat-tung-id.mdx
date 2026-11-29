@@ -1,32 +1,31 @@
 import { InteractiveLab } from "@/components/labs/interactive-lab";
+import { CourseWorkFile } from "@/components/voxel-work-file";
 
-# Cho compute shader cập nhật từng ID
+# Giao mỗi hạt cho một lượt chạy của compute shader
 
-Thời gian gợi ý: đọc 20 phút, viết 30 phút, kiểm 15 phút.
+Thời gian gợi ý: 80 phút để đọc, thực hành và thử lại.
 
-## Ta cần giải quyết điều gì?
+## Vấn đề cần giải quyết
 
-Source, target, path và hai mapping đã ở GPU, renderer cũng đọc CURRENT từ SSBO. Phần còn chạy trên CPU là vòng lặp tính vị trí. Ta sẽ thay vòng lặp ấy bằng compute dispatch, không thay công thức rồi chỉ so hình bằng mắt.
-
-Mỗi invocation phụ trách một ID. Dữ liệu đầu vào đều chỉ đọc; CURRENT của ID nào chỉ do invocation đó ghi. Vì các hạt không tương tác vật lý, không cần một hàng rào đồng bộ giữa từng cặp hạt.
+Kéo đến mốc giữa ở hai bài liên tiếp: hình đáng lẽ không đổi, nhưng người tính vị trí phải đổi. Ở mốc này CPU chỉ gửi tham số t, kiểu ghép và kiểu đường đi. GPU tự đọc hai bộ điểm; không có chuyến đi vòng từ card về CPU để cập nhật từng hạt.
 
 ## Hiểu ý tưởng trước khi viết code
 
-Với local size 256, số workgroup theo X là `ceil(N/256)`. N=257 cần hai group, tức 512 invocation. 255 invocation cuối không có record hợp lệ và phải thoát trước mọi truy cập.
+Mỗi lượt chạy shader biết chỉ số của chính nó qua `gl_GlobalInvocationID.x`. Một nhóm có 256 lượt. Với 257 hạt phải gọi hai nhóm: 512 lượt bắt đầu, ID 0 đến 256 ghi kết quả, 255 lượt còn lại phải dừng **trước lần truy cập mảng đầu tiên**. Phép chia nguyên `(N + 255) / 256` làm tròn lên mà không cần chuyển sang số thực.
 
-Sau dispatch, consumer là **vertex shader đọc storage buffer**. Vì thế barrier phải công bố các lần ghi SSBO cho lượt đọc ấy. “Cứ barrier tất cả cho chắc” có thể che việc chưa hiểu consumer; “cùng buffer nên chắc chắn thấy ngay” lại thiếu đồng bộ.
+Canvas ở đây chỉ minh họa cách chia nhóm. Nhãn số nhóm, dù đúng, không biến trình duyệt thành bằng chứng máy đã chạy compute OpenGL.
 
 <InteractiveLab demo="particle-morph-studio" mode="compute" />
 
-Đặt N Canvas thành 257 rồi Áp dụng để đọc sơ đồ lane. Đây là phép minh họa ID bằng CPU; nó không chạy compute trong trình duyệt và không thay phép kiểm GPU native.
+## Viết code từng bước
 
-## Bắt tay xây dựng
+### 1. Khai báo bên đọc và bên ghi
 
-### 1. Khai báo giao diện giống C++
+Chép đúng số binding của bài 6. Source, target, paths và hai cột tương ứng chỉ đọc; current chỉ ghi ở lượt cập nhật. Cùng ID không có nghĩa hai lượt được ghi vị trí của cùng một hạt.
 
-Mở `shaders/morph_update.comp`:
+{/* snippet shaders/morph_update.comp#compute-bindings */}
 
-```glsl title="shaders/morph_update.comp — năm storage buffer"
+```glsl title="shaders/morph_update.comp — Khai báo bên đọc và bên ghi"
 layout(local_size_x = 256) in;
 layout(std430, binding = 0) readonly buffer Source { vec4 source[]; };
 layout(std430, binding = 1) readonly buffer Target { vec4 target[]; };
@@ -35,11 +34,13 @@ layout(std430, binding = 3) readonly buffer Paths { vec4 paths[]; };
 layout(std430, binding = 4) readonly buffer Correspondence { uvec2 mapping[]; };
 ```
 
-`GpuParticles::bind` gắn đúng các buffer của ACTIVE vào binding 0–4. Không lấy một source của candidate đang tải dở để ghép với target của ACTIVE.
+### 2. Chặn phần dư trước khi tìm đích
 
-### 2. Ghi guard trước khi chọn đích
+Kiểm ID, đọc cột ngẫu nhiên hoặc cột không gian, rồi mới lấy tọa độ. Hàm tính phải giữ đúng endpoint như bản CPU. Ghi ID nguồn vào current.w cùng kết quả, kể cả khi đích nằm ở một ID khác.
 
-```glsl title="shaders/morph_update.comp — xác định ID và target ID"
+{/* snippet shaders/morph_update.comp#guard-and-pair */}
+
+```glsl title="shaders/morph_update.comp — Chặn phần dư trước khi tìm đích"
 uint id = gl_GlobalInvocationID.x;
 if (id >= particleCount) return;
 uint targetId = mapping[id].x;
@@ -48,44 +49,51 @@ vec3 a = source[id].xyz;
 vec3 b = target[targetId].xyz;
 ```
 
-Sau đó shader clamp t, chép trực tiếp a/b tại hai đầu; ở giữa nó tính smoothstep, lerp và offset giống C++. Với Flow, shader dùng cùng integer hash và flowPhase/flowOffset đã giải thích ở Bài 5, không nhận vị trí Flow tính sẵn từ CPU. `current[id].w` ghi `float(id)` để job kiểm biết từng slot đã được xử lý. Miền N tối đa 5.000.000 nhỏ hơn `2²⁴`, nên các ID này biểu diễn chính xác trong float32.
+### 3. Đưa kết quả đến lượt vẽ tiếp theo
 
-### 3. Dispatch rồi công bố cho lượt vẽ
+C++ dispatch đúng số nhóm và đặt memory barrier dành cho lượt đọc SSBO kế tiếp. Đây không phải lệnh kéo toàn bộ kết quả về CPU. Khi chỉ xoay camera trong lúc t đứng yên, không có lý do tính lại quỹ đạo của một triệu hạt.
 
-Trong `GpuParticles::update`, các uniform count/time/mode đã được đặt trước:
+{/* snippet include/morph_gpu.hpp#dispatch-and-publish */}
 
-```cpp title="include/morph_gpu.hpp — compute tới vertex shader"
+```cpp title="include/morph_gpu.hpp — Đưa kết quả đến lượt vẽ tiếp theo"
 gl_.DispatchCompute((data_->settings.count + 255U) / 256U, 1, 1);
+// The next consumer is the vertex shader reading SSBOs, not a vertex attribute fetch.
 gl_.MemoryBarrier(GL_SHADER_STORAGE_BARRIER_BIT);
 ```
 
-`App::draw` chọn nhánh compute từ checkpoint 7. Nó chỉ cập nhật khi time, mode hoặc ACTIVE đổi; camera không khiến CPU rải mẫu lại. Khi Pause và không đổi dữ liệu, số UPDATED THIS FRAME bằng 0, trong khi DRAW vẫn bằng N.
+### Áp dụng vào mã của bạn
 
-Canary được đặt ngay sau CURRENT[N−1]. Các invocation dư không được sửa nó. Canary giúp bắt lần ghi vượt cuối gần nhất, nhưng không thay việc kiểm mapping hoặc mọi truy cập bộ nhớ có thể sai.
+Viết compute shader trước, truyền tham số rồi dispatch; chỉ sau barrier mới dùng dữ liệu cho draw. Phần kiểm có đường đọc riêng, không chép readback vào nhánh vẽ bình thường.
 
-## Chạy thử và quan sát
+<CourseWorkFile project="42" step={7} path="include/morph_app.hpp" />
 
-Build `project_42_checkpoint_7` rồi chạy phép kiểm hữu hạn:
+<CourseWorkFile project="42" step={7} path="include/morph_gpu.hpp" />
+
+<CourseWorkFile project="42" step={7} path="include/morph_panel.hpp" />
+
+<CourseWorkFile project="42" step={7} path="include/morph_verify.hpp" />
+
+<CourseWorkFile project="42" step={7} path="shaders/morph_update.comp" />
+
+## Ghép các phần lại
+
+Ban đầu dùng N=257. Chuyển qua một cỡ khác, Apply, chờ ACTIVE nhận đúng N rồi kiểm tra số DRAW. Home và End phải tiếp tục cho hai mô hình như trước; việc chuyển từ CPU sang GPU không được thay seed hoặc quy tắc ghép.
 
 ```powershell
-.\build\Debug\project_42_checkpoint_7.exe --hidden --verify --count 65535
+cmake --build build-work --config Release --target project_42_work --parallel 1
+.\build-work\Release\project_42_work.exe --source shell --target kestrel --count 257 --t 0.5
 ```
 
-Mốc 7 còn giới hạn N ở 65.536. `--verify` kiểm 48 tổ hợp gồm hai mapping, hai easing, ba path và bốn t. Nó so **từng record** với CPU, kiểm ID, chép chính xác endpoints và canary. Readback chỉ thuộc job kiểm riêng, không đặt trong vòng draw thông thường.
+## Thử làm sai để hiểu đúng
 
-OpenGL chạy bất đồng bộ. Job kiểm dùng fence có deadline, rồi đọc theo batch tối đa 16.384 record. GPU timeout, NaN, ID sai hoặc canary đổi đều không được in PASS. Một ảnh đẹp chỉ kiểm được phần trình bày, không chứng minh toàn N record.
+Thay phép làm tròn lên bằng chia nguyên N/256 trong bản thực hành, nhưng giữ nguyên guard. Dự đoán kết quả cho 256 và 257 trước khi thử. Trường hợp 256 tình cờ được phủ kín, còn 257 bỏ quên hạt cuối. Khôi phục trước khi tăng N.
 
-## Thử tạo lỗi
+## Tự kiểm tra kết quả
 
-Trong bản nhỏ, bỏ `if (id >= particleCount) return` và chạy N lẻ có canary. Đừng thử lỗi này với N lớn trong phiên làm việc đang dùng. Sau đó khôi phục guard, cố ý lấy `mapping[id].x` ở cả hai mode: endpoints vẫn nhận được bộ target, nhưng kiểm theo từng ID của spatial sẽ trượt.
+Đọc một ID từ đầu tới cuối trong shader, giải thích vì sao không ghi nhầm target ID vào current.w. N lẻ được phủ đủ; nút ở Canvas không được dùng thay cho việc chạy bản C++.
 
-## Checklist hoàn thành
+## Bài tập mở rộng
 
-- CPU không tính rồi upload toàn bộ CURRENT mỗi frame trong nhánh checkpoint 7.
-- Mỗi invocation hợp lệ ghi đúng CURRENT[id]; phần dư không chạm canary.
-- Barrier đúng loại consumer; renderer đọc cùng SSBO vừa được cập nhật.
-- Kiểm đủ record cho N nhỏ/lẻ và cả hai mapping; không lấy vài probe thay toàn-state verification.
+Tính số lượt dư cho 255, 256 và 513 hạt. Chọn một số mà lỗi chia thiếu nhóm lộ ngay, và một số khiến lỗi bị che mất.
 
-## Hướng mở rộng
-
-Nếu chuyển renderer sang đọc CURRENT như vertex attributes thay vì SSBO, loại barrier cần đổi thế nào? Tra consumer cụ thể thay vì chỉ đổi tên hàm draw. Tiếp theo: [chia preparation thành batch và hủy an toàn](/projects/particle-morph-studio/08-chuan-bi-theo-batch-va-huy).
+Bài tiếp theo: [Dựng một cặp hình mới mà không làm đứng cửa sổ](/projects/particle-morph-studio/08-chuan-bi-theo-batch-va-huy).

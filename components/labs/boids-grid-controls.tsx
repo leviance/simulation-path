@@ -1,3 +1,4 @@
+import { LabControls } from "@/components/labs/lab-controls";
 import type { BoidsParams } from "@/lib/labs/boids";
 import type { GridScene } from "@/lib/labs/boids-grid-scene";
 import type { FlockLayout, GridMethod } from "@/lib/labs/boids-grid-step";
@@ -29,7 +30,7 @@ export function BoidsGridControls({
 }) {
   const busy = !!scene.job || !!scene.benchmark?.active || !!scene.validation?.active;
   return (
-    <div className="lab-controls">
+    <LabControls>
       <button type="button" onClick={commands.toggle} disabled={reduced}>
         {scene.paused ? "Chạy mô phỏng" : "Tạm dừng"}
       </button>
@@ -171,6 +172,6 @@ export function BoidsGridControls({
           </button>
         </>
       )}
-    </div>
+    </LabControls>
   );
 }

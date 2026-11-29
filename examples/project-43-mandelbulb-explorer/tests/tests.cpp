@@ -1,6 +1,7 @@
 #define LAB_CHECKPOINT 9
 #include "bulb_camera.hpp"
 #include "bulb_jobs.hpp"
+#include "bulb_landmark.hpp"
 #include "bulb_reference.hpp"
 #include "bulb_trace.hpp"
 #include <cstdlib>
@@ -128,9 +129,60 @@ void jobFixtures() {
     check(plan.next()->preview, "Pause must not lock camera previews");
     plan.cancel();
     check(plan.active()->generation == active && !plan.next(), "Cancel preserves last-good and stops new work");
+    // Nếu một tile của ảnh cũ về sau preview mới, số liệu của ảnh mới không được nhảy.
+    plan.pause(false);
+    plan.request(s, c);
+    const auto previous = plan.requested();
+    plan.accept(previous, *plan.next(), {8160});
+    const auto lateTile = *plan.next();
+    plan.request(s, c);
+    const auto nextView = plan.requested();
+    plan.accept(nextView, *plan.next(), {8160});
+    Counters tileWork;
+    tileWork.samples = static_cast<std::uint64_t>(lateTile.width) * lateTile.height;
+    tileWork.steps = tileWork.samples * 2;
+    tileWork.iterations = tileWork.samples * 7;
+    plan.accept(previous, lateTile, tileWork);
+    check(plan.finalCounters().samples == 0 && plan.finalCounters().iterations == 0, "A late GPU tile entered current work totals");
+    plan.accept(nextView, *plan.next(), tileWork);
+    check(plan.finalCounters().samples == tileWork.samples && plan.finalCounters().steps == tileWork.steps && plan.finalCounters().iterations == tileWork.iterations, "Current tile must add only its own work");
     check(batchBound(previewSettings(s), 8160, false) <= maximumBatchWork, "Preview work is bounded");
     check(batchBound(s, 512, true) <= maximumBatchWork, "Full tile work is bounded");
     near(static_cast<double>(bufferBytes(960, 540)), 24883248, 0);
+}
+
+void landmarkFixtures() {
+    const Settings settings;
+    const Camera overview;
+    const auto picked = pickLandmark(overview, settings, 0.56, 0.41);
+    check(picked.has_value(), "The field guide must lead to a real surface");
+    const Vec3 direction = overview.ray(0.56 * imageWidth, 0.41 * imageHeight, imageWidth, imageHeight);
+    const auto reference = referenceRay(overview.eye(), direction, settings, 0.00025);
+    check(reference.hit, "The slow scanner must find the landmark independently");
+    near(length(picked->point - (overview.eye() + direction * reference.t)), 0, 0.006);
+    const Camera aimed = focusLandmark(overview, *picked);
+    near(length(aimed.eye() - overview.eye()), 0.0, 1e-12);
+    near(length(aimed.forward() - direction), 0.0, 1e-12);
+
+    const Camera ridge = expeditionCamera(ExpeditionStop::ridge, settings);
+    Camera fold = expeditionCamera(ExpeditionStop::fold, settings);
+    near(length(ridge.target - picked->point), 0, 1e-12);
+    near(length(fold.target - picked->point), 0, 1e-12);
+    near(ridge.distance, 0.96, 1e-12);
+    near(fold.distance, 0.36, 1e-12);
+    check(evaluate(fold.eye(), settings).state == OrbitState::escaped, "The macro stop must look into the fold from outside");
+    fold.orbit(13, 7);
+    fold.dolly(1);
+    near(length(fold.target - picked->point), 0, 1e-12);
+    near(dot(fold.forward(), unit(picked->point - fold.eye())), 1, 1e-12);
+    check(!pickLandmark(overview, settings, 0, 0), "A background ray must not invent a focus");
+    check(!pickLandmark(overview, settings, 0.5, 1.2), "Letterbox clicks never become geometry");
+    check(!pickLandmark(overview, settings, std::numeric_limits<double>::quiet_NaN(), 0.5), "Invalid pointer rejected");
+    Camera inside = overview;
+    inside.distance = 0.1;
+    check(!pickLandmark(inside, settings, 0.5, 0.5), "A camera inside the set must not fake a pivot");
+    std::cout << "LANDMARK PASS picked=" << picked->point.x << ',' << picked->point.y << ',' << picked->point.z
+              << " eyeUnchanged=1 ridgeRange=0.96 foldRange=0.36 missRejected=1\n";
 }
 } // namespace
 
@@ -140,6 +192,7 @@ int main() {
         orbitFixtures();
         rayFixtures();
         cameraFixtures();
+        landmarkFixtures();
         jobFixtures();
         std::cout << "P43 CORE PASS\n";
     } catch (const std::exception& error) {

@@ -1,0 +1,105 @@
+import { CourseWorkFile } from "@/components/voxel-work-file";
+import { InteractiveLab } from "@/components/labs/interactive-lab";
+
+# Đặt con tàu lên sân khấu
+
+## Vấn đề cần giải quyết
+
+Ở Project 34, bạn có thể lật qua lại giữa CPU và GPU mà vẫn nhìn đúng chiếc tàu đang xoay. Giờ ta cần đặt nó xuống đất. Mở starter của Project 35: đã có cửa sổ và sàn, nhưng chưa có tàu. Đừng viết thêm một OBJ. Thứ đáng làm ở bước này là tìm xem **chỗ nào của chiếc tàu phải chạm mặt bệ**.
+
+## Hiểu ý tưởng trước khi viết code
+
+Đặt trục Y hướng lên, lấy mặt sàn làm `y = 0`. Tọa độ trong OBJ mô tả các đỉnh so với nhau, chưa nói chiếc tàu ở đâu trên sân khấu. Ta thu phóng đồng đều để tàu dài 3,2 đơn vị, đặt phần thấp nhất về 0, sau đó mới đưa nó lên mặt bệ cao 0,14. Nếu đặt *tâm* tàu tại 0,14, một phần thân sẽ chìm xuống. Tọa độ và màu theo mặt đều lấy từ cùng file của Project 34; cái tên `low-poly-rocket.obj` là tên tài nguyên dùng lại, không phải một mô hình khác.
+
+<InteractiveLab demo="shader-hot-reload" mode="stage-ship" />
+
+## Viết code từng bước
+
+### Bước 1. Đọc hình và giữ màu các mặt
+
+Mở ZIP, tìm `assets/low-poly-rocket.obj`. Dòng `v` là một đỉnh; dòng `f` ghép các đỉnh thành mặt. Loader đã có từ bài trước. Phần bạn thêm là chuyển kết quả của loader sang đỉnh vẽ sân khấu. Đừng bỏ chỉ số mặt nguồn: nhờ nó mà kính buồng lái không bị tô giống vỏ tàu.
+
+{/* snippet include/stage_mesh.hpp#ship-mesh */}
+
+```cpp title="include/stage_mesh.hpp — Đọc hình và giữ màu các mặt"
+const obj21::Vec3 origin{(minimum.x + maximum.x) * 0.5, minimum.y, (minimum.z + maximum.z) * 0.5};
+const double factor = shipLength / length;
+TriangleList vertices;
+for (const auto& triangle : mesh.triangles) {
+    const auto a = mesh.positions[triangle.indices[0]];
+    const auto b = mesh.positions[triangle.indices[1]];
+    const auto c = mesh.positions[triangle.indices[2]];
+    const auto n = obj21::normalized(obj21::cross(b - a, c - a));
+    if (!n)
+        throw std::runtime_error("Degenerate triangle in ship");
+    if (triangle.sourceFace >= faceColors.size() || !faceColors[triangle.sourceFace]) {
+        throw std::runtime_error("Missing ship face color");
+    }
+    const auto& tint = *faceColors[triangle.sourceFace];
+    for (const auto index : triangle.indices) {
+        const auto p = (mesh.positions[index] - origin) * factor;
+        vertices.push_back({{float(p.x), float(p.y), float(p.z)}, {float(n->x), float(n->y), float(n->z)}, {tint[0], tint[1], tint[2]}});
+    }
+}
+return vertices;
+```
+
+<CourseWorkFile project="35" step={1} path="include/stage_mesh.hpp" />
+
+### Bước 2. Kê đúng đáy tàu
+
+Tại chỗ dựng `model`, cộng chiều cao mặt bệ với độ nâng. Ban đầu độ nâng bằng 0. Hãy để tỉ lệ ở ba trục bằng nhau: hạ riêng trục Y có thể làm tàu trông như đã đứng đúng chỗ nhưng buồng lái bị bẹp.
+
+{/* snippet include/shadow_stage.hpp#ship-placement */}
+
+```cpp title="include/shadow_stage.hpp — Kê đúng đáy tàu"
+inline Mat4 shipModel(const StageState& state) {
+    // Khi nạp OBJ, đáy tàu đã được đưa về y=0. Chỉ tịnh tiến, không kéo giãn hình.
+    return translateScale({0, padHeight + state.lift, 0}, {1, 1, 1});
+}
+```
+
+### Bước 3. Đưa các bộ phận vào lượt vẽ
+
+Gửi ma trận model của từng vật rồi vẽ đúng dải đỉnh. Sàn, bệ và tàu có tọa độ riêng nhưng cùng dùng một camera. Bóng chưa xuất hiện ở checkpoint này; đừng vẽ một vệt đen để bù vào.
+
+{/* snippet include/stage_drawing.hpp#draw-pieces */}
+
+```cpp title="include/stage_drawing.hpp — Đưa các bộ phận vào lượt vẽ"
+for (const Piece& part : parts) {
+    gl.UniformMatrix4fv(u.model, 1, GL_FALSE, part.model.m.data());
+    gl.Uniform3f(u.color, part.tint.x, part.tint.y, part.tint.z);
+    gl.Uniform1i(u.material, part.material);
+    gl.DrawArrays(GL_TRIANGLES, part.geometry.first, part.geometry.count);
+}
+```
+
+<CourseWorkFile project="35" step={1} path="include/stage_drawing.hpp" />
+
+<CourseWorkFile project="35" step={1} path="include/shadow_stage.hpp" />
+
+## Ghép các phần lại
+
+Mở ZIP tại thư mục chứa `CMakeLists.txt`. Cấu hình bên dưới tạo `work/` từ starter lần đầu; chính `work/` là nơi bạn sửa, không phải `final/`. Mở các tệp hoàn chỉnh bên dưới để nối loader, model và lệnh draw trước khi chạy.
+
+```sh title="Terminal — chạy mã của bạn trong work/"
+cmake -S . -B build-work -DCOURSE_WORKBOOK=ON
+cmake --build build-work --config Release --target project_35_work --parallel 1
+.\build-work\Release\project_35_work.exe
+```
+
+Các lệnh trên dành cho Visual Studio trên Windows. Với Ninja trên Linux/macOS, thêm `-DCMAKE_BUILD_TYPE=Release` khi cấu hình và chạy `./build-work/project_35_work`. Các bài sau tiếp tục dùng thư mục build này; không xóa bài đã viết.
+
+## Thử làm sai để hiểu đúng
+
+Tạm bỏ phần cộng chiều cao của bệ, rồi nhìn ngang thân tàu. Phần tiếp đất lún xuống trong khi mũi và kính vẫn có vẻ đúng. Khôi phục phép cộng: riêng bệ kê sai đã cho một hình sai, dù shader chưa hề tính bóng.
+
+## Tự kiểm tra kết quả
+
+Từ góc chéo thấy mũi nhọn, hai cánh xuôi về sau và buồng lái nhô lên. Tàu đặt trên bệ, không chôn trong sàn. Đổi góc nhìn vẫn thấy cùng một thân tàu; không có bóng ở mốc này là đúng.
+
+## Bài tập mở rộng
+
+Thử tăng chiều cao bệ 0,10 đơn vị. Trước khi chạy, chỉ ra hai nơi phải nhất quán để mặt bệ và đáy tàu vẫn chạm nhau.
+
+Tiếp theo: [Kéo đèn quanh tàu, nhấc tàu khỏi bệ](/projects/shader-hot-reload-lab/02-keo-den-va-nang-tau).

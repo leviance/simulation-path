@@ -174,7 +174,7 @@ inline void drawViewerHud(GlApi& gl, const ViewerScene& scene, RendererKind back
         std::snprintf(line, sizeof(line), "GPU TIME %s / FRAME CPU WALL %.3f MS / VSYNC %s", timerStatus, stats.frameMs, vsyncStatus);
     }
     overlayText(gl, 14, height - 33, line, height, ink);
-    overlayText(gl, 14, height - 15, "1 ROCKET 2 SPHERE 3 CUBE / V DRAG MODE / RIGHT PAN / W WIRE / H NORMAL / G GRID / N STEP / R RESET", height, ink);
+    overlayText(gl, 14, height - 15, "1 KESTREL 2 SPHERE 3 CUBE / V DRAG MODE / RIGHT PAN / W WIRE / H NORMAL / G GRID / N STEP / R RESET", height, ink);
     gl.Disable(GL_SCISSOR_TEST);
 }
 } // namespace lab

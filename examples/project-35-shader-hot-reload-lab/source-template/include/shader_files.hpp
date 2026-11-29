@@ -39,11 +39,12 @@ inline bool readTextFile(const std::filesystem::path& path, std::string& result,
 
 inline bool readShaderFiles(const std::filesystem::path& directory, ShaderSources& result, std::string& diagnostics) {
     ShaderSources next{};
-    const auto vertex = directory / "room.vert";
-    const auto fragment = directory / "room.frag";
+    const auto vertex = directory / "stage.vert";
+    const auto fragment = directory / "stage.frag";
     next.vertexLabel = shaderPathText(vertex);
     next.fragmentLabel = shaderPathText(fragment);
-    if (!readTextFile(vertex, next.vertex, diagnostics) || !readTextFile(fragment, next.fragment, diagnostics)) return false;
+    if (!readTextFile(vertex, next.vertex, diagnostics) || !readTextFile(fragment, next.fragment, diagnostics))
+        return false;
     result = std::move(next);
     return true;
 }
@@ -91,7 +92,7 @@ inline ShaderFileStamp shaderFileStamp(const std::filesystem::path& path) {
 }
 
 inline ShaderFileStamps readShaderFileStamps(const std::filesystem::path& directory) {
-    return {shaderFileStamp(directory / "room.vert"), shaderFileStamp(directory / "room.frag")};
+    return {shaderFileStamp(directory / "stage.vert"), shaderFileStamp(directory / "stage.frag")};
 }
 
 struct ShaderWatchState {
@@ -117,6 +118,7 @@ inline bool updateShaderWatch(ShaderWatchState& state, const ShaderFileStamps& s
     state.pending = false;
     return true;
 }
+
 // [/snippet debounce]
 #endif
 } // namespace lab

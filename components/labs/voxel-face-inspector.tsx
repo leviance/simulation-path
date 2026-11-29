@@ -1,4 +1,5 @@
 "use client";
+import { LabControls } from "@/components/labs/lab-controls";
 import { useEffect, useId, useRef, useState } from "react";
 import { inspectQuad } from "@/lib/labs/voxel-face-inspector";
 import { defaultCamera, project } from "@/lib/labs/voxel-chunk/raster";
@@ -73,7 +74,7 @@ export function VoxelFaceInspector() {
   return (
     <section aria-label="Phòng thực hành từng mặt cube">
       <h3>Đọc một mặt: bốn đỉnh, hai tam giác</h3>
-      <div className="lab-controls">
+      <LabControls title="Kiểm tra một mặt khối">
         <label>
           Mặt đang xem{" "}
           <select
@@ -100,7 +101,7 @@ export function VoxelFaceInspector() {
         >
           Đặt lại mặt cube
         </button>
-      </div>
+      </LabControls>
       <canvas
         ref={canvas}
         style={{ width: "100%", height: 300 }}

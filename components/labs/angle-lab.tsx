@@ -1,5 +1,6 @@
 "use client";
 
+import { LabControls } from "@/components/labs/lab-controls";
 import {
   useEffect,
   useRef,
@@ -206,7 +207,7 @@ export default function AngleLab({ mode }: { mode?: InteractiveLabMode }) {
 
   return (
     <div className="lab-body">
-      <div className="lab-controls">
+      <LabControls>
         <label>
           Mốc góc
           <select
@@ -265,7 +266,7 @@ export default function AngleLab({ mode }: { mode?: InteractiveLabMode }) {
         )}
         {layers.animate && (paused || reducedMotion) && <button onClick={step}>Tiến 0,1 s</button>}
         <button onClick={reset}>Đặt lại</button>
-      </div>
+      </LabControls>
       {reducedMotion && layers.animate && (
         <p>Đã bật giảm chuyển động: mô phỏng không tự chạy; dùng Tiến 0,1 s.</p>
       )}

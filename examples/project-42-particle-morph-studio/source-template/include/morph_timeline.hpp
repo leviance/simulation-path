@@ -12,11 +12,16 @@ enum class Path { straight,
 enum class Matching { random,
                       spatial };
 
+inline constexpr Vec3 benchRight{-0.74, 0.0, -0.67};
+inline const Vec3 sourceStation = benchRight * -1.32;
+inline const Vec3 targetStation = benchRight * 1.32;
+
 inline Vec3 curveOffset(Vec3 source) {
     // A coherent sideways sweep: nearby source points receive nearby offsets, not random kicks.
     return {-0.28 * source.z, 0.35 + 0.08 * std::sin(1.5 * source.x), 0.28 * source.x};
 }
 
+// [snippet ease-phase]
 inline double eased(double t, Easing mode) {
     t = std::clamp(t, 0.0, 1.0);
 #if LAB_CHECKPOINT >= 5
@@ -27,6 +32,7 @@ inline double eased(double t, Easing mode) {
 #endif
     return t;
 }
+// [/snippet ease-phase]
 
 #if LAB_CHECKPOINT >= 5
 inline double flowRandom(std::uint32_t id, std::uint32_t salt) {
@@ -34,11 +40,14 @@ inline double flowRandom(std::uint32_t id, std::uint32_t salt) {
     return static_cast<double>(hashId(id ^ salt) >> 8U) / 16777216.0;
 }
 
-inline double flowPhase(double t, std::uint32_t id) {
-    const double skew = 2.0 * flowRandom(id, 0x68bc21ebU) - 1.0;
-    // Derivative is in [0.52, 1.48]: every particle keeps moving forward, at its own pace.
-    return t + 0.48 * skew * std::sin(std::numbers::pi_v<double> * t) / std::numbers::pi_v<double>;
+// [snippet flow-phase]
+inline double flowPhase(double t, std::uint32_t id, Vec3 source = {}) {
+    const double side = std::clamp(0.5 + 0.40 * (0.74 * source.x + 0.67 * source.z), 0.0, 1.0);
+    const double delay = 0.76 * (0.73 * side + 0.27 * flowRandom(id, 0x68bc21ebU));
+    // Các hạt cạnh nhau rời mặt theo một làn sóng, nhưng không cùng một nhịp.
+    return std::clamp((t - delay) / 0.24, 0.0, 1.0);
 }
+// [/snippet flow-phase]
 
 inline Vec3 flowJitter(std::uint32_t id) {
     // Use a ball, not a cube: the dispersing cloud must not acquire flat box-shaped sides.
@@ -49,40 +58,59 @@ inline Vec3 flowJitter(std::uint32_t id) {
     return Vec3{radial * std::cos(phi), z, radial * std::sin(phi)} * radius;
 }
 
-inline Vec3 flowOffset(Vec3 offset, double s, std::uint32_t id) {
-    const Vec3 drift = offset * 0.7 + flowJitter(id) * 0.65;
-    const double angle = 2.0 * std::numbers::pi_v<double> * s;
-    const Vec3 swirl{drift.x * std::cos(angle) - drift.z * std::sin(angle), drift.y, drift.x * std::sin(angle) + drift.z * std::cos(angle)};
+// [snippet flow-ribbon]
+inline Vec3 flowOffset(Vec3 source, Vec3 offset, double s, std::uint32_t id) {
+    const double angle = tau * (0.24 * source.x + 0.12 * source.z) + 2.7 * s
+                       + 0.42 * (2.0 * flowRandom(id, 0x243f6a88U) - 1.0);
+    const Vec3 bend{0.50 * std::sin(angle) + 0.30 * offset.x, 0.30 + 0.32 * std::cos(angle),
+                    0.56 * std::cos(angle) + 0.30 * offset.z};
+    const Vec3 swirl = bend + flowJitter(id) * 0.13;
     const double envelope = std::sin(std::numbers::pi_v<double> * s);
     // Squaring the envelope brings this displacement AND its velocity to zero at both ends.
     return swirl * (envelope * envelope);
 }
+// [/snippet flow-ribbon]
 #endif
 
-inline Vec3 morphPosition(Vec3 source, Vec3 target, Vec3 offset, double t, Easing easing, Path path, std::uint32_t id = 0) {
-    // Preserve exact endpoint records; sin(pi) is not exactly zero in floating-point.
+// [snippet mix-position]
+inline Vec3 morphPosition(Vec3 source, Vec3 target, Vec3 offset, double t, Easing easing, Path path, std::uint32_t id = 0, Vec3 origin = {}) {
+#if LAB_CHECKPOINT >= 1
+#if LAB_CHECKPOINT >= 5
+    if (path == Path::flow)
+        t = flowPhase(t, id, source - origin);
+#endif
+    // Copy endpoints exactly, even when an individual particle has already landed.
     if (t <= 0.0)
         return source;
     if (t >= 1.0)
         return target;
-#if LAB_CHECKPOINT >= 5
-    if (path == Path::flow)
-        t = flowPhase(t, id);
-#endif
     const double s = eased(t, easing);
     Vec3 point = source * (1.0 - s) + target * s;
 #if LAB_CHECKPOINT >= 5
     if (path == Path::arc)
         point = point + offset * std::sin(std::numbers::pi_v<double> * s);
     if (path == Path::flow)
-        point = point + flowOffset(offset, s, id);
+        point = point + flowOffset(source - origin, offset, s, id);
 #else
+    (void)origin;
     (void)offset;
     (void)path;
     (void)id;
 #endif
     return point;
+#else
+    // Starter: bề mặt đứng yên; bài đầu tiên sẽ cho hạt đi từ source đến target.
+    (void)target;
+    (void)origin;
+    (void)offset;
+    (void)t;
+    (void)easing;
+    (void)path;
+    (void)id;
+    return source;
+#endif
 }
+// [/snippet mix-position]
 
 class Timeline {
     public:
@@ -98,10 +126,12 @@ class Timeline {
             throw std::invalid_argument("Timeline dt must be finite and between 0 and 60 seconds");
         if (paused)
             return;
+        // [snippet model-clock]
         double direction = 1.0;
         if (reverse)
             direction = -1.0;
         const double next = time + direction * dt;
+        // [/snippet model-clock]
         if (loop) {
             if (next >= 0.0 && next <= duration)
                 time = next;

@@ -17,8 +17,8 @@ import {
   usePauseOnReducedMotion,
 } from "../lab-shared";
 import { FluidPainter } from "./draw";
-// Các panel tách thành chunk riêng; kernel số không nằm trong React state.
-const FluidControls = dynamic(() => import("./controls").then((module) => module.FluidControls));
+import { FluidControls } from "./controls";
+// Điều khiển chính xuất hiện cùng bể; bảng số vẫn có thể tải riêng.
 const FluidReadout = dynamic(() => import("./readout").then((module) => module.FluidReadout));
 
 export default function Workshop({
@@ -201,11 +201,7 @@ export default function Workshop({
 
   return (
     <div data-fluid-ready={ready}>
-      <fieldset
-        disabled={!ready}
-        style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}
-        aria-label="Điều khiển mô phỏng khói"
-      >
+      <fieldset disabled={!ready} className="lab-ready-gate" aria-label="Điều khiển mô phỏng khói">
         <FluidControls
           session={session}
           snapshot={snapshot}

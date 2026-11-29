@@ -7,8 +7,10 @@
 namespace morph {
 
 #if LAB_CHECKPOINT >= 10
+// [snippet scale-limits]
 constexpr std::uint32_t maximumCount = 5000000;
 constexpr std::uint32_t defaultCount = 1000003;
+// [/snippet scale-limits]
 #elif LAB_CHECKPOINT >= 8
 constexpr std::uint32_t maximumCount = 1000003;
 constexpr std::uint32_t defaultCount = 100003;
@@ -21,12 +23,8 @@ constexpr std::uint32_t defaultCount = 2048;
 #endif
 
 struct Settings {
-    Shape source{Shape::sphere};
-#if LAB_CHECKPOINT >= 4
-    Shape target{Shape::knot};
-#else
-    Shape target{Shape::torus};
-#endif
+    Shape source{Shape::shell};
+    Shape target{Shape::kestrel};
     std::uint32_t count{defaultCount};
     std::uint32_t seed{42};
 #if LAB_CHECKPOINT >= 2
@@ -40,7 +38,7 @@ struct Settings {
 inline void validateSettings(const Settings &settings) {
     if (settings.count == 0 || settings.count > maximumCount)
         throw std::invalid_argument("N is outside this checkpoint's declared range");
-    if (settings.source < Shape::sphere || settings.source > Shape::knot || settings.target < Shape::sphere || settings.target > Shape::knot)
+    if (settings.source < Shape::sphere || settings.source > Shape::kestrel || settings.target < Shape::sphere || settings.target > Shape::kestrel)
         throw std::invalid_argument("Unknown source or target shape");
     if (settings.sampling != Sampling::area && settings.sampling != Sampling::triangleBiased)
         throw std::invalid_argument("Unknown sampling mode");

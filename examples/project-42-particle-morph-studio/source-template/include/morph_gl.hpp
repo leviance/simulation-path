@@ -158,7 +158,7 @@ inline std::filesystem::path pathFromUtf8(std::string_view text) {
     return std::filesystem::path(encoded);
 }
 
-inline std::string readShader(const char *name) {
+inline std::string shaderText(const char *name) {
     std::filesystem::path path = std::filesystem::path(COURSE_SHADER_DIRECTORY) / name;
     if (!std::filesystem::is_regular_file(path)) {
         const char *base = SDL_GetBasePath();
@@ -177,6 +177,15 @@ inline std::string readShader(const char *name) {
     input.read(source.data(), static_cast<std::streamsize>(source.size()));
     if (!input)
         throw std::runtime_error("Could not read shader source");
+    return source;
+}
+
+inline std::string readShader(const char *name) {
+    auto source = shaderText(name);
+    constexpr std::string_view directive = R"(#include "release.glsl")";
+    const auto location = source.find(directive);
+    if (location != std::string::npos)
+        source.replace(location, directive.size(), shaderText("release.glsl"));
     return source;
 }
 

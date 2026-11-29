@@ -1,4 +1,5 @@
 "use client";
+import { LabControls } from "@/components/labs/lab-controls";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { defaultSettings, transmission, type Depth } from "@/lib/labs/xray-detector";
 import { setupCanvas, useCanvasSize } from "../lab-shared";
@@ -78,7 +79,7 @@ export function SpectrumInspector({ depth, weight }: { depth: Depth; weight: num
   return (
     <section aria-label="Phổ hai thành phần theo độ dày">
       <h3>Vì sao ảnh log không tăng tuyến tính?</h3>
-      <div className="lab-controls">
+      <LabControls title="Thử phổ năng lượng">
         <label>
           <input type="checkbox" checked={example} onChange={(e) => setExample(e.target.checked)} />{" "}
           Dùng ví dụ tauLow=1, tauHigh=0.2, w=0.6
@@ -104,7 +105,7 @@ export function SpectrumInspector({ depth, weight }: { depth: Depth; weight: num
         >
           Đặt lại ví dụ phổ
         </button>
-      </div>
+      </LabControls>
       <p>
         Tắt ô ví dụ để dùng tau của ray đang chọn. Đồ thị nhân chiều dài của mọi chord cùng một hệ
         số, không xoay vật thể hay sửa ảnh detector. Không áp dụng log floor này như một phép đo vật

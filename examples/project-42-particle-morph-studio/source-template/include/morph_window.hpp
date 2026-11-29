@@ -9,7 +9,7 @@ namespace morph {
 
 class NativeWindow {
     public:
-    explicit NativeWindow(bool hidden) {
+    explicit NativeWindow(bool hidden, bool beauty = false) {
         if (!SDL_Init(SDL_INIT_VIDEO))
             throw std::runtime_error(SDL_GetError());
         try {
@@ -18,16 +18,25 @@ class NativeWindow {
             attribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_CORE);
             attribute(SDL_GL_DEPTH_SIZE, 24);
             attribute(SDL_GL_DOUBLEBUFFER, 1);
-            SDL_WindowFlags flags = SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY;
+            SDL_WindowFlags flags = SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE;
+            int width = 1280;
+            int height = 820;
+            if (beauty) {
+                width = 960;
+                height = 540;
+            } else {
+                flags |= SDL_WINDOW_HIGH_PIXEL_DENSITY;
+            }
             if (hidden)
                 flags |= SDL_WINDOW_HIDDEN;
-            window_ = SDL_CreateWindow("Project 42 - Particle Morph Studio", 1280, 820, flags);
+            window_ = SDL_CreateWindow("Project 42 - Particle Sculptures", width, height, flags);
             if (!window_)
                 throw std::runtime_error(SDL_GetError());
             context_ = SDL_GL_CreateContext(window_);
             if (!context_)
                 throw std::runtime_error(SDL_GetError());
-            SDL_SetWindowMinimumSize(window_, 880, 680);
+            if (!beauty)
+                SDL_SetWindowMinimumSize(window_, 880, 680);
             int interval = 1;
             if (hidden)
                 interval = 0;
@@ -85,7 +94,17 @@ inline void captureFrame(GlApi &gl, int width, int height, const std::filesystem
     SDL_Surface *surface = SDL_CreateSurfaceFrom(width, height, SDL_PIXELFORMAT_RGBA32, pixels.data(), width * 4);
     if (!surface)
         throw std::runtime_error(SDL_GetError());
-    const bool saved = SDL_SaveBMP(surface, path.string().c_str());
+    const auto name = path.u8string();
+    const auto *utf8 = reinterpret_cast<const char *>(name.c_str());
+    bool saved = false;
+    if (path.extension() == ".png")
+        saved = SDL_SavePNG(surface, utf8);
+    else if (path.extension() == ".bmp")
+        saved = SDL_SaveBMP(surface, utf8);
+    else {
+        SDL_DestroySurface(surface);
+        throw std::invalid_argument("Capture extension must be .png or .bmp");
+    }
     SDL_DestroySurface(surface);
     if (!saved)
         throw std::runtime_error(SDL_GetError());

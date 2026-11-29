@@ -27,6 +27,8 @@ struct Prepared {
     double preparationWallMs{};
     double samplingMs{};
     double matchingMs{};
+    double meanRandomChord{};
+    double meanSpatialChord{};
     std::uint64_t generation{};
 };
 
@@ -63,14 +65,16 @@ class Preparation {
         if (phase_ == 0) {
             const std::size_t end = std::min(count, cursor_ + batch);
             for (; cursor_ < end; ++cursor_) {
+                // [snippet sample-slots]
                 const SurfacePoint a = sourceArea_.sample(sourceMesh_, sourceRandom_, output_->settings.sampling);
                 const SurfacePoint b = targetArea_.sample(targetMesh_, targetRandom_, output_->settings.sampling);
-                output_->source.push_back(pack(a.position, static_cast<float>(a.bin)));
-                output_->target.push_back(pack(b.position));
+                output_->source.push_back(pack(a.position + sourceStation, a.ink));
+                output_->target.push_back(pack(b.position + targetStation, b.ink));
                 ++output_->observed[a.bin];
                 const auto id = static_cast<std::uint32_t>(cursor_);
                 output_->path.push_back(pack(curveOffset(a.position)));
                 output_->mapping.push_back({id, id});
+                // [/snippet sample-slots]
             }
             output_->samplingMs += milliseconds(begin);
             if (cursor_ == count) {
@@ -82,13 +86,15 @@ class Preparation {
         if (phase_ == 1) {
             const std::size_t end = std::min(count, cursor_ + batch);
             for (; cursor_ < end; ++cursor_) {
-                const std::size_t bin = static_cast<std::size_t>(output_->source[cursor_].w);
+                // [snippet source-density]
+                const std::size_t bin = surfaceBin(output_->source[cursor_].w);
                 const double expected = output_->expected[bin] * static_cast<double>(count);
                 double ratio = 0.0;
                 if (expected > 0.0)
                     ratio = static_cast<double>(output_->observed[bin]) / expected;
 #if LAB_CHECKPOINT >= 3
                 output_->path[cursor_].w = static_cast<float>(ratio);
+                // [/snippet source-density]
 #else
                 (void)ratio;
                 output_->path[cursor_].w = 1.0F;
@@ -102,32 +108,43 @@ class Preparation {
 #if LAB_CHECKPOINT >= 4
             std::size_t steps = 0;
             while (cursor_ > 0 && steps++ < batch) {
+                // [snippet shuffle-ids]
                 const std::uint32_t other = shuffleRandom_.index(static_cast<std::uint32_t>(cursor_ + 1));
                 std::swap(output_->mapping[cursor_].random, output_->mapping[other].random);
                 --cursor_;
+                // [/snippet shuffle-ids]
             }
             if (cursor_ == 0) {
                 phase_ = 3;
                 sourceOrder_.begin(count);
             }
         } else if (phase_ == 3) {
-            if (sourceOrder_.advance(output_->source, batch)) {
+            if (sourceOrder_.advance(output_->source, batch, sourceStation)) {
                 phase_ = 4;
                 targetOrder_.begin(count);
             }
         } else if (phase_ == 4) {
-            if (targetOrder_.advance(output_->target, batch)) {
+            if (targetOrder_.advance(output_->target, batch, targetStation)) {
                 phase_ = 5;
                 cursor_ = 0;
             }
         } else if (phase_ == 5) {
             const std::size_t end = std::min(count, cursor_ + batch);
             for (; cursor_ < end; ++cursor_) {
+                // [snippet mate-ranks]
                 const auto id = sourceOrder_.order()[cursor_];
                 output_->mapping[id].spatial = targetOrder_.order()[cursor_];
+                const Vec3 origin = xyz(output_->source[id]);
+                const Mapping pair = output_->mapping[id];
+                output_->meanRandomChord += length(xyz(output_->target[pair.random]) - origin);
+                output_->meanSpatialChord += length(xyz(output_->target[pair.spatial]) - origin);
+                // [/snippet mate-ranks]
             }
-            if (cursor_ == count)
+            if (cursor_ == count) {
+                output_->meanRandomChord /= static_cast<double>(count);
+                output_->meanSpatialChord /= static_cast<double>(count);
                 finished_ = true;
+            }
 #else
             // The first three lessons keep identity pairs; no shuffle needs draining.
             finished_ = true;
@@ -177,6 +194,7 @@ class Preparation {
     bool cancelled_{};
 };
 
+// [snippet pair-position]
 inline Vec3 positionAt(const Prepared &data, std::size_t id, double t, Matching matching, Easing easing, Path path) {
     std::uint32_t target = data.mapping[id].random;
 #if LAB_CHECKPOINT >= 4
@@ -185,8 +203,9 @@ inline Vec3 positionAt(const Prepared &data, std::size_t id, double t, Matching 
 #else
     (void)matching;
 #endif
-    return morphPosition(xyz(data.source[id]), xyz(data.target[target]), xyz(data.path[id]), t, easing, path, static_cast<std::uint32_t>(id));
+    return morphPosition(xyz(data.source[id]), xyz(data.target[target]), xyz(data.path[id]), t, easing, path, static_cast<std::uint32_t>(id), sourceStation);
 }
+// [/snippet pair-position]
 
 // ACTIVE is replaced only after the viewer has uploaded every candidate buffer.
 class PreparationSession {
@@ -198,17 +217,20 @@ class PreparationSession {
             if (active_)
                 activeCount = active_->settings.count;
             planMemory(settings.count, activeCount);
+            // [snippet request-candidate]
             candidate_.reset();
             ready_.reset();
             candidate_ = std::make_unique<Preparation>(settings, ++generation_);
             error_.clear();
             return true;
+            // [/snippet request-candidate]
         } catch (const std::exception &error) {
             cancel();
             error_ = error.what();
             return false;
         }
     }
+    // [snippet advance-batch]
     void advance() {
         if (!candidate_ || ready_)
             return;
@@ -226,6 +248,7 @@ class PreparationSession {
             error_ = error.what();
         }
     }
+    // [/snippet advance-batch]
     void accept() {
         if (!ready_)
             throw std::logic_error("No complete CPU candidate");

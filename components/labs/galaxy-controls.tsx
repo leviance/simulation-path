@@ -1,3 +1,4 @@
+import { LabControls } from "@/components/labs/lab-controls";
 import type { GalaxyScene } from "@/lib/labs/galaxy/scene";
 import type { GalaxyJob } from "@/lib/labs/galaxy/jobs";
 export type GalaxyAction =
@@ -41,7 +42,7 @@ export default function GalaxyControls({
   act,
 }: GalaxyControlsProps) {
   return (
-    <div className="lab-controls">
+    <LabControls>
       <label>
         Thí nghiệm
         <select
@@ -179,6 +180,6 @@ export default function GalaxyControls({
         <button onClick={() => act("cancel")}>Hủy tác vụ</button>
       )}
       <button onClick={() => act("reset")}>Đặt lại preset</button>
-    </div>
+    </LabControls>
   );
 }

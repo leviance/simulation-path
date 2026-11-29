@@ -1,3 +1,4 @@
+import { LabControls } from "@/components/labs/lab-controls";
 import { find, locate, type Tree, type Widget } from "@/lib/labs/widget-tree";
 export function TreeInspector({
   tree,
@@ -23,19 +24,21 @@ export function TreeInspector({
   return (
     <details open>
       <summary>Cây widget và tọa độ</summary>
-      <label>
-        Widget đang xem{" "}
-        <select value={own?.id ?? 1} onChange={(e) => onSelect(Number(e.target.value))}>
-          {nodes.map(({ node, depth }) => (
-            <option key={node.id} value={node.id}>
-              {"· ".repeat(depth)}
-              {node.kind} #{node.id}
-              {!node.visible ? " — ẩn" : ""}
-              {!node.enabled ? " — vô hiệu hóa" : ""}
-            </option>
-          ))}
-        </select>
-      </label>
+      <LabControls title="Chọn widget để xem">
+        <label>
+          Widget đang xem{" "}
+          <select value={own?.id ?? 1} onChange={(e) => onSelect(Number(e.target.value))}>
+            {nodes.map(({ node, depth }) => (
+              <option key={node.id} value={node.id}>
+                {"· ".repeat(depth)}
+                {node.kind} #{node.id}
+                {!node.visible ? " — ẩn" : ""}
+                {!node.enabled ? " — vô hiệu hóa" : ""}
+              </option>
+            ))}
+          </select>
+        </label>
+      </LabControls>
       <pre aria-label="Cấu trúc cây widget">
         {nodes
           .map(({ node, depth }) => `${"  ".repeat(depth)}${node.kind} #${node.id} ${node.text}`)

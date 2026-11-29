@@ -30,6 +30,7 @@ export default function SandWorkshop({ stage }: { stage: number }) {
   const activePointer = useRef<number | null>(null);
   const needsPaint = useRef(true);
   const needsSummary = useRef(false);
+  const wakePainter = useRef<() => void>(() => {});
   const helpId = useId();
   const reducedMotion = useReducedMotion();
   const publish = useCallback(() => {
@@ -43,6 +44,7 @@ export default function SandWorkshop({ stage }: { stage: number }) {
     const canvas = canvasRef.current;
     if (canvas && id !== null && canvas.hasPointerCapture(id)) canvas.releasePointerCapture(id);
     needsPaint.current = true;
+    wakePainter.current();
   }, [session]);
   const size = useCanvasSize(canvasRef, release);
   const stop = useCallback(() => {
@@ -71,14 +73,18 @@ export default function SandWorkshop({ stage }: { stage: number }) {
     const canvas = canvasRef.current;
     if (!canvas) return;
     const painter = new SandPainter();
-    let frame = 0;
+    let frame: number | null = null;
     let lastProcess = performance.now();
     let lastPublish = lastProcess;
     let previousClockRevision = session.clockRevision;
     let stopped = false;
     let reportedError = false;
     needsPaint.current = true;
+    const wake = () => {
+      if (!stopped && frame === null) frame = requestAnimationFrame(animate);
+    };
     const animate = (time: number) => {
+      frame = null;
       if (stopped) return;
       if (previousClockRevision !== session.clockRevision) {
         previousClockRevision = session.clockRevision;
@@ -104,12 +110,14 @@ export default function SandWorkshop({ stage }: { stage: number }) {
         lastPublish = time;
         publish();
       }
-      frame = requestAnimationFrame(animate);
+      if (!session.paused || needsPaint.current || needsSummary.current) wake();
     };
-    frame = requestAnimationFrame(animate);
+    wakePainter.current = wake;
+    wake();
     return () => {
       stopped = true;
-      cancelAnimationFrame(frame);
+      wakePainter.current = () => {};
+      if (frame !== null) cancelAnimationFrame(frame);
       painter.dispose();
     };
   }, [session, size, publish]);
@@ -126,6 +134,7 @@ export default function SandWorkshop({ stage }: { stage: number }) {
       );
     }
     needsPaint.current = true;
+    wakePainter.current();
     publish();
   };
   const locate = (event: PointerEvent<HTMLCanvasElement>) => {
@@ -153,6 +162,7 @@ export default function SandWorkshop({ stage }: { stage: number }) {
       activePointer.current = event.pointerId;
     }
     needsPaint.current = true;
+    wakePainter.current();
     publish();
   };
   const pointerMove = (event: PointerEvent<HTMLCanvasElement>) => {
@@ -160,6 +170,7 @@ export default function SandWorkshop({ stage }: { stage: number }) {
     session.pointerMove(locate(event));
     needsPaint.current = true;
     needsSummary.current = true;
+    wakePainter.current();
   };
   const pointerEnd = (event: PointerEvent<HTMLCanvasElement>) => {
     if (activePointer.current !== event.pointerId) return;
@@ -182,6 +193,7 @@ export default function SandWorkshop({ stage }: { stage: number }) {
       const key = event.key.toLowerCase();
       if (key === "enter") session.stampAtCursor();
       else if (key === "n") session.singleStep();
+      else if (key === "g" && stage >= 8 && session.preset === 0) session.openGate();
       else if (key === " " && !reducedMotion) session.toggleRun();
       else if (key === "r") session.reset();
       else if (key === "k") session.reset(session.preset, session.seed, true);
@@ -196,6 +208,7 @@ export default function SandWorkshop({ stage }: { stage: number }) {
     if (!handled) return;
     event.preventDefault();
     needsPaint.current = true;
+    wakePainter.current();
     publish();
   };
 
@@ -223,8 +236,8 @@ export default function SandWorkshop({ stage }: { stage: number }) {
         onKeyDown={keyDown}
         onContextMenu={(event) => event.preventDefault()}
       >
-        Lưới {summary.width}×{summary.height}. Vàng là cát, xanh là nước giả, xám là tường. Bảng số
-        và bộ điều khiển bên ngoài Canvas mô tả cùng trạng thái.
+        Lưới {summary.width}×{summary.height}. Màu vàng là cát, xanh là nước. Tường chặn cả hai.
+        Bảng số bên dưới đọc trực tiếp các ô vật liệu.
       </canvas>
       <p id={helpId} className="lab-note">
         Mũi tên chọn ô; Shift+mũi tên đi 16 ô; Enter tô; N tiến một tick; Space chạy/dừng từ bài 6.
@@ -254,10 +267,17 @@ export default function SandWorkshop({ stage }: { stage: number }) {
           JavaScript không thay số đo C++/SDL3; đây không phải chạy C++ trong trình duyệt.
         </p>
       )}
-      {stage >= 8 && (
+      {stage >= 8 && summary.preset === 0 && (
         <p className="lab-note">
-          Seed chỉ đổi cách xếp ở cảnh Hỗn hợp; luật di chuyển không gọi RNG. Đổi order rồi Đặt lại
-          để bắt đầu so sánh từ cùng dữ liệu.
+          Hồ nước ở bên trái, bể dưới ở bên phải. Bấm vào dầm ngang trên cửa, chọn «Mở cửa xả» hoặc
+          nhấn G khi Canvas đang được chọn. Cửa mở nhưng nước chỉ chảy khi tiến tick. Số ô nước
+          trong bể dưới tính từ cột 302 và hàng 224 trở đi.
+        </p>
+      )}
+      {stage >= 8 && summary.preset === 3 && (
+        <p className="lab-note">
+          Seed đổi cách xếp cát và nước ban đầu trong cảnh Hỗn hợp. Đổi thứ tự quét rồi đặt lại để
+          so hai cách cập nhật trên cùng dữ liệu.
         </p>
       )}
       {stage >= 9 && (
@@ -268,7 +288,7 @@ export default function SandWorkshop({ stage }: { stage: number }) {
       )}
       {reducedMotion && (
         <p className="lab-note">
-          Reduced motion đang bật: mô phỏng chỉ tiến bằng nút từng tick, vẫn cho phép vẽ và chọn ô.
+          Bạn đã bật giảm chuyển động. Cảnh chỉ đổi khi bạn vẽ hoặc bấm nút tiến tick.
         </p>
       )}
       {canvasError && (

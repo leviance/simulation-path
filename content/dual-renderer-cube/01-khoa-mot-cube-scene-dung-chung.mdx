@@ -8,7 +8,7 @@ import { InteractiveLab } from "@/components/labs/interactive-lab";
 
 Bạn đang nhìn phía sau tên lửa, đã zoom gần và kéo camera sang phải. Nhấn F2 để xem GPU vẽ thế nào mà mô hình quay về tư thế ban đầu thì việc so sánh gần như mất ý nghĩa. Trước khi viết GPU renderer, ta cần biết dữ liệu nào phải giữ nguyên khi đổi backend.
 
-Sản phẩm cuối phải xem được rocket và sphere 2.976 tam giác từ Project 21. Cube chỉ là fixture tìm lỗi. Bạn có thể thử tự làm theo đề bài ở trang tổng quan trước khi đọc tiếp.
+Hãy nhìn buồng lái xanh của tàu Kestrel rồi bấm F1/F2: ta chỉ đổi cách vẽ, không đổi vị trí, màu hay hình dáng con tàu. Sau đó thử với quả cầu 2.976 tam giác của Project 21. Khối lập phương chỉ dùng để tìm lỗi. Bạn có thể thử tự làm theo đề bài ở trang tổng quan trước khi đọc tiếp.
 
 ## Hiểu ý tưởng trước khi viết code
 
@@ -59,11 +59,11 @@ enum class RendererKind {
 
 ```cpp title="include/viewer-scene.hpp — struct ViewerState"
 struct ViewerState {
-    double angleX{-0.35};
-    double angleY{0.65};
+    double angleX{0.64};
+    double angleY{2.48};
     double cameraYaw{};
     double cameraPitch{};
-    double distance{4.2};
+    double distance{3.2};
     bool cameraDrag{};
     bool paused{true};
     bool wireframe{};

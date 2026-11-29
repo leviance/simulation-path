@@ -2,13 +2,40 @@
   margin: 0;
   min-width: 0;
 }
-.gallery figure > :is(img, video) {
+.gallery figure > img,
+.markedStill img,
+.clip video {
   display: block;
   width: 100%;
   height: auto;
   aspect-ratio: 16 / 9;
   object-fit: contain;
   background: var(--lab-inset);
+}
+.markedStill {
+  position: relative;
+}
+.landmark {
+  position: absolute;
+  width: 1rem;
+  height: 1rem;
+  border: 2px solid white;
+  border-radius: 50%;
+  box-shadow:
+    0 0 0 1px #17232b,
+    inset 0 0 0 1px #17232b;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+.clip:fullscreen {
+  display: flex;
+  flex-direction: column;
+  background: var(--lab-panel);
+}
+.clip:fullscreen video {
+  flex: 1;
+  min-height: 0;
+  object-fit: contain;
 }
 .gallery figcaption {
   padding: 0.8rem var(--lab-gutter) 1rem;

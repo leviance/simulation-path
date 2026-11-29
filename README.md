@@ -4,7 +4,11 @@ Simulation Path là lộ trình học C++20, SDL3, đồ họa máy tính và m�
 
 Website phân biệt ba trạng thái: **đã có hướng dẫn**, **chờ xây dựng lại** khi đề bài thay đổi và **chưa phát hành**. Các học phần chưa được thay theo đặc tả mới vẫn ghi rõ **Bản cũ**. Xem trạng thái từng project tại `/roadmap`, được tính từ catalog và metadata.
 
-Project 43 hiện có học phần **Mandelbulb Explorer** gồm chín bài, Canvas minh họa và ứng dụng C++/SDL3/OpenGL độc lập. [Hồ sơ nghiệm thu](docs/reviews/project-43-rebuild-acceptance.md) ghi riêng kết quả kiểm native, web, gói tải và những giới hạn chưa được chứng minh; không coi một ảnh đẹp hoặc một lượt build thành công là đủ để đáp ứng đặc tả.
+Project 43 — **Đài quan sát Mandelbulb** — gồm chín bài và một ứng dụng C++/SDL3/OpenGL độc lập. Trên web, ảnh chụp từ các checkpoint và bản hoàn chỉnh cho thấy đường đi từ lát cắt đầu tiên đến một nếp gấp 3D. Tải mã C++ để tự xoay camera, đổi lũy thừa và đo chi phí trên GPU. [Hồ sơ nghiệm thu](docs/reviews/project-43-rebuild-acceptance.md) ghi riêng kết quả kiểm ứng dụng, ảnh và gói tải.
+
+Ở **Project 45 — Atomic Playground**, bạn dựng một hình khá lạ: hai thùy nằm hai phía của một vành xích đạo. Hình không có mặt lưới; nó hiện ra từ một triệu vị trí lấy mẫu trên GPU. Ảnh chụp trong bài giúp bạn đối chiếu từng mốc. Trong bản C++, hãy cắt ngang đám mây, đặt đầu dò, rồi thử tăng độ sáng: hình đổi, nhưng số điểm trong đầu dò phải giữ nguyên. [Hướng dẫn chạy và làm bài từ starter](examples/project-45-atomic-playground/README.md).
+
+**Project 46 — Cửa xả qua khe đá** mở đầu phần mô phỏng trên lưới. Nhấn `G` khi cảnh đang dừng: cửa mở nhưng nước chưa chảy. Tiến từng nhịp để theo nước vượt bậc đá, đổ thêm cát rồi tự đắp một con đê. Người học viết các luật đổi chỗ để làm được điều ấy, không cần học phương trình chất lưu. [Chạy hộp cát C++ và tự làm từ bộ khung](examples/project-46-falling-sand/README.md).
 
 ## Vì sao có lộ trình này?
 

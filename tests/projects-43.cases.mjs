@@ -8,7 +8,7 @@ import learning from "../course/projects/p43/learning.ts";
 import { mandelbulbGlossaryTerms } from "../lib/glossary-mandelbulb.ts";
 import { lessonSections } from "../lib/lesson-sections.mjs";
 import { migrateProgressContent } from "../lib/progress-content.ts";
-import { isContiguousCodeExcerpt } from "../scripts/code-snippets.mjs";
+import { markedCodeExcerpt, markedSnippetBlockPattern } from "../scripts/code-snippets.mjs";
 import { interactiveLabUsages, lessonSectionUsages } from "../scripts/mdx-contracts.mjs";
 import { projectCatalog, render, workspace } from "./site-support.mjs";
 const slug = "mandelbulb-explorer",
@@ -37,7 +37,7 @@ test("Project 43 replaces periodic MD without migrating unrelated learning progr
       sourceDirectory: directory,
       checkpointCount: 9,
       demoId: slug,
-      contentRevision: 2,
+      contentRevision: 3,
       shaderRuntimePerTarget: true,
     },
   );
@@ -45,14 +45,21 @@ test("Project 43 replaces periodic MD without migrating unrelated learning progr
     completedLessonIds: ["p42-l01", "p43-l01", "p43-l08", "p44-l01"],
     lastLessonId: "p43-l08",
     lastLesson: { id: "p43-l08", href: "/projects/periodic-molecular-box/08-old", title: "old" },
-    projectContentVersions: { p42: 2 },
+    projectContentVersions: { p42: 3 },
   };
-  const migrated = migrateProgressContent(old, { p43: 2 });
-  assert.deepEqual(migrated.completedLessonIds, ["p42-l01", "p44-l01"]);
-  assert.equal(migrated.lastLessonId, undefined);
-  assert.equal(migrated.lastLesson, undefined);
-  const current = { ...migrated, completedLessonIds: [...migrated.completedLessonIds, "p43-l01"] };
-  assert.deepEqual(migrateProgressContent(current, { p43: 2 }), current);
+  for (const previous of [undefined, 2]) {
+    const state = previous ? { ...old, projectContentVersions: { p42: 3, p43: previous } } : old;
+    const migrated = migrateProgressContent(state, { p43: 3 });
+    assert.deepEqual(migrated.completedLessonIds, ["p42-l01", "p44-l01"]);
+    assert.equal(migrated.lastLessonId, undefined);
+    assert.equal(migrated.lastLesson, undefined);
+    assert.deepEqual(migrated.projectContentVersions, { p42: 3, p43: 3 });
+    const current = {
+      ...migrated,
+      completedLessonIds: [...migrated.completedLessonIds, "p43-l01"],
+    };
+    assert.deepEqual(migrateProgressContent(current, { p43: 3 }), current);
+  }
 });
 test("all nine Mandelbulb lessons teach contiguous real C++/GLSL from the exact checkpoint", async () => {
   const files = (await readdir(content)).filter((file) => file.endsWith(".mdx")).sort();
@@ -68,6 +75,7 @@ test("all nine Mandelbulb lessons teach contiguous real C++/GLSL from the exact 
   for (const [index, file] of files.entries()) {
     const text = await readFile(path.join(content, file), "utf8"),
       lesson = project.lessons[index];
+    assert.doesNotMatch(text, /\bCanvas\b/i, file + ": instructions must refer to native controls or an actual still");
     assert.equal(lesson.id, "p43-l" + String(index + 1).padStart(2, "0"));
     assert.equal(lesson.order, index + 1);
     assert.ok(Buffer.byteLength(text) < 32768);
@@ -78,11 +86,23 @@ test("all nine Mandelbulb lessons teach contiguous real C++/GLSL from the exact 
     assert.deepEqual(interactiveLabUsages(text, file), [{ demo: slug, mode: modes[index] }]);
     const snippets = [...text.matchAll(/^```(?:cpp|glsl)([^\r\n]*)\r?\n([\s\S]*?)\r?\n```$/gm)];
     assert.ok(snippets.length >= 2, file);
-    for (const [, title, code] of snippets) {
-      const relative = /^\s+title="((?:include|src|shaders)\/[\w./-]+) — [^"]+"$/.exec(title)?.[1];
-      assert.ok(relative, title);
-      assert.ok(
-        isContiguousCodeExcerpt(code, await snapshot(index + 1, relative)),
+    const markers = [...text.matchAll(markedSnippetBlockPattern())];
+    assert.equal(
+      markers.length,
+      snippets.length,
+      file + ": each C++/GLSL example needs its own checkpoint marker",
+    );
+    for (const [j, [, title, code]] of snippets.entries()) {
+      const [, , relative, marker, language, label] = markers[j];
+      assert.equal(title.trim(), 'title="' + label + '"');
+      assert.equal(relative, label.split(" — ")[0]);
+      assert.equal(language, relative.startsWith("shaders/") ? "glsl" : "cpp");
+      const raw = relative.startsWith("tests/")
+        ? await readFile(path.join(source, relative), "utf8")
+        : await snapshot(index + 1, relative);
+      assert.equal(
+        code.replaceAll("\r", ""),
+        markedCodeExcerpt(raw.replaceAll("\r", ""), marker),
         file + " drifts from " + relative,
       );
       blocks++;
@@ -99,15 +119,94 @@ test("all nine Mandelbulb lessons teach contiguous real C++/GLSL from the exact 
     if (next) assert.ok(text.includes("](" + overview + "/" + next.slug + ")"));
   }
   assert.ok(blocks >= 27, "Detailed lessons must not collapse into loose helper sketches");
-  const illustration = await readFile(
-    path.join(workspace, "public/illustrations/project-43-mandelbulb.png"),
+});
+test("Project 43 field notebook contains native images with a controlled same-camera comparison", async () => {
+  const gallery = lab.native;
+  assert.ok(!gallery.withDemo, "The C++ stills replace the simulation on the web");
+  assert.deepEqual(
+    Object.keys(gallery.lessons).sort(),
+    [...modes].sort(),
+    "A missing lesson would silently fall back to Canvas",
   );
-  assert.deepEqual([...illustration.subarray(0, 8)], [137, 80, 78, 71, 13, 10, 26, 10]);
-  assert.equal(illustration.readUInt32BE(16), 960);
-  assert.equal(illustration.readUInt32BE(20), 540);
-  const shader = await snapshot(1, "shaders/bulb.comp");
-  assert.match(shader, /snippet:bulb-gpu-power/);
-  assert.match(shader, /end-snippet:bulb-gpu-power/);
+  const dir = path.join(workspace, "public", gallery.directory.slice(1));
+  const notes = JSON.parse(
+    await readFile(path.join(workspace, "course/projects/p43/observations.json"), "utf8"),
+  );
+  assert.deepEqual([notes.width, notes.height, notes.samplesPerPixel], [960, 540, 4]);
+  assert.deepEqual(gallery.overview, ["overview", "ridge", "fold", "steps", "orbits", "power6"]);
+  const landmark = gallery.takes.overview.landmark;
+  assert.deepEqual(landmark, { u: 0.56, v: 0.41 });
+  assert.ok(
+    (await snapshot(9, "include/bulb_landmark.hpp")).includes(
+      `pickLandmark(overview, settings, ${landmark.u}, ${landmark.v})`,
+    ),
+    "The ring must mark the ray that drives the native camera tour",
+  );
+  const images = [];
+  for (const key of gallery.overview) {
+    const shot = notes.views[key];
+    assert.equal(shot.file, gallery.takes[key].poster);
+    const png = await readFile(path.join(dir, shot.file));
+    assert.equal(png.toString("hex", 0, 8), "89504e470d0a1a0a");
+    assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [960, 540]);
+    assert.ok(
+      images.every((other) => !other.equals(png)),
+      "Repeated native view: " + key,
+    );
+    images.push(png);
+    const c = shot.counts;
+    assert.equal(c.samples, 960 * 540 * 4);
+    assert.equal(c.hits + c.miss + c.budget + c.inside + c.invalid, c.samples);
+    assert.ok(c.hits > 0 && c.invalid === 0 && c.raySteps > 0 && c.orbitIterations > 0);
+    const probe = shot.probe;
+    assert.deepEqual([probe.x, probe.y, probe.samples], [480, 270, 4]);
+    assert.ok(
+      Number.isSafeInteger(probe.raySteps) &&
+        Number.isSafeInteger(probe.orbitIterations) &&
+        probe.stopMask > 0,
+    );
+  }
+  for (const key of ["steps", "orbits"]) {
+    assert.equal(notes.views[key].pose, "fold");
+    assert.deepEqual(notes.views[key].counts, notes.views.fold.counts);
+    assert.deepEqual(notes.views[key].probe, notes.views.fold.probe);
+  }
+  assert.equal(notes.views.overview.pose, notes.views.power6.pose);
+  assert.notEqual(notes.views.overview.counts.hits, notes.views.power6.counts.hits);
+  assert.deepEqual(gallery.lessons.work, ["fold", "steps", "orbits"]);
+  const previews = { slice: "01", fixedRay: "02", distanceRay: "03", preview: "06" };
+  for (const [key, take] of Object.entries(gallery.takes)) {
+    if (gallery.overview.includes(key)) continue;
+    const png = await readFile(path.join(dir, take.poster));
+    assert.equal(png.toString("hex", 0, 8), "89504e470d0a1a0a");
+    assert.deepEqual(
+      [png.readUInt32BE(16), png.readUInt32BE(20)],
+      key in previews ? [1280, 820] : [960, 540],
+    );
+    if (key in previews) {
+      assert.ok(take.source.includes("checkpoint " + previews[key]));
+      assert.match(take.source, /120 × 68/);
+    } else {
+      assert.match(take.source, /1 mẫu\/pixel/);
+    }
+    assert.ok(
+      images.every((other) => !other.equals(png)),
+      "Repeated teaching image: " + key,
+    );
+    images.push(png);
+  }
+  assert.deepEqual(
+    Object.keys(gallery.takes).sort(),
+    [...gallery.overview, ...Object.keys(previews), "normalMap", "single"].sort(),
+  );
+  assert.deepEqual(gallery.lessons.distance, ["distanceRay", "fixedRay"]);
+  assert.deepEqual(gallery.lessons.quality, ["single", "ridge"]);
+  assert.deepEqual(
+    (await readdir(dir)).sort(),
+    Object.values(gallery.takes)
+      .map((take) => take.poster)
+      .sort(),
+  );
 });
 test("Mandelbulb capabilities appear at the explained checkpoint, not secretly in starter", async () => {
   for (const [order, file, pattern] of [
@@ -178,6 +277,10 @@ test("Mandelbulb overview and roadmap link the rebuilt nine-lesson product", asy
   assert.equal(response.status, 200);
   const html = (await response.text()).replaceAll("<!-- -->", "");
   assert.match(html, /id="challenge-43"/);
+  assert.match(html, /data-native-media/);
+  assert.match(html, /data-native-landmark/);
+  assert.doesNotMatch(html, /<canvas\b|data-mandelbulb-mode=/i);
+  assert.ok(html.includes(lab.native.directory + "/" + lab.native.takes.overview.poster));
   assert.doesNotMatch(html, /aria-label="Chờ nghiệm thu"/);
   assert.ok(html.includes('href="' + zip + '"'));
   for (const lesson of project.lessons)
@@ -186,20 +289,46 @@ test("Mandelbulb overview and roadmap link the rebuilt nine-lesson product", asy
   assert.equal(redirect.status, 307);
   assert.equal(redirect.headers.get("location"), overview);
 });
-test("all nine Mandelbulb routes render the intended Canvas, source, One Dark and next links", async () => {
+test("all nine Mandelbulb routes render the native stills on the server, source, One Dark and next links", async () => {
   for (const [index, lesson] of project.lessons.entries()) {
     const response = await render(overview + "/" + lesson.slug);
     assert.equal(response.status, 200);
     const html = (await response.text()).replaceAll("<!-- -->", "");
     assert.equal((html.match(/<h1\b/g) ?? []).length, 1, lesson.slug);
     assert.doesNotMatch(html, /aria-label="Chờ nghiệm thu"/);
-    assert.ok(html.includes('data-mandelbulb-mode="' + modes[index] + '"'), lesson.slug);
-    assert.match(html, /Canvas Project 43: Mandelbulb/);
+    assert.match(html, /data-native-media/);
+    assert.doesNotMatch(html, /<canvas\b|data-mandelbulb-mode=|Canvas Project 43/i);
+    const take = lab.native.takes[lab.native.lessons[modes[index]][0]];
+    const poster = lab.native.directory + "/" + take.poster;
+    assert.ok(
+      html.includes('src="' + poster + '"') && html.includes('href="' + poster + '"'),
+      lesson.slug + ": the first still and original link must work before hydration",
+    );
     assert.match(html, /checkpoint-source/);
     assert.match(html, /one-dark-pro/);
     assert.match(html, /id="thử-làm-sai-để-hiểu-đúng"/);
+    if (modes[index] === "work") {
+      const notebook = JSON.parse(
+        await readFile(path.join(workspace, "course/projects/p43/observations.json"), "utf8"),
+      );
+      const probe = notebook.views.fold.probe;
+      assert.ok(
+        html.includes(probe.raySteps + " bước tia"),
+        "Use the actual GPU readback in the lesson",
+      );
+      assert.ok(
+        html.includes(probe.orbitIterations.toLocaleString("vi-VN") + " vòng lặp Mandelbulb"),
+      );
+    }
     const next = project.lessons[index + 1];
     if (next) assert.ok(html.includes('href="' + overview + "/" + next.slug + '"'));
     else assert.ok(html.includes('href="' + zip + '"'));
   }
+});
+test("the Mandelbulb CPU renderer is absent from the course's client loader registry", async () => {
+  const loaders = await readFile(path.join(workspace, "course/generated/lab-loaders.ts"), "utf8");
+  assert.ok(
+    !loaders.includes("mandelbulb-explorer-lab"),
+    "Do not download or compile a second fractal renderer",
+  );
 });

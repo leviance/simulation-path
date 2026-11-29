@@ -54,6 +54,15 @@ bool initialize(GlApi& gl, const ViewerMesh& mesh) {
     if (!vao || !vertices || !elements || !reversedElements)
         return false;
     indexCount = static_cast<GLsizei>(mesh.indices.size());
+    // Group adjacent faces so a color change needs one uniform, not a new mesh.
+    for (const auto& color : mesh.faceColors) {
+        if (paint.empty() || paint.back().color != color) {
+            GLsizei first = 0;
+            if (!paint.empty()) first = paint.back().first + paint.back().count;
+            paint.push_back({first, 0, color});
+        }
+        paint.back().count += 3;
+    }
     gl.BindVertexArray(vao);
     gl.BindBuffer(GL_ARRAY_BUFFER, vertices);
     gl.BufferData(GL_ARRAY_BUFFER, GLsizeiptr(mesh.vertices.size() * sizeof(MeshVertex)), mesh.vertices.data(), GL_STATIC_DRAW);
@@ -147,7 +156,21 @@ void draw(GlApi& gl, const GpuViewerProgram& program, const ViewerScene& scene, 
         indexBuffer = reversedElements;
     }
     gl.BindBuffer(GL_ELEMENT_ARRAY_BUFFER, indexBuffer);
-    gl.DrawElements(GL_TRIANGLES, indexCount, GL_UNSIGNED_INT, nullptr);
+    if (paint.empty()) {
+        gl.DrawElements(GL_TRIANGLES, indexCount, GL_UNSIGNED_INT, nullptr);
+    } else {
+        for (std::size_t i = 0; i < paint.size(); ++i) {
+            std::size_t rangeIndex = i;
+            if (scene.view.reverseOrder) rangeIndex = paint.size() - 1 - i;
+            const auto& range = paint[rangeIndex];
+            auto base = range.color.value_or(ship::Color{scene.baseRed, scene.baseGreen, scene.baseBlue});
+            gl.Uniform3f(program.baseColor, base[0], base[1], base[2]);
+            GLsizei first = range.first;
+            if (scene.view.reverseOrder) first = indexCount - range.first - range.count;
+            const auto byteOffset = std::uintptr_t(first) * sizeof(std::uint32_t);
+            gl.DrawElements(GL_TRIANGLES, range.count, GL_UNSIGNED_INT, reinterpret_cast<const void*>(byteOffset));
+        }
+    }
     gl.BindVertexArray(0);
     gl.PolygonMode(GL_FRONT_AND_BACK, GL_FILL);
     if (scene.view.normals) {
@@ -157,7 +180,7 @@ void draw(GlApi& gl, const GpuViewerProgram& program, const ViewerScene& scene, 
 }
 ```
 
-`indexCount` bằng số phần tử EBO, không phải số vertex hay triangle. `GL_UNSIGNED_INT` khớp `uint32_t`. `nullptr` là byte offset 0 trong EBO đang gắn với VAO, không phải địa chỉ một mảng CPU.
+`indexCount` bằng số phần tử EBO, không phải số vertex hay triangle. `GL_UNSIGNED_INT` khớp `uint32_t`. `nullptr` là byte offset 0 trong EBO đang gắn với VAO, không phải địa chỉ một mảng CPU. Quả cầu chỉ cần một lệnh vẽ. Với tàu, gom các tam giác cùng màu nằm liền nhau thành một đoạn EBO: đặt `uBaseColor`, rồi vẽ từ `first * sizeof(std::uint32_t)`. Khi đảo thứ tự, phải đảo cả các đoạn màu lẫn thứ tự tam giác.
 
 Trước draw, depth và culling được đặt theo scene. Sau wireframe, polygon mode được trả về fill để không làm hỏng quad presenter khi chuyển sang F1. OpenGL state tồn tại qua các draw call; đừng mặc định nhánh trước đã để lại state phù hợp.
 
@@ -168,7 +191,7 @@ cmake --build build --config Debug --target project_34_checkpoint_4 --parallel 2
 .\build\Debug\project_34_checkpoint_4.exe
 ```
 
-Nhấn 1/2/3 và F1/F2. Rocket, sphere và cube phải giữ tư thế khi đổi backend. Ở checkpoint 4, camera orbit/pan/zoom chưa được bật đầy đủ; thử bằng cách xoay model trước.
+Chọn tàu bằng phím 1. Xoay đến khi cả hai động cơ lọt vào khung rồi nhấn F1/F2: hai miệng màu cam phải nằm nguyên chỗ cũ. Lặp lại với quả cầu (2) và khối lập phương (3). Ở checkpoint 4, camera orbit/pan/zoom chưa được bật đầy đủ; thử bằng cách xoay model trước.
 
 Nếu chỉ GPU mất hình: kiểm shader log, VAO/EBO binding, index count/type rồi mới xem matrix. Nếu chỉ sphere lỗi còn cube đúng, đừng kết luận renderer đã đúng — rất có thể count vẫn đang cố định hoặc size buffer tính sai.
 

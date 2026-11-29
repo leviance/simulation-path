@@ -1,41 +1,55 @@
 import { InteractiveLab } from "@/components/labs/interactive-lab";
+import { CourseWorkFile } from "@/components/voxel-work-file";
 
+Thời gian gợi ý: 65 phút.
 
-Thời gian gợi ý: đọc 20 phút, tự viết 40 phút, kiểm và thử biến thể 20 phút. Cài compiler, tải SDL và build lần đầu không tính vào phần này.
+## Vấn đề cần giải quyết
 
-## Ta cần giải quyết điều gì?
-
-Starter mở được cửa sổ SDL3/OpenGL nhưng chưa có fractal. Ta sẽ đặt một phép lặp vào đó, cho mỗi pixel hỏi “điểm 3D này có thoát ra xa không?” và tô màu câu trả lời. Bạn sẽ thấy ngay một hình thay đổi khi đổi power, trước khi phải viết ray marching hay ánh sáng.
-
-Khung đã cấp gồm `bulb_window.hpp` tạo context, `bulb_gl.hpp` nạp API/compile shader, `bulb_display.hpp` vẽ panel và `bulb_gpu.hpp` chuyển buffer lên màn hình. Các phần này không chứa mesh hay ảnh fractal. Phần mới bạn viết là `sphericalPower`, `evaluate` trong `shaders/bulb.comp`, rồi gọi chúng từ nhánh mặt cắt. Bản C++ tương ứng ở `bulb_field.hpp` để kiểm công thức không cần cửa sổ.
-
-Đích cuối là một khối Mandelbulb **3D** có camera. Ảnh hôm nay chỉ là lát cắt của field đó tại `Y=sliceY`; đừng coi nó là sản phẩm đã hoàn thành.
-
-![Ảnh Mandelbulb 960×540 tính bằng ứng dụng C++/OpenGL](/illustrations/project-43-mandelbulb.png)
-
-*Đây là ảnh xuất từ bản native hoàn chỉnh: power 8, bốn mẫu mỗi pixel, palette 1 và ánh sáng từ field 3D. Bạn sẽ xây tới kết quả này qua các bài tiếp theo. Canvas bên dưới cố ý dùng ảnh CPU nhỏ để dễ đọc từng phép tính; nó không phải ảnh chất lượng cuối hoặc phép đo GPU.*
+Ở cuối học phần, bạn có thể chọn một nếp trên khối Mandelbulb rồi đưa camera đến gần cho tới khi nếp ấy chiếm cả màn hình. Trong ZIP không có mô hình của khối đó. Ta sẽ vẽ từ đâu? Trước hết, hãy cắt ngang vật thể: nếu trả lời được một điểm trên lát cắt nằm ở đâu so với hình, ta có thể quyết định màu cho pixel tương ứng.
 
 ## Hiểu ý tưởng trước khi viết code
 
-Giữ cố định một vị trí `c`. Bắt đầu ở `z₀=(0,0,0)`, biến đổi `z`, cộng lại `c` rồi lặp tiếp:
+Hình bên dưới là lát cắt XZ mà bạn sẽ vẽ ở cuối bài. Mỗi pixel hỏi cùng một câu: nếu bắt đầu ở $z_0=(0,0,0)$, lặp $z_{n+1}=P_p(z_n)+c$ thì sau bao nhiêu lượt ta đi quá xa? Vị trí $c$ của pixel giữ nguyên, chỉ $z$ thay đổi. Khi chạy bản C++ ở cuối bài, hãy giữ nguyên lát cắt và đổi `power` từ 8 sang 6: đường viền đổi vì quy tắc lặp đã đổi, không phải vì ta xoay hình.
 
-$$z_{n+1}=\operatorname{sphericalPower}(z_n,p)+c.$$
-
-Nếu độ dài `z` vượt `bailout`, ta dừng với trạng thái `escaped`. Nếu dùng hết số vòng mà chưa vượt, trạng thái là `bounded`: **chưa thoát trong lượt kiểm này**, không phải đã chứng minh thuộc tập fractal vô hạn. `c` không đổi giữa các vòng; đổi nó mỗi lần sẽ tạo một bài toán khác.
-
-Spherical power đổi vector sang tọa độ cầu, nâng bán kính lên p và nhân hai góc với p. Ở đây trục cực là Z: `theta` đo từ +Z, `phi` là góc trong mặt phẳng XY. Với r khác 0, `theta=acos(z.z/r)`, `phi=atan2(z.y,z.x)`. Sau khi đổi góc, trở về XYZ bằng sin/cos. Đây là định nghĩa mapping của Mandelbulb, không phải phép nhân vector thông thường.
+Ví dụ $c=(0,0,0)$ thì mọi lượt đều quay lại gốc. Còn với $c=(3,0,0)$ và $p=8$, sau lượt đầu $z=c$; ở lượt sau, riêng phần nâng lũy thừa đã có độ dài $3^8=6561$ trước khi cộng $c$. Vượt ngưỡng `bailout` thì ta biết quỹ đạo đã thoát theo phép thử này. Chạy hết lượt mà chưa thoát chỉ có nghĩa **chưa thấy nó thoát**, không chứng minh nó sẽ ở lại mãi.
 
 <InteractiveLab demo="mandelbulb-explorer" mode="power" />
 
-Chọn Power 8, rồi chọn một điểm ở vùng tối và một điểm ngoài rìa. Đọc bảng `z₀,z₁,…`: điểm nào cần nhiều vòng hơn? Dự đoán trước khi đổi sang power 6. Canvas dùng ít vòng và độ phân giải nhỏ để bạn đọc phép tính; nó không thay renderer GPU trong gói C++.
+## Viết code từng bước
 
-## Bắt tay xây dựng
+Tải ZIP ở đầu học phần, giải nén rồi mở PowerShell cạnh `CMakeLists.txt`. Các lệnh sau tạo `work/` từ starter đúng một lần. Chạy bản chưa sửa trước: khung cửa sổ, bảng điều khiển và việc đưa pixel lên màn hình đã sẵn sàng, còn Mandelbulb là phần bạn sẽ thêm. Không sửa tệp trong `build-work/`.
 
-### 1. Viết mapping, xử lý gốc tọa độ trước
+```powershell
+cmake -S . -B build-work -DCOURSE_WORKBOOK=ON -DBUILD_TESTING=ON
+cmake --build build-work --config Release --target project_43_work --parallel 1
+.\build-work\Release\project_43_work.exe
+```
 
-Mở `shaders/bulb.comp`, thêm hàm dưới đây trước `evaluate`. GPU dùng `atan(rho,z)` để lấy góc cực tương đương với công thức acos; nó tránh việc một sai số ở tỷ số gần ±1 bị khuếch đại. Trong GLSL, hàm hai đối số là `atan(y,x)`, không phải `atan2` như C++.
+Các lệnh dùng Visual Studio 2022. Với Ninja trên Linux, cấu hình thêm `-DCMAKE_BUILD_TYPE=Release` rồi chạy `./build-work/project_43_work`.
 
-```glsl title="shaders/bulb.comp — spherical power thực sự chạy trên GPU"
+### 1. Cho gốc tọa độ một câu trả lời rõ ràng
+
+Ta không thể lấy góc của vector có độ dài bằng 0. Trong `bulb_field.hpp`, trả về vector 0 ngay tại gốc. Ở các điểm còn lại, bản C++ lấy góc cực từ trục Z, không phải trục Y. `clamp` giữ đối số của `acos` trong miền hợp lệ khi phép chia có sai số.
+
+{/* snippet include/bulb_field.hpp#cpu-polar */}
+
+```cpp title="include/bulb_field.hpp — Cho gốc tọa độ một câu trả lời rõ ràng"
+const double radius = length(z);
+if (radius < 1e-15)
+    return {};
+const double theta = std::acos(std::clamp(z.z / radius, -1.0, 1.0));
+double phi = 0.0;
+if (std::hypot(z.x, z.y) > 1e-15)
+    phi = std::atan2(z.y, z.x);
+```
+
+### 2. Viết phép nâng lũy thừa trên GPU
+
+Với bán kính $r$, góc cực $\theta$ và góc phương vị $\phi$, hãy đổi bộ ba thành $(r^p,p\theta,p\phi)$ rồi quay lại XYZ. Bản GLSL tính góc cực qua `atan` hai đối số: cạnh ngang là độ dài hình chiếu lên XY, cạnh đứng là Z. Hai bản dùng cùng một hệ trục.
+
+{/* snippet shaders/bulb.comp#spherical-power */}
+
+```glsl title="shaders/bulb.comp — Viết phép nâng lũy thừa trên GPU"
 vec3 sphericalPower(vec3 z) {
     float r = length(z);
     if (r < 1e-15)
@@ -50,103 +64,73 @@ vec3 sphericalPower(vec3 z) {
 }
 ```
 
-Nhánh đầu quan trọng ngay ở vòng đầu: `z₀=0` nên không có góc để tính. Trên trục Z, phương vị có thể chọn 0; không gọi `atan(0,0)`. Bản C++ dùng `acos(clamp(...,-1,1))` để minh họa trực tiếp công thức và bảo vệ miền acos. Hai bản dùng cùng trục cực và cùng cách nhân góc; Bài 6 sẽ kiểm chúng với một evaluator khác cách tính.
+### 3. Cộng lại đúng điểm đang khảo sát
 
-### 2. Lặp tại một điểm c, không thay c bằng z
+Ở mỗi lượt, cộng lại **cùng** `point`. Nếu kết quả không hữu hạn, trả trạng thái lỗi ngay; nếu không, giữ lại khoảng cách gần gốc nhất để sau này có thể tô màu. Khoảng cách đó không quyết định việc quỹ đạo đã thoát hay chưa.
 
-Trước hết khai báo kết quả mà evaluator trả về, đặt trước các hàm fractal. Các helper `bad` và cờ `invalidField` đã có trong scaffold; `invalidResult` nối kết quả lỗi mới vào cờ đó:
+{/* snippet shaders/bulb.comp#same-seed */}
 
-```glsl title="shaders/bulb.comp — kiểu kết quả và đường trả lỗi của field"
-struct Field {
-    float distance;
-    float trap;
-    int state;
-};
-
-Field invalidResult(float trap) {
-    invalidField = true;
-    return Field(0.0, trap, 2);
-}
+```glsl title="shaders/bulb.comp — Cộng lại đúng điểm đang khảo sát"
+z = sphericalPower(z) + point;
+if (bad(z) || bad(dr) || dr <= 0.0)
+    return invalidResult(trap);
+trap = min(trap, length(z));
 ```
 
-GLSL tự có constructor `Field(distance,trap,state)` từ thứ tự các trường. Sau khai báo và mapping, thêm toàn bộ evaluator dưới đây. `distance` và `dr` còn là chỗ dành cho Bài 3; hôm nay chỉ đọc `state`, `trap` và số vòng.
+### 4. Đổi kết quả của một điểm thành màu của một pixel
 
-```glsl title="shaders/bulb.comp — evaluator ở checkpoint 1"
-Field evaluate(vec3 point) {
-    if (bad(point))
-        return invalidResult(0.0);
-    vec3 z = vec3(0.0);
-    float dr = 1.0;
-    float trap = 2.0;
-    for (int iteration = 0; iteration < 24; ++iteration) {
-        if (iteration >= iterationLimit)
-            break;
-        ++orbitWork;
-        float r = length(z);
-        if (bad(r) || bad(dr) || dr <= 0.0)
-            return invalidResult(trap);
-        if (r > bailout) {
-            float distance = 0.0;
-            return Field(distance, trap, 0);
-        }
-        z = sphericalPower(z) + point;
-        if (bad(z) || bad(dr) || dr <= 0.0)
-            return invalidResult(trap);
-        trap = min(trap, length(z));
-    }
-    return Field(0.0, trap, 1);
-}
-```
+Gán cho mỗi pixel một điểm trên mặt phẳng Y = 0. Đi ngang màn hình thì X thay đổi; đi dọc thì Z thay đổi. Màu cho biết quỹ đạo đã tốn bao nhiêu lượt, hoặc vẫn chưa thoát; nó không biểu diễn chiều sâu.
 
-`point` chính là c và không bị gán lại. `orbitWork` tăng mỗi lần thực sự chạy thân vòng lặp, kể cả vòng phát hiện đã thoát. `trap` lấy minimum radius **sau** cập nhật; nếu lấy luôn r của `z₀`, mọi điểm đều có trap bằng 0. Trong kiểu `Field`, state 0/1/2 lần lượt là escaped/bounded/invalid; đây không phải bit mask hit/miss của ray ở các bài sau.
+{/* snippet shaders/bulb.comp#slice-pixel */}
 
-Guard sau phép cập nhật cũng cần thiết: nếu vòng cuối mới tạo giá trị không hữu hạn, không được đi hết for rồi báo bounded. Kiểm lỗi ở đầu vòng kế tiếp là quá muộn trong trường hợp ấy.
-
-### 3. Từ pixel chọn một điểm trên lát cắt
-
-`main` của compute shader đã có `uv` ở tâm pixel, `color` và record trình bày. Thêm nhánh sau **trước** đoạn ghi `Pixel`: tọa độ ngang trở thành X, tọa độ dọc trở thành Z, còn Y giữ nguyên. Đây là lời gọi thực sự làm helper phía trên xuất hiện trên màn hình:
-
-```glsl title="shaders/bulb.comp — đọc câu trả lời của field để tô lát cắt"
-if (sliceMode == 1) {
-    Field field = evaluate(vec3((uv.x - 0.5) * 4.0, (sliceY), (0.5 - uv.y) * 3.0));
+```glsl title="shaders/bulb.comp — Đổi kết quả của một điểm thành màu của một pixel"
+// Hai trục X và Z dùng cùng tỉ lệ; cửa sổ rộng không được kéo dãn lát cắt.
+Field field = evaluate(vec3((uv.x - 0.5) * 2.8 * aspect, sliceY, (0.5 - uv.y) * 2.8));
+hit.state = 2u;
+float occupancy = clamp(float(orbitWork) / float(iterationLimit), 0.0, 1.0);
+color = mix(vec3(0.003, 0.010, 0.014), vec3(0.030, 0.30, 0.32), occupancy * occupancy);
+if (field.state == 1) {
     hit.state = 1u;
-    color = mix(vec3(0.03, 0.05, 0.09), vec3(0.12, 0.8, 0.9), float(orbitWork) / float(iterationLimit));
-    if (field.state == 1)
-        color = vec3(0.015, 0.025, 0.04);
-    if (field.state == 2)
-        hit.state = 16u;
+    color = mix(vec3(0.25, 0.065, 0.020), vec3(0.94, 0.55, 0.23), smoothstep(0.0, 0.94, field.trap));
 }
+if (field.state == 2)
+    hit.state = 16u;
 ```
 
-Dấu trừ ở Z để phía trên ảnh là +Z. Màu sáng tối ở bước này biểu diễn số vòng đã chạy, không phải ánh sáng chiếu lên khối 3D. `hit.state` ở nhánh lát cắt chỉ đánh dấu pixel hợp lệ/invalid để dùng chung đường ghi buffer; **chưa có phép dò ray**. Bài 2 mới thêm nhánh `else` 3D và ý nghĩa hit/miss của ray. `distance` chưa tham gia quyết định màu.
+### Hoàn thành thay đổi trong `work/`
 
-## Chạy thử và quan sát
+Đặt phần tính bằng `double` vào header C++, thêm phiên bản GLSL và nhánh vẽ lát cắt. Nối chúng vào chương trình đã chạy ở trên. Các tệp dưới đây chỉ rõ đoạn thêm và vị trí đặt; bạn giữ nguyên cửa sổ SDL, GL loader và vòng lặp sự kiện.
 
-Giải nén gói source, mở terminal cạnh `CMakeLists.txt`. Configure một lần, sau đó build đúng mốc đang học:
+<CourseWorkFile project="43" step={1} path="include/bulb_app.hpp" />
+
+<CourseWorkFile project="43" step={1} path="include/bulb_field.hpp" />
+
+<CourseWorkFile project="43" step={1} path="shaders/bulb.comp" />
+
+<CourseWorkFile project="43" step={1} path="src/main.cpp" />
+
+## Ghép các phần lại
+
+Biên dịch lại chính target `work` và chạy hai lần với cùng ngưỡng thoát. Không cần chép project sang một thư mục khác.
 
 ```powershell
-cmake -S . -B build -DBUILD_CHECKPOINTS=ON -DBUILD_TESTING=ON
-cmake --build build --config Debug --parallel 2 --target project_43_starter project_43_checkpoint_1
-.\build\Debug\project_43_starter.exe --seconds 20
-.\build\Debug\project_43_checkpoint_1.exe --power 8 --seconds 120
+cmake --build build-work --config Release --target project_43_work --parallel 1
+.\build-work\Release\project_43_work.exe --power 8
+.\build-work\Release\project_43_work.exe --power 6
 ```
 
-Với generator một cấu hình, executable nằm ngay trong `build`. Cần driver OpenGL 4.3, không chỉ SDL tạo được cửa sổ. Nếu context không hỗ trợ, đọc thông báo lỗi trước khi sửa công thức.
+Hai đường viền phải khác nhau. Đây vẫn là một lát cắt nhỏ: bóng đổ, camera tiến vào nếp và ảnh 960×540 chưa phải kết quả của bài một.
 
-Luồng chạy là `main → App::start → request → tick → GpuRenderer::submit → bulb.comp → display`. `main` vẫn poll SDL events trước `tick` và `draw`; đừng đặt vòng recurrence vào vòng sự kiện của CPU. Ở mốc 1, `start` chủ động bật mặt cắt và kết quả chỉ là preview 120×68, tối đa 8 orbit iterations. Hàng ORBIT LIMIT là yêu cầu; dòng PREVIEW ở cuối panel ghi giới hạn thực của preview. Dùng Tab/Left/Right đổi power hoặc chọn preset 2 để xem power 6.
+## Thử làm sai để hiểu đúng
 
-## Thử tạo lỗi
+Tạm bỏ phép cộng `+ point` trong shader. Bắt đầu ở 0 thì tất cả quỹ đạo nhận cùng một kết quả; đường viền gần như biến mất. Khôi phục dòng này. Lỗi ấy cho thấy hình đến từ cả hai thứ: quy tắc lặp **và** điểm mà pixel đang hỏi.
 
-Trong bản thực hành, thay `+ point` thành `+ z`. Dự đoán ảnh trước khi chạy: với z bắt đầu bằng 0, điều gì giúp nó rời 0? Sau đó khôi phục. Thử riêng một lần bỏ nhánh r=0 và dùng lại công thức acos trực tiếp; xem NaN/invalid xuất hiện thế nào, rồi trả guard về đúng chỗ. Không giữ lỗi cố ý trong checkpoint dùng tiếp.
+## Tự kiểm tra kết quả
 
-## Checklist hoàn thành
+Đổi power làm đổi đường viền. Điểm gốc được phân loại mà không sinh NaN; bạn giải thích được sự khác nhau giữa một điểm chưa thoát và một giá trị tính toán không hợp lệ.
 
-- Starter chưa tính fractal; checkpoint 1 hiện mặt cắt thay đổi khi đổi power.
-- Theo dõi được c cố định và z thay đổi, giải thích được escaped khác bounded.
-- Gốc tọa độ và gần trục Z không làm phép tính phát sinh NaN.
-- Hiểu vì sao ảnh lát cắt chưa có chiều sâu và preview chưa phải ảnh 960×540.
-- Tìm được chỗ `evaluate` được gọi từ pixel, không chỉ viết một helper chưa nối vào shader.
+## Bài tập mở rộng
 
-## Hướng mở rộng
+Trong ứng dụng C++, chọn hai vị trí dễ nhận ra trên ảnh: một gần đường viền, một ở giữa vùng đặc. Chạy lại với `--iterations 4` rồi `--iterations 24` mà không đổi `power`. Nếu một vị trí đổi màu còn vị trí kia không đổi, bạn có thể kết luận gì sau một số vòng hữu hạn?
 
-Đổi `sliceY` trong source hoặc Canvas, dự đoán lát cắt có còn đối xứng như trước không. Giữ cùng power và thử nhiều mặt cắt: liệu một ảnh 2D có đủ mô tả cả hình? Tiếp theo, [cho mỗi pixel đi một ray vào không gian 3D](/projects/mandelbulb-explorer/02-tu-mat-cat-den-ray-3d).
+Bài tiếp theo: [Đường viền ấy có độ dày không?](/projects/mandelbulb-explorer/02-tu-mat-cat-den-ray-3d).

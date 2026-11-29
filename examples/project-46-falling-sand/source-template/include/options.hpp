@@ -3,6 +3,7 @@
 #include "grid.hpp"
 #include <charconv>
 #include <cmath>
+#include <filesystem>
 #include <string>
 #include <string_view>
 
@@ -14,6 +15,10 @@ struct Options {
     bool run = false;
     bool clean = false;
     bool benchmark = false;
+    bool openGate = false;
+    bool inspect = false;
+    bool flat = false;
+    int ticks = -1; // Nonnegative requests exact model time, independent of refresh rate.
     double seconds = 0;
     int preset = 0;
     std::uint32_t seed = 46;
@@ -50,6 +55,14 @@ inline Options parseOptions(int argc, char** argv) {
             options.run = true;
         } else if (argument == "--clean") {
             options.clean = true;
+        } else if (argument == "--inspect") {
+            options.inspect = true;
+        } else if (argument == "--flat") {
+            options.flat = true;
+        } else if (argument == "--open-gate") {
+            options.openGate = true;
+        } else if (argument == "--ticks") {
+            options.ticks = static_cast<int>(parseUnsigned(valueAfter(index), 0, 600));
         } else if (argument == "--benchmark") {
             options.benchmark = true;
         } else if (argument == "--seconds") {
@@ -71,17 +84,27 @@ inline Options parseOptions(int argc, char** argv) {
             options.order = static_cast<ScanOrder>(parseUnsigned(valueAfter(index), 0, 3));
         } else if (argument == "--capture") {
             options.capture = valueAfter(index);
-            if (options.capture.empty()) {
-                throw std::invalid_argument("capture path must not be empty");
+            const auto extension = std::filesystem::path(options.capture).extension();
+            if ((extension != ".bmp" && extension != ".png") || std::filesystem::exists(options.capture)) {
+                throw std::invalid_argument("Capture requires a new .png or .bmp file");
             }
         } else {
             throw std::invalid_argument("Unknown option: " + argument);
         }
     }
-    if (!options.help && !options.benchmark && (options.hidden || !options.capture.empty()) && options.seconds == 0) {
+    if (options.clean && options.inspect) {
+        throw std::invalid_argument("Choose either the clean view or the inspector");
+    }
+    if (options.ticks >= 0 && (options.seconds > 0 || options.run || options.benchmark)) {
+        throw std::invalid_argument("Exact tick playback cannot be mixed with a real-time run or benchmark");
+    }
+    if (options.openGate && (options.preset != 0 || options.benchmark)) {
+        throw std::invalid_argument("The gate belongs to the sandstone sluice viewer");
+    }
+    if (!options.help && !options.benchmark && (options.hidden || !options.capture.empty()) && options.seconds == 0 && options.ticks < 0) {
         throw std::invalid_argument("Hidden/capture runs require --seconds; no unbounded background run");
     }
-    if (options.benchmark && (options.hidden || options.run || options.clean || options.seconds > 0 || !options.capture.empty())) {
+    if (options.benchmark && (options.hidden || options.run || options.clean || options.inspect || options.flat || options.seconds > 0 || !options.capture.empty())) {
         throw std::invalid_argument("CPU benchmark cannot be combined with viewer, capture, or run options");
     }
 #if LAB_CHECKPOINT < 6
@@ -90,13 +113,21 @@ inline Options parseOptions(int argc, char** argv) {
     }
 #endif
 #if LAB_CHECKPOINT < 7
-    if (options.clean || options.preset != 0 || options.seed != 46) {
+    if (options.clean || options.inspect || options.flat || options.preset != 0 || options.seed != 46) {
         throw std::invalid_argument("Large preset/seed/clean viewer options are introduced in checkpoint 7");
     }
 #endif
 #if LAB_CHECKPOINT < 8
+    if (options.openGate) {
+        throw std::invalid_argument("The sluice control is introduced in checkpoint 8");
+    }
     if (options.order != ScanOrder::Alternating) {
         throw std::invalid_argument("Changing scan order is introduced in checkpoint 8");
+    }
+#endif
+#if LAB_CHECKPOINT < 3
+    if (options.ticks > 0) {
+        throw std::invalid_argument("The first moving cell is introduced in checkpoint 3");
     }
 #endif
     const std::uint64_t work = 512ULL * 320ULL * options.steps * options.repeats;

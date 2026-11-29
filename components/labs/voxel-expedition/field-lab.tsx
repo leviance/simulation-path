@@ -1,4 +1,5 @@
 "use client";
+import { LabControls } from "@/components/labs/lab-controls";
 import { useClientReady } from "@/components/use-client-ready";
 
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
@@ -23,7 +24,12 @@ import {
   planStream,
   pump,
 } from "@/lib/labs/voxel-expedition/field";
-import { LabReadout, useCanvasSize, usePauseOnReducedMotion, useReducedMotion } from "../lab-shared";
+import {
+  LabReadout,
+  useCanvasSize,
+  usePauseOnReducedMotion,
+  useReducedMotion,
+} from "../lab-shared";
 import { fieldCommand } from "@/lib/labs/voxel-expedition/keys";
 import { VoxelFaceInspector } from "../voxel-face-inspector";
 import type { Rect } from "@/lib/labs/voxel-expedition/field";
@@ -279,50 +285,15 @@ export default function FieldLab({ id, stage }: { id: number; stage: number }) {
   items.push({ label: "Thời gian cảnh", value: clock.toFixed(2) + " s" });
   return (
     <fieldset
-      className="voxel-walklab"
+      className="voxel-walklab lab-ready-gate"
       data-ready={ready}
       disabled={!ready}
       inert={!ready}
-      style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}
       onBlur={(e) => {
         if (!e.currentTarget.contains(e.relatedTarget)) setRunning(false);
       }}
     >
-      <canvas
-        ref={canvas}
-        tabIndex={0}
-        aria-label={"Thực địa voxel " + id}
-        style={{
-          width: "100%",
-          aspectRatio: "2/1",
-          height: "auto",
-          minHeight: 0,
-          display: "block",
-          touchAction: "none",
-        }}
-        onKeyDown={onKey}
-        onPointerDown={(e) => {
-          if (e.button !== 0 || pointer.current) return;
-          e.currentTarget.focus();
-          e.currentTarget.setPointerCapture(e.pointerId);
-          pointer.current = { id: e.pointerId, x: e.clientX, y: e.clientY };
-        }}
-        onPointerMove={(e) => {
-          const p = pointer.current;
-          if (p && p.id === e.pointerId) {
-            rotate((e.clientX - p.x) * 0.009, (e.clientY - p.y) * 0.008);
-            p.x = e.clientX;
-            p.y = e.clientY;
-          }
-        }}
-        onPointerUp={finishDrag}
-        onLostPointerCapture={finishDrag}
-        onPointerCancel={finishDrag}
-      >
-        {notes[id]}
-      </canvas>
-      <p>{notes[id]}</p>
-      <div className="lab-controls">
+      <LabControls>
         {id <= 61 && (
           <label>
             Cảnh mẫu{" "}
@@ -466,7 +437,41 @@ export default function FieldLab({ id, stage }: { id: number; stage: number }) {
         <button type="button" onClick={reset}>
           Đặt lại
         </button>
-      </div>
+      </LabControls>
+      <canvas
+        ref={canvas}
+        tabIndex={0}
+        aria-label={"Thực địa voxel " + id}
+        style={{
+          width: "100%",
+          aspectRatio: "2/1",
+          height: "auto",
+          minHeight: 0,
+          display: "block",
+          touchAction: "none",
+        }}
+        onKeyDown={onKey}
+        onPointerDown={(e) => {
+          if (e.button !== 0 || pointer.current) return;
+          e.currentTarget.focus();
+          e.currentTarget.setPointerCapture(e.pointerId);
+          pointer.current = { id: e.pointerId, x: e.clientX, y: e.clientY };
+        }}
+        onPointerMove={(e) => {
+          const p = pointer.current;
+          if (p && p.id === e.pointerId) {
+            rotate((e.clientX - p.x) * 0.009, (e.clientY - p.y) * 0.008);
+            p.x = e.clientX;
+            p.y = e.clientY;
+          }
+        }}
+        onPointerUp={finishDrag}
+        onLostPointerCapture={finishDrag}
+        onPointerCancel={finishDrag}
+      >
+        {notes[id]}
+      </canvas>
+      <p>{notes[id]}</p>
       <LabReadout items={items} />
       {id === 59 && stage === 1 && <VoxelFaceInspector />}
     </fieldset>

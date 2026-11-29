@@ -171,7 +171,7 @@ export const roadmapSeed = [
   },
   {
     id: 35,
-    title: "Nắng qua cửa chớp: tự dựng bóng đổ trong một căn phòng",
+    title: "Sân khấu bóng đổ",
     part: "CHUYỂN TỪ RENDERER CPU SANG OPENGL/GLSL",
   },
   {

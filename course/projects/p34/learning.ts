@@ -33,11 +33,12 @@ const learning = {
     },
     "p34-l02": {
       focus:
-        "Dùng nguyên loader và dataset Project 21; chuẩn hóa mesh, tạo normal phẳng và tách vertex tại cạnh cứng để CPU/GPU đọc cùng dữ liệu.",
+        "Nạp tàu bằng parser của Project 21, giữ đúng tỉ lệ hai cánh, rồi tạo normal và index để CPU và GPU dùng chung.",
       expected:
         "Khóa position+normal xác định vertex. Hai mặt có normal khác nhau không thể dùng chung một vertex dù cùng vị trí.",
       files: [
         "include/viewer-mesh.hpp",
+        "include/ship-palette.hpp",
         "include/obj21/obj-parser.hpp",
         "include/obj21/normalize.hpp",
       ],
@@ -45,7 +46,7 @@ const learning = {
         {
           title: "Nạp dữ liệu đã biết",
           explanation:
-            "Bốn header obj21 và ba dataset được giữ nguyên ngữ nghĩa từ Project 21. Lỗi có chẩn đoán, không biến thành index không hợp lệ.",
+            "Giữ parser cùng hai mẫu thử của Project 21: quả cầu và khối lập phương. Tàu Kestrel dùng chính định dạng OBJ ấy; mỗi nhóm mặt có thêm một màu.",
         },
         {
           title: "Chuẩn hóa và tạo normal",
@@ -87,7 +88,7 @@ const learning = {
       focus:
         "Định nghĩa position/normal attributes, upload VBO/EBO một lần, giữ EBO trong VAO và vẽ đủ cả mesh 2.976 tam giác.",
       expected:
-        "DrawElements nhận số index, không phải số triangle. Mesh lớn đi qua đúng nhánh của rocket và cube.",
+        "DrawElements nhận số index, không phải số triangle. Quả cầu dùng cùng bộ vẽ với tàu và khối lập phương.",
       files: ["include/viewer-gpu.hpp", "include/gl_api.hpp", "include/viewer-backends.hpp"],
       steps: [
         {
@@ -103,7 +104,7 @@ const learning = {
         {
           title: "Draw theo indices",
           explanation:
-            "DrawElements nhận số index, không phải số triangle. Mesh lớn đi qua đúng nhánh của rocket và cube.",
+            "DrawElements nhận số index, không phải số triangle. Quả cầu dùng cùng bộ vẽ với tàu và khối lập phương.",
         },
       ],
     },

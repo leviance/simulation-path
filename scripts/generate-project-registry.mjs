@@ -7,6 +7,7 @@ import { interactiveLabUsages } from "./mdx-contracts.mjs";
 import { validateLessonAliases } from "./lesson-aliases.mjs";
 import { assertSelfContainedModule } from "./typescript-module-contract.mjs";
 import { reconcileGeneratedFiles } from "./generated-files.mjs";
+import { spacecraftSourceEntry } from "./shared-spacecraft-source.mjs";
 import { projectSummaryModules } from "./project-summary-shards.mjs";
 import { normalizeSearchText } from "../lib/search-normalization.mjs";
 import {
@@ -424,6 +425,7 @@ const glossarySearchItems = glossaryTerms.map((term) =>
 );
 
 const expectedFiles = new Map([
+  spacecraftSourceEntry(),
   [path.join(generatedDirectory, "glossary.ts"), glossaryRegistrySource()],
   [path.join(generatedDirectory, "catalog.ts"), catalogSource],
   ...Array.from(summaryModules, ([file, source]) => [path.join(generatedDirectory, file), source]),

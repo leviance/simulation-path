@@ -5,7 +5,7 @@ const lab = {
     label: "CPU / GPU MODEL VIEWER LAB",
     title: "Cùng một mô hình, đổi renderer mà không đổi cảnh",
     description:
-      "Dùng lại rocket và sphere Project 21 để quan sát mesh, camera, clipping, depth và ánh sáng. Canvas 2D minh họa công thức; bản C++ thực hiện OpenGL và phép đối chiếu phần cứng.",
+      "Xoay tàu Kestrel để nhìn buồng lái xanh và hai miệng động cơ, rồi đổi bộ vẽ: con tàu không được nhảy vị trí hay đổi màu. Canvas minh họa trên cùng tệp OBJ; phép đối chiếu với OpenGL thật nằm trong bản C++.",
   },
   modes: {
     "shared-scene": {
@@ -16,7 +16,7 @@ const lab = {
     "indexed-mesh": {
       title: "Dùng lại OBJ và chuẩn bị một mesh chung",
       description:
-        "Dùng nguyên loader và dataset Project 21; chuẩn hóa mesh, tạo normal phẳng và tách vertex tại cạnh cứng để CPU/GPU đọc cùng dữ liệu.",
+        "Nạp tàu bằng parser của Project 21, giữ đúng tỉ lệ hai cánh, rồi tạo normal và index để CPU và GPU dùng chung.",
     },
     "cpu-path": {
       title: "Giữ nguyên pipeline CPU cho mesh thật",

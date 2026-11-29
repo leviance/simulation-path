@@ -3,7 +3,7 @@ import path from "node:path";
 import { createHash } from "node:crypto";
 import { loadProjectCatalog, workspace } from "./project-catalog.mjs";
 import { courseCmake } from "./course-cmake.mjs";
-import { courseSourceTemplates } from "./course-source-templates.mjs";
+import { courseSourceTemplates, inheritsViewerSpacecraft } from "./course-source-templates.mjs";
 import { reconcileGeneratedFiles } from "./generated-files.mjs";
 import { checkpointSelection } from "./checkpoint-selection.mjs";
 import {
@@ -185,7 +185,9 @@ function snapshotFiles(project) {
       // Unversioned text/binary has the same immutable result in every snapshot.
       // Versioned files still validate LAB directives; final reuses checkpoint N.
       // The cache lives only inside this project/input snapshot, never on disk.
-      const renderKey = template.variesByCheckpoint ? (template.fixedCheckpoint ?? (template.checkpointBase + snapshot.checkpoint)) : 0;
+      const renderKey = template.variesByCheckpoint
+        ? (template.fixedCheckpoint ?? template.checkpointBase + snapshot.checkpoint)
+        : 0;
       let value = template.rendered.get(renderKey);
       if (!value) {
         value = materializeSnapshotFile({
@@ -387,6 +389,14 @@ for (const project of selection.projects) {
       }),
     ),
   );
+  if (inheritsViewerSpacecraft(project.id)) {
+    // Materialize the one authored mesh once per package, not once per checkpoint.
+    const mesh = "low-poly-rocket.obj";
+    expectedFiles.set(
+      path.join(projectDirectory, "assets", mesh),
+      readFileSync(path.join(workspace, "examples/project-34-dual-renderer-cube/assets", mesh)),
+    );
+  }
   const generatedProjectDirectory = path.join(generatedSourceDirectory, `p${project.id}`);
   const common = emitSourcePayload(
     project,

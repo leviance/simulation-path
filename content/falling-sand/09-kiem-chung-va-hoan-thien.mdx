@@ -1,118 +1,141 @@
 import { InteractiveLab } from "@/components/labs/interactive-lab";
+import { CourseWorkFile } from "@/components/voxel-work-file";
+import observations from "@/course/projects/p46/observations.json";
 
-# Kiểm chứng và chạy hộp cát hoàn chỉnh
+Dự kiến 100 phút: đọc 20 phút, viết 40 phút, chạy và kiểm 40 phút.
 
 ## Vấn đề cần giải quyết
 
-Hình ảnh đã chuyển động, input dùng được và lưới đủ lớn. Ta vẫn chưa biết chắc có lúc nào cát bị nhân đôi, nước bị xóa hoặc một lần đổi order không thực sự có hiệu lực. Bài cuối gom các phép kiểm nhỏ, một mốc lớn thật và source chạy độc lập thành một quy trình có thể lặp lại.
-
-Bản hoàn chỉnh phải dùng đủ lưới 512×320. Canvas, ảnh chụp và một con số trên panel không thay executable C++/SDL3 của bạn.
+Bạn vừa mở cửa và đã thấy một dòng xanh chạy xuống khe. Có chắc đó là nước trước đây nằm trong hồ? Nếu một phép gán vô tình tạo thêm nước phía dưới, hình có thể còn đẹp hơn mà chương trình vẫn sai. Trước khi đóng gói, ta cần trả lời ba câu riêng: **mỗi ô có đi đúng luật, nước có thực sự đến bể và mỗi lần cập nhật lưới tốn bao lâu?**
 
 ## Hiểu ý tưởng trước khi viết code
 
-Ta giữ ba nhóm bằng chứng riêng:
-
-1. **Hành vi:** paint/erase, phím/nút, pause/step/speed, reset/clear, resize, mất focus và thao tác với panel.
-2. **Luật:** fixture một bước có đáp án biết trước, từng bộ đếm và vị trí tường, thứ tự quét, kiểm chéo bằng một cách lưu state khác.
-3. **Quy mô/chi phí:** số ô được xét/vẽ thật, cấu hình đo, warm-up, số mẫu và thời gian của đúng phần việc.
-
-Checksum là một dấu vết gọn, không phải bằng chứng hai mảng chắc chắn giống nhau. Hai lần gọi cùng hàm cho cùng checksum chỉ kiểm tính lặp lại; chúng có thể lặp lại cùng một lỗi.
+Chứng cứ nhỏ nhất là một hạt cát: biết chính xác nó ở đâu sau một tick. Chứng cứ cho cả cảnh cần hai lượt: cùng lưới, cùng thứ tự, cùng số tick, chỉ một bên mở cửa. Vùng đếm của bể là các ô có `x ≥ 302` và `y ≥ 224` trong hệ thiết kế 512×320. Đếm vật liệu trong đó, đừng lấy số pixel xanh trên màn hình: hai chế độ vẽ có thể tô màu khác nhau cho cùng một ô nước.
 
 <InteractiveLab demo="falling-sand" mode="sand-9" />
 
-Nút kiểm chạy một fixture chuẩn riêng. Nó không sửa hộp bạn đang vẽ, cũng không chứng nhận rằng mọi cảnh hoặc mọi máy đều đạt yêu cầu. Dùng bộ đếm và inspector để đặt câu hỏi, không dùng chữ PASS làm chỗ kết thúc việc quan sát.
+### Đối chiếu với chương trình C++
+
+Đây là hai lượt chạy từ cùng một cảnh, cùng seed 46. Lượt thứ nhất giữ nguyên cửa; lượt thứ hai mở cửa ngay khi lưới còn đứng yên. Bảng đọc trực tiếp số liệu đi cùng ba ảnh chụp ở trang giới thiệu.
+
+<table aria-label="Đếm vật liệu tại cửa xả">
+  <thead><tr><th scope="col">Trạng thái</th><th scope="col">Tick</th><th scope="col">Cát cả cảnh</th><th scope="col">Nước cả cảnh</th><th scope="col">Nước trong bể dưới</th></tr></thead>
+  <tbody>
+    {[
+      ["Chưa động vào cửa", observations.initial],
+      ["Vừa mở cửa", observations.opened],
+      ["Nước đang qua khe", observations.stream],
+      ["Giữ cửa đóng", observations.sealed],
+      ["Mở cửa cho nước chảy", observations.basin],
+    ].map(([label, row]) => <tr key={label}><th scope="row">{label}</th><td>{row.tick}</td><td>{row.sand.toLocaleString("vi-VN")}</td><td>{row.water.toLocaleString("vi-VN")}</td><td>{row.basinWater.toLocaleString("vi-VN")}</td></tr>)}
+  </tbody>
+</table>
+
+Hai hàng đầu có cùng số nước vì nhấn **G** chỉ lấy đi {observations.initial.walls - observations.opened.walls} ô tường của cửa, chưa cho vật liệu đi bước nào. Đọc hai hàng cuối theo cặp: sau cùng {observations.basin.tick} tick, nước chỉ tới bể ở lượt mở cửa. Số nước toàn cảnh không tăng: những ô xanh trong bể đã đi từ hồ xuống.
+
+Ở cảnh mặc định, đặt lại rồi quan sát bể khi cửa đóng. Làm lượt thứ hai từ đầu, mở cửa và cho tiến **cùng số tick**. Khi nước mới qua cửa nhưng chưa xuống đủ sâu, bể vẫn đọc 0 dù ta thấy nước đang di chuyển. Đây là lý do một số đo cần đi kèm vị trí và thời điểm.
 
 ## Viết code từng bước
 
-### 1. Kiểm những bước có đáp án cụ thể
+### 1. Đặt một hạt vào lưới nhỏ, viết kết quả mong đợi trước
 
-Trong `tests/tests.cpp`, một ô cát ở `(2,1)` phải đi tới `(2,2)` sau một tick. Một ô cát ở đáy giữ nguyên. Nước trên sàn chỉ đi một ô ngang. Cát đổi chỗ với nước bị vây phải giữ đủ hai vật liệu.
+Trong `work/include/validation.hpp`, thử hạt ở xa biên trước. Lưới 5×5 đủ để kiểm tra đồng thời ô nguồn **và** đích. Nếu chỉ kiểm “vẫn còn một hạt” thì ngay cả chương trình không cho hạt chuyển động cũng sẽ qua.
 
-Thêm cả ca hai ô cát xếp cột: cả hai xuống một hàng nếu có chỗ. Ca này phân biệt “mỗi hạt đi một lần” với “mọi tọa độ đã có cờ đều bị giữ chỗ”. Để kiểm thứ tự, dùng hai hạt tranh một ô trống với kết quả trái/phải biết trước.
+{/* snippet include/validation.hpp#sand-known-fall */}
 
-`check` báo lỗi bằng bộ đếm, không dùng assert bị tắt trong Release:
+```cpp title="include/validation.hpp — Một tick phải rời ô cũ và vào đúng ô kế dưới"
+Grid single(5, 5);
+single.set(2, 1, Cell::Sand);
+stepGrid(single);
+result.oneCellFall = single.at(2, 1) == Cell::Empty && single.at(2, 2) == Cell::Sand;
+```
 
-```cpp title="tests/tests.cpp — thất bại phải tới được CTest"
-void check(bool condition, std::string_view description) {
-    if (!condition) {
-        ++failures;
-        std::cerr << "FAIL: " << description << '\n';
+Sau đó thử hạt nằm sát đáy, nước ở hàng thấp nhất và một cảnh hỗn hợp. Số lượng không đủ để chứng minh tường bất động: nếu hai bức tường bị hoán vị, ta vẫn đếm đủ. Do đó còn phải soi lại vị trí những ô ban đầu là `Wall`.
+
+{/* snippet include/validation.hpp#sand-count-walls */}
+
+```cpp title="include/validation.hpp — So vật liệu và tọa độ tường qua từng tick"
+Grid grid = makeScene();
+const auto counts = countMaterials(grid);
+const auto initial = grid.cells;
+// Một fixture riêng, hữu hạn, không sửa scene người dùng hoặc tự mở benchmark.
+for (int tick = 0; tick < 120; ++tick) {
+    stepGrid(grid);
+    result.conserved = result.conserved && countMaterials(grid) == counts;
+    for (std::size_t i = 0; i < initial.size(); ++i) {
+        if (initial[i] == Cell::Wall && grid.cells[i] != Cell::Wall) {
+            result.wallsFixed = false;
+        }
     }
 }
 ```
 
-Kết thúc test, nếu `failures != 0` thì trả `EXIT_FAILURE`. Xem cả stderr và exit code; không chỉ in “FAIL” rồi vẫn trả 0.
+### 2. Tách tác động của cửa khỏi tác động của thời gian
 
-### 2. Dùng một oracle có cách lưu state khác
+Trong `tests/sluice_checks.hpp` có hai bản sao của cùng cảnh thu về 128×80 cho test chạy nhanh. Một bản giữ cửa, bản kia gọi `openSluiceGate`. Hàm đếm riêng trong test duyệt tọa độ thật `x ≥ 76, y ≥ 56`, không gọi lại hàm đếm trên bảng hiển thị.
 
-Mô hình chính đánh dấu theo tọa độ. Oracle nhỏ trong tests gắn ID riêng đi cùng từng vật liệu và lưu tập ID đã di chuyển. Khi swap, ID đi cùng vật liệu. Oracle không gọi `tryMove` của bản chính.
+{/* snippet tests/sluice_checks.hpp#sluice-controlled-trial */}
 
-Sau mỗi tick, so từng Cell của hai mô hình trên fixture 8×8, đủ bốn order. Các fixture có đáp án cụ thể vẫn cần tồn tại: hai implementation giống nhau về ý tưởng vẫn có thể cùng hiểu sai một yêu cầu.
-
-Với lưới 512×320, test kiểm 120 tick, đủ 163.840 visits/tick, từng bộ đếm và vị trí tường. Không paint/erase/reset trong ca bảo toàn. Đừng thay bằng một lưới nhỏ rồi chỉ đổi chữ N trên panel.
-
-### 3. Build và chạy đúng bản tải về
-
-Giải nén ZIP vào thư mục mới. Chạy ở thư mục có `CMakeLists.txt`, không phải trong `source-template`:
-
-```powershell title="Terminal — kiểm đủ cấu hình và chạy final"
-cmake -S . -B build-ref -DBUILD_CHECKPOINTS=ON -DBUILD_TESTING=ON
-cmake --build build-ref --config Debug --parallel 1
-ctest --test-dir build-ref -C Debug -L reference --no-tests=error --output-on-failure --timeout 20
-cmake --build build-ref --config Release --parallel 1
-ctest --test-dir build-ref -C Release -L reference --no-tests=error --output-on-failure --timeout 20
-.\build-ref\Release\project_46_final.exe
+```cpp title="tests/sluice_checks.hpp — Sau 160 tick chỉ bể mở cửa mới nhận nước"
+for (int tick = 0; tick < 160; ++tick) {
+    sand::stepGrid(closed);
+    sand::stepGrid(open);
+}
+check(basinOnSmallGrid(closed) == 0, "water stays upstream when the gate remains closed");
+check(basinOnSmallGrid(open) > 0, "released water actually reaches the receiving basin");
 ```
 
-Mặc định CMake build final và tests; bật checkpoints thêm starter cùng các mốc 01–09. Đường chạy trên dành cho Visual Studio. Với generator một cấu hình, chọn Debug/Release bằng `CMAKE_BUILD_TYPE` và dùng hai build directory riêng để không nhầm kết quả.
+Lúc mở, `Wall` giảm và `Empty` tăng tương ứng, còn `Sand` và `Water` không đổi. Lưu số lượng **sau khi mở** làm mốc cho lượt thứ hai. Từ đây, chỉ các tick chạy; không được vẽ, tẩy hay reset nếu muốn tuyên bố bảo toàn. Trong `tests/tests.cpp` còn có một oracle: nó gắn ID theo hạt, nhớ ID đã đi bằng `std::set` và không dùng `tryMove` của bài làm. Nhờ vậy có thể phát hiện hạt nào đi hai lần ngay cả khi số lượng từng loại hoàn toàn đúng.
 
-Từ thư mục gốc của gói ZIP, bật `-DCOURSE_TEST_STARTER=ON` để kiểm các hàm trong `starter/include`. Target `project_46_check_work` sẽ biên dịch lại bài làm rồi mới chạy CTest. Thử làm sai một quy tắc cát rơi: ở cấu hình này, bộ kiểm phải báo lỗi dù bản mẫu không thay đổi.
+### 3. Đo riêng phần mình đang tối ưu
 
-```bash title="Terminal — kiểm mã trong starter/"
-cmake -S . -B build -DCOURSE_TEST_STARTER=ON -DBUILD_CHECKPOINTS=ON
-cmake --build build --config Debug --target project_46_check_work --parallel 1
-cmake --build build --config Release --target project_46_check_work --parallel 1
+Trong `work/include/benchmark.hpp`, chuẩn bị lưới trước, chạy nóng 32 tick rồi quay lại cùng trạng thái cho mỗi lượt đo. Đồng hồ dưới đây chỉ bọc `stepGrid`. Nó không bao cả việc sao chép lưới, tô màu, upload, hiển thị hay đọc sự kiện.
+
+{/* snippet include/benchmark.hpp#sand-cpu-timer */}
+
+```cpp title="include/benchmark.hpp — Đo số mili giây cho một tick CPU"
+const auto begin = Clock::now();
+const StepStats stats = stepGrid(grid);
+const auto end = Clock::now();
+milliseconds.push_back(std::chrono::duration<double, std::milli>(end - begin).count());
 ```
 
-### 4. Đo một phần việc có định nghĩa rõ
+Đối chiếu các file cuối cần sửa trong `work/` ở đây. Hai file `tests/` nói trên đã nằm trong ZIP để kiểm **chương trình bạn viết**, không phải một đoạn cần chép vào hàm chạy từng frame.
 
-Chạy benchmark CPU hữu hạn, không mở window:
+<CourseWorkFile project="46" step={9} path="include/benchmark.hpp" />
 
-```powershell title="Terminal — update CPU, không gộp render"
-.\build-ref\Release\project_46_final.exe --benchmark --preset 3 --seed 46 --order 0 --steps 120 --repeats 7
-```
+<CourseWorkFile project="46" step={9} path="include/input.hpp" />
 
-Lệnh này warm-up 32 tick, khôi phục cùng input ở mỗi repeat rồi đo từng lần `stepGrid`. Nó công bố máy/compiler/configuration, grid, seed/order, số visits/swaps, raw samples, median và p95. Không gộp allocation, copy/reset, kiểm đếm, encode, upload, draw hoặc present vào số update.
+<CourseWorkFile project="46" step={9} path="include/validation.hpp" />
 
-`median` dùng trung bình hai phần tử giữa khi số mẫu chẵn. `p95` chọn phần tử thứ `floor(0.95*(N−1))` của dãy đã sắp. Không bỏ các mẫu chậm chỉ vì chúng làm kết quả xấu hơn. Repeat cùng một chuỗi trạng thái không phải một tập mẫu ngẫu nhiên độc lập.
-
-Để chạy/chụp viewer có giới hạn:
-
-```powershell title="Terminal — một lượt viewer tự kết thúc"
-.\build-ref\Release\project_46_final.exe --hidden --run --seconds 5 --capture frame.bmp
-```
-
-Capture diễn ra một lần trước present và nằm ngoài draw-submission timing. Benchmark CPU không kết hợp với viewer/capture. `--help` liệt kê các giới hạn; không dùng vòng chạy nền không có thời lượng để nghiệm thu.
+<CourseWorkFile project="46" step={9} path="src/main.cpp" />
 
 ## Ghép các phần lại
 
-`src/main.cpp` nối bốn phần: input → lập kế hoạch số tick → cập nhật → encode/vẽ/present. Các file `grid/rules/timing/presets/layout/pixels/commands` giữ logic có thể kiểm không cần window. `view/panel/input/sdl_resources` nối với SDL. Bản mã sau bài hiển thị toàn bộ snapshot; dùng danh sách file để đọc cả phần khung, không ghép thủ công các đoạn trích trong bài thành một file main mới.
+Từ thư mục gốc gói mã đã giải nén, dùng lại cấu hình của bài 01 (`COURSE_WORKBOOK=ON`). Nếu `work/` chưa tồn tại, lệnh configure tự chép `starter/` sang đó đúng một lần. Nếu đã theo chín bài, giữ nguyên `work/` của bạn: đây chính là cây mã cần đem đi kiểm.
 
-Giữ code One Dark và thụt bốn dấu cách khi tự sửa. Dòng gọi hàm dài có thể cuộn ngang; không cần bẻ một biểu thức đơn giản thành nhiều dòng chỉ để vừa màn hình.
+```powershell
+cmake -S . -B build-work -DCOURSE_WORKBOOK=ON -DBUILD_TESTING=ON
+cmake --build build-work --config Debug --target project_46_work project_46_check_work --parallel 1
+ctest --test-dir build-work -C Debug -L learner --output-on-failure --timeout 25
+cmake --build build-work --config Release --target project_46_work project_46_check_work --parallel 1
+ctest --test-dir build-work -C Release -L learner --output-on-failure --timeout 25
+.\build-work\Release\project_46_work.exe
+```
+
+Để đối chiếu, [mã hoàn chỉnh của project](#ma-hoan-chinh-cua-project) nằm ngay cuối bài, cũng có trong `final/` của ZIP. `cmake --build build-work --config Release --target project_46_final --parallel 1` build riêng lời giải; không dùng kết quả của target ấy thay cho bài làm trong `work/include`. Lúc mở, ứng dụng tạm dừng. Nhấn `G` để mở cửa, `Space` để nước chảy, `F1` xem số liệu và `F2` xem riêng các loại ô.
 
 ## Thử làm sai để hiểu đúng
 
-1. Đổi một kết quả mong đợi trong test rồi chạy lại CTest ở Release. Nó phải trả lỗi thật. Khôi phục sau thí nghiệm.
-2. Cố tình sửa luật **trong starter**, rồi chạy target student-tests. Nếu vẫn đọc đáp án final, phép kiểm đã nối nhầm source directory.
-3. Bật giữ chuột rót vật liệu trong lúc đếm bảo toàn. Bộ đếm thay đổi là input có chủ đích, không chứng minh luật swap sai.
-4. Gộp present/vsync vào update timer rồi so với bản chỉ đo luật. Hai số có phạm vi khác nhau, không thể dùng để kết luận một kernel nhanh hơn.
+Trong `work/include/rules.hpp`, tạm thay việc **đổi chỗ** bằng chép vật liệu từ nguồn vào đích rồi xóa nguồn. Với `Sand` trên `Empty` trông vẫn đúng; nhưng `Sand` chìm qua `Water` sẽ xóa mất một ô nước. Build lại `project_46_check_work`: ca kiểm cát–nước phải báo lỗi. Khôi phục phép đổi chỗ, build lại và thấy cùng test chuyển xanh. Nếu vẫn xanh khi cố ý làm sai, xem CMake đang biên dịch `work/include` hay đang kiểm bản tham chiếu.
 
 ## Tự kiểm tra kết quả
 
-Final có 512×320 ô thật, cập nhật/vẽ toàn lưới và có cát/tường/nước/tẩy. Mọi nút và phím cơ bản dùng được, pause vẫn cho input, reset tái lập và clear không làm mất preset reset. Resize/F1/mất focus không nối nét vẽ sai hoặc tích nợ.
-
-Fixtures một bước, oracle nhỏ, bảo toàn/tường và mốc lớn đều qua Debug/Release. Checkpoint chạy độc lập; ZIP chứa đủ README, REFERENCES, CMake, starter, checkpoint 01–09, final và tests, không kèm build tree hoặc SDL đã biên dịch. Các kết quả browser/native/ZIP được ghi đúng phạm vi; chưa kiểm bước nào thì nói rõ bước đó.
+- Tự dựng được ứng dụng từ `work/`, CTest Debug và Release đều đậu. Không dùng `assert` bị tắt trong Release làm phép kiểm duy nhất.
+- Nước xuống bể bên mở, không xuất hiện ở bể bên đóng. **Chỉ** có lần mở cánh cửa làm thay đổi số ô tường; hai lượt không có bút đều bảo toàn lượng nước và cát.
+- Có thể tái hiện cùng lần đo với `.\build-work\Release\project_46_work.exe --benchmark --preset 3 --seed 46 --order 0 --steps 120 --repeats 3`. Ở cấu hình này, mỗi tick xét 163.840 ô và checksum sau 120 tick là `524100528`. Ghi cấu hình máy và các mẫu thời gian thật, không đổi chúng thành lời hứa FPS cho máy khác.
+- Tạo lại hai ảnh từ cùng dữ liệu bằng `--hidden --ticks 0 --capture dong.png` và `--hidden --open-gate --ticks 480 --capture mo.png`. `--ticks` điều khiển đúng số bước mô hình; không ghép với `--run` hoặc `--seconds`.
 
 ## Bài tập mở rộng
 
-Thêm một loại vật liệu mới nhưng viết bảng luật swap trước khi chọn màu. Hoặc đo phần encode riêng để xem tối ưu đó có thực sự giúp frame hay không. Khi chuyển sang [Project 47 — tấm kim loại nóng](/projects/heat-plate), hãy giữ ranh giới: đó là một mô hình phương trình trên lưới, không phải chỉ đổi palette của hộp cát này.
+Hãy làm một con đê bằng bút, rồi giữ nguyên seed/order và so hai độ rộng lỗ xả. Ghi số nước trong bể ở cùng ba mốc tick. Kết quả mô tả **bộ luật của bạn**; nó không chứng minh vận tốc dòng chảy thực hay định luật áp suất. Trong [Project 47](/projects/heat-plate), mỗi ô sẽ mang một giá trị nhiệt độ thay vì đổi chỗ với cả một hạt vật liệu.

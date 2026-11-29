@@ -1,4 +1,5 @@
 "use client";
+import { LabControls } from "@/components/labs/lab-controls";
 import {
   useCallback,
   useEffect,
@@ -284,7 +285,7 @@ function TreeLab({ stage }: { stage: number }) {
           : "Space chạy/dừng cảnh, N tiến một bước."}{" "}
         Esc hủy kéo.
       </p>
-      <div className="lab-controls">
+      <LabControls>
         <button
           type="button"
           disabled={reduced}
@@ -446,7 +447,7 @@ function TreeLab({ stage }: { stage: number }) {
             Kiểm cây hiện tại
           </button>
         )}
-      </div>
+      </LabControls>
       <canvas
         ref={canvas}
         width={760}

@@ -16,14 +16,19 @@ struct Options {
     Settings settings;
     View view;
     bool hidden{};
+    bool beauty{};
     bool verify{};
     bool events{};
     bool play{};
     bool help{};
+    bool smoke{};
     int frames{};
     int seconds{};
     double phase{};
     std::filesystem::path capture;
+#if LAB_CHECKPOINT >= 10
+    std::filesystem::path strip;
+#endif
 };
 
 std::uint32_t integer(std::string_view value, std::uint32_t minimum, std::uint32_t maximum) {
@@ -40,7 +45,11 @@ Shape shape(std::string_view value) {
         return Shape::torus;
     if (value == "knot")
         return Shape::knot;
-    throw std::invalid_argument("Shape must be sphere, torus or knot");
+    if (value == "shell")
+        return Shape::shell;
+    if (value == "kestrel")
+        return Shape::kestrel;
+    throw std::invalid_argument("Shape must be shell, kestrel, sphere, torus or knot");
 }
 Options options(int argc, char **argv) {
     Options output;
@@ -55,6 +64,14 @@ Options options(int argc, char **argv) {
             output.help = true;
         else if (option == "--hidden")
             output.hidden = true;
+        else if (option == "--smoke")
+            output.smoke = true;
+        else if (option == "--beauty")
+            output.beauty = true;
+#if LAB_CHECKPOINT >= 10
+        else if (option == "--strip")
+            output.strip = pathFromUtf8(next(index));
+#endif
         else if (option == "--verify")
             output.verify = true;
         else if (option == "--exercise-events")
@@ -79,7 +96,7 @@ Options options(int argc, char **argv) {
             output.seconds = static_cast<int>(integer(next(index), 1, 180));
         else if (option == "--capture")
             output.capture = pathFromUtf8(next(index));
-        else if (option == "--phase") {
+        else if (option == "--phase" || option == "--t") {
             const auto value = next(index);
             const auto parsed = std::from_chars(value.data(), value.data() + value.size(), output.phase);
             if (parsed.ec != std::errc{} || parsed.ptr != value.data() + value.size() || !std::isfinite(output.phase) || output.phase < 0.0 || output.phase > 1.0)
@@ -113,25 +130,50 @@ Options options(int argc, char **argv) {
         } else
             throw std::invalid_argument("Unknown option: " + std::string(option));
     }
+    if (output.smoke) {
+        output.hidden = true;
+        output.frames = 3;
+        output.settings.count = 127;
+    }
     validateSettings(output.settings);
+#if LAB_CHECKPOINT >= 10
+    if (!output.strip.empty()) {
+        if (!std::filesystem::is_directory(output.strip) || !std::filesystem::is_empty(output.strip))
+            throw std::invalid_argument("Film strip needs an existing empty directory");
+        if (!output.capture.empty() || output.play || output.frames != 0 || output.verify || output.events || output.seconds != 0)
+            throw std::invalid_argument("Use --strip separately from single-frame or event verification");
+        output.hidden = true;
+        output.beauty = true;
+        output.frames = 121;
+    }
+#endif
+    if (!output.capture.empty() && output.frames == 0)
+        output.frames = 1;
     if (output.hidden && !output.verify && output.frames == 0 && output.seconds == 0)
         throw std::invalid_argument("Hidden mode needs --frames, --seconds or --verify");
-    if (!output.capture.empty() && output.frames == 0)
-        throw std::invalid_argument("Capture needs a finite --frames count after ACTIVE is ready");
+    if (!output.capture.empty() && output.play)
+        throw std::invalid_argument("For a reproducible still use --t without --play");
     return output;
 }
 void controls() {
     std::cout << "Project 42 - Particle Morph Studio\n"
               << "Space Play/Pause; R Reset; B Reverse; O Loop; Home/End exact endpoints.\n"
               << "M random/spatial correspondence; E linear/smooth; C straight/arc/flow; H heat; P subset paths.\n"
-              << "1/2/3 staged target; Shift+1/2/3 staged source. Tab row, arrows edit, Enter apply; X cancel.\n"
+              << "1..5 staged target; Shift+1..5 staged source. Tab row, arrows edit, Enter apply; X cancel.\n"
               << "Left drag orbit; right/middle pan; wheel zoom; IJKL orbit, PgUp/PgDown zoom; F panel; Q/Esc quit.\n"
-              << "--hidden --count N --source sphere|torus|knot --target ... --seed N --phase 0..1\n"
+              << "--hidden --count N --source shell|kestrel|sphere|torus|knot --target ... --seed N --t 0..1\n"
+              << "--beauty --capture new.png gives a 960x540 view; final --strip EMPTY_DIR exports 121 real frames.\n"
               << "--frames N counts READY frames; --seconds 1..180 bounds wall time; --verify checks every GPU ID.\n";
 }
 
 int run(const Options &options) {
-    NativeWindow window(options.hidden);
+    NativeWindow window(options.hidden, options.beauty);
+    const char *base = SDL_GetBasePath();
+    if (base) {
+        const auto nearby = pathFromUtf8(base) / "assets";
+        if (std::filesystem::exists(nearby / "low-poly-rocket.obj"))
+            sculptureDirectory() = nearby;
+    }
     GlApi gl;
     gl.loadAll();
     const Capabilities caps = readCapabilities(gl);
@@ -139,6 +181,7 @@ int run(const Options &options) {
               << " OpenGL=" << reinterpret_cast<const char *>(gl.GetString(GL_VERSION)) << '\n';
     App app(window, gl, caps);
     app.view = options.view;
+    app.showPanel(!options.beauty);
     app.timeline.scrub(options.phase);
     app.timeline.paused = !options.play;
     app.start(options.settings);
@@ -160,6 +203,12 @@ int run(const Options &options) {
         while (SDL_PollEvent(&event))
             app.event(event);
         app.advance(dt);
+#if LAB_CHECKPOINT >= 10
+        // [snippet film-strip]
+        if (!options.strip.empty() && app.ready())
+            app.timeline.scrub(static_cast<double>(readyFrames) / 120.0);
+        // [/snippet film-strip]
+#endif
         app.draw();
         if (app.ready()) {
             if (options.verify && !verified) {
@@ -170,6 +219,16 @@ int run(const Options &options) {
                 verifyControls(app);
                 exercised = true;
             }
+#if LAB_CHECKPOINT >= 10
+            if (!options.strip.empty()) {
+                const std::string serial = std::to_string(1000 + readyFrames).substr(1);
+                int width{}, height{};
+                SDL_GetWindowSizeInPixels(window.get(), &width, &height);
+                if (width != 960 || height != 540)
+                    throw std::runtime_error("Film strip needs an exact 960x540 framebuffer");
+                captureFrame(gl, width, height, options.strip / ("frame-" + serial + ".png"));
+            }
+#endif
             ++readyFrames;
         }
         if (options.frames > 0 && readyFrames >= options.frames) {
@@ -191,6 +250,11 @@ int run(const Options &options) {
     }
     if (options.verify && !verified)
         throw std::runtime_error("GPU verification did not complete");
+    if (options.smoke) {
+        if (readyFrames != 3 || app.status().drawn != options.settings.count)
+            throw std::runtime_error("Smoke run did not draw three complete frames");
+        std::cout << "SDL smoke PASS frames=3\n";
+    }
 #if LAB_CHECKPOINT >= 1
     if (!app.session().active())
         throw std::runtime_error("No generation completed before the run ended: " + app.session().error());

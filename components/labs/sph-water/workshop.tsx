@@ -17,7 +17,7 @@ import {
   usePauseOnReducedMotion,
 } from "../lab-shared";
 import { WaterPainter, fromScreen } from "./draw";
-const Controls = dynamic(() => import("./controls").then((m) => m.WaterControls));
+import { WaterControls as Controls } from "./controls";
 const Readout = dynamic(() => import("./readout").then((m) => m.WaterReadout));
 const Pair = dynamic(() => import("./pair-force").then((m) => m.PairForceExperiment));
 export default function Workshop({
@@ -180,11 +180,7 @@ export default function Workshop({
   };
   return (
     <div data-sph-ready={ready ? "true" : "false"}>
-      <fieldset
-        disabled={!ready}
-        style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}
-        aria-label="Điều khiển bể nước"
-      >
+      <fieldset disabled={!ready} className="lab-ready-gate" aria-label="Điều khiển bể nước">
         <Controls
           session={session}
           snapshot={snapshot}

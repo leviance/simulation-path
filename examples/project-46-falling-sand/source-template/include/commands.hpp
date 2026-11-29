@@ -20,7 +20,8 @@ enum class Action {
     Seed,
     Order,
     RadiusLess,
-    RadiusMore
+    RadiusMore,
+    OpenGate
 };
 
 // Chuột và bàn phím gọi chung lệnh thuần; unit test không cần mở SDL window.
@@ -41,23 +42,29 @@ inline void applyAction(Action action, Grid& grid, Workshop& state) {
     }
 #endif
 #if LAB_CHECKPOINT >= 3
+    // [snippet sand-one-tick]
     if (action == Action::Step) {
         state.pause();
         state.singleStep = true;
     }
+    // [/snippet sand-one-tick]
 #endif
 #if LAB_CHECKPOINT >= 5
+    // [snippet sand-water-brush]
     if (action == Action::Water) {
         state.material = Cell::Water;
     }
+    // [/snippet sand-water-brush]
 #endif
 #if LAB_CHECKPOINT >= 6
     if (action == Action::Run) {
+        // [snippet sand-run]
         state.paused = !state.paused;
         state.accumulator = 0;
         state.restartClock = true;
         state.singleStep = false;
         state.message = "Pause does not accumulate a time debt";
+        // [/snippet sand-run]
     } else if (action == Action::Speed) {
         state.speedIndex = (state.speedIndex + 1) % 5;
         state.accumulator = 0;
@@ -65,17 +72,25 @@ inline void applyAction(Action action, Grid& grid, Workshop& state) {
     }
 #endif
 #if LAB_CHECKPOINT >= 8
+    if (action == Action::OpenGate && state.preset == 0 && !state.gateOpen) {
+        const int wallsRemoved = openSluiceGate(grid);
+        state.gateOpen = true;
+        state.dirty = true;
+        state.message = "GATE RELEASED: " + std::to_string(wallsRemoved) + " wall cells removed; no water added";
+    }
     if (action == Action::Preset) {
         selectScene(grid, state, (state.preset + 1) % 5, state.seed);
     } else if (action == Action::Seed) {
         selectScene(grid, state, state.preset, state.seed + 1U);
         state.message = "SEED CHANGED: only MIXTURE uses seeded placement";
     } else if (action == Action::Order) {
+        // [snippet sand-order]
         state.pause();
         const int next = (static_cast<int>(state.order) + 1) % 4;
         state.order = static_cast<ScanOrder>(next);
         grid.order = state.order;
         state.message = "SCAN CHANGED: reset for a controlled comparison";
+        // [/snippet sand-order]
     }
 #endif
     static_cast<void>(action);

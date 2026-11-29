@@ -203,8 +203,8 @@ AI Agent tự thiết kế curriculum để đưa người học từ kiến th�
 31. **Thiên hà hạt: N-body từ O(N²) đến Barnes–Hut** — Hệ ít nhất 4.096 vật thể có theta, runtime và force-error plot, tách sai số xấp xỉ khỏi integration error.
 32. **Đài phun hạt CPU: một triệu particle với AoS và SoA** — Hạt có emission, chuyển động, lifetime và tái sử dụng; so hai layout trên cùng workload.
 33. **Vẽ lại tam giác cũ bằng GPU và đối chiếu từng bước với renderer CPU** — CPU triangle và GPU triangle chạy cạnh nhau hoặc toggle.
-34. **Một model viewer, hai renderer CPU và GPU** — Chuyển model viewer tự viết sang OpenGL, dùng chung mesh/camera và so chi phí hai backend.
-35. **Nắng qua cửa chớp: tự dựng bóng đổ trong một căn phòng** — Nghiêng lá chớp, đưa hộp vào vệt nắng và nhìn căn phòng từ phía nguồn sáng để hiểu bóng đổ.
+34. **Một model viewer, hai renderer CPU và GPU** — Xoay cùng một tàu vũ trụ pixel, đổi CPU/GPU mà không đổi camera và so chi phí hai backend.
+35. **Sân khấu bóng đổ** — Kéo đèn quanh tàu của Project 34, nâng tàu khỏi bệ rồi chỉ đổi góc nhìn để kiểm bóng còn bám đúng ô sàn.
 36. **Căn phòng hình khối không mesh: ray-march sphere, box và torus** — Scene 3D procedural với camera, normal, lighting và step-count heatmap.
 37. **Máy tính vector 1 triệu phần tử trên GPU** — Dashboard kiểm chứng vòng đời compute; tách kernel time và chi phí upload/readback.
 38. **Buồng hạt tích điện 3D: quỹ đạo trong điện trường và từ trường** — GPU giữ/cập nhật state và render trực tiếp ít nhất một triệu hạt; quan sát quỹ đạo, đối chiếu nghiệm tham chiếu và thử mốc năm triệu theo phần cứng.
@@ -282,7 +282,7 @@ Các yêu cầu dưới đây xác định bối cảnh sử dụng và phần �
 - **11–21:** 11–12 là thí nghiệm projection/rotation; 13–14 xây object viewer và camera; 15 là công cụ chẩn đoán dùng tiếp ở 16–20; 16–18 hoàn thiện bề mặt, depth và clipping; 19–20 thêm ánh sáng/texture; 21 tích hợp thành model viewer. Mesh ở 19 được cung cấp dưới dạng dữ liệu đã đọc nếu parser chưa được dạy ở 21.
 - **22–26:** 22 gắn quỹ đạo với việc nhắm mục tiêu; 23 so integrator trên cùng hệ và giải thích lực lò xo đơn trước chain ở 25; 24 dùng ca va chạm có kiểm chứng trước bể nhiều bóng; 25 phân biệt damping vật lý với sai số số học; 26 phân biệt chaos với integration error.
 - **27–32:** 27–28 là cùng ứng dụng Boids trước/sau tối ưu; 29 là bản đồ có đối tượng mang diện tích; 30 là công cụ khảo sát dữ liệu 3D; 31 giải bài toán tương tác xa bằng xấp xỉ; 32 khảo sát chi phí bộ nhớ bằng đài phun hạt CPU. Không thay sản phẩm bằng việc rê chuột tô màu các điểm hoặc chỉ vẽ các hộp của cây.
-- **33–36:** 33 nối renderer CPU với GPU. 34 kế thừa viewer 21; 35 dùng lại mesh và camera để dựng nắng qua cửa chớp bằng shadow mapping. 36 giữ quy trình reload để dựng cảnh SDF, khác với tích lũy mật độ ở 54.
+- **33–36:** 33 nối renderer CPU với GPU. 34 kế thừa viewer 21; 35 mang cùng tàu lên sân khấu và dùng shadow map để tìm vùng bị cánh tàu che. 36 giữ quy trình reload để dựng cảnh SDF, khác với tích lũy mật độ ở 54.
 - **37–40:** 37 là bài thí nghiệm phép tính độc lập và chi phí truyền dữ liệu. 38 giữ state qua nhiều bước để dựng buồng hạt tích điện 3D, không lặp đài phun CPU 32. 39 dùng reduction/scan/compaction để chọn object và dựng lệnh vẽ cho một thành phố 3D có thể khám phá. 40 nối constraint solver, grid 3D và tiếp xúc vào bề mặt vải có thể kéo/ghim/thả; chuỗi lò xo 25 chỉ là kiến thức cầu nối, không thay sản phẩm mesh. 38–40 có viewport 3D làm đầu ra chính, dashboard/debug hỗ trợ hiện tượng và kiểm chứng; không giới thiệu primitive hoặc số phần tử lớn như sản phẩm duy nhất.
 - **41–45:** mỗi project là một công cụ đồ họa tương tác có câu hỏi gợi tò mò. 41 biến công thức thành mesh có thể chỉnh/xuất; 42 lấy mẫu mesh và biến hình triệu hạt; 43 dùng phép lặp/DE để khám phá fractal 3D; 44 chỉnh trường số bằng cọ rồi trích bề mặt; 45 dùng density orbital được cung cấp để dựng cloud triệu điểm và công cụ đo/quan sát. Chia sẻ scaffold/primitive có giải thích, không chia một bài vật lý thành năm project. Bắt đầu từ kết quả nhìn/thao tác được, dùng lỗi hình và chi phí để dẫn vào toán/code, không kết thúc ở bảng công thức hoặc benchmark trống.
 - **46–51:** cát/nước cellular ở 46 không phải solver chất lưu. 47 đặt câu hỏi nguồn nhiệt/điều kiện biên; 48 dùng tracer để thấy tác dụng của trường; 49 là công cụ khói Eulerian; 50 mở cách biểu diễn Lagrangian bằng SPH; 51 mở rộng SPH sang 3D/GPU. Không gọi mô hình sau là bản chính xác hơn của mô hình trước chỉ vì trông đẹp hơn.
@@ -2540,7 +2540,7 @@ Cùng mô hình OBJ có thể xoay, xem bằng CPU hoặc GPU mà không đổi 
 
 - Tái dùng loader/dataset và cấu trúc scene từ 21; không viết hai application tách rời.
 - Backend CPU giữ transform/clipping/raster/depth; backend GPU có vertex/index buffers, shader, uniforms và depth/culling đúng.
-- Ít nhất hai mesh từ viewer 21, gồm một mesh nhiều nghìn triangle; có cube nhỏ để tìm lỗi convention.
+- Tái dùng loader và đường vẽ nhiều mesh của viewer 21. Mẫu đầu là tàu vũ trụ pixel có mũi, cánh xuôi, buồng lái và hai động cơ, được dùng nguyên ở Project 35. Giữ mesh nhiều nghìn triangle để đo và cube nhỏ để tìm lỗi convention.
 - Camera/object transform, resize, viewport/aspect, light/shading và lựa chọn mesh là state chung.
 - Frame statistics tách CPU preparation/submission, GPU execution khi đo được và presentation; không ép hai bộ đo không tương đương thành một speedup.
 
@@ -2584,39 +2584,39 @@ Agent tự chọn số bài, checkpoint và cách giải thích theo Mục 3; b�
 
 ---
 
-## Project 35 — Nắng qua cửa chớp: tự dựng bóng đổ trong một căn phòng
+## Project 35 — Sân khấu bóng đổ
 
-**Vai trò:** Tiếp nối mesh/camera của Project 34 và Z-buffer của Project 17. Project 19 phân biệt mặt hướng về nguồn sáng; lần này phải tìm được cả mặt **hướng về nguồn sáng nhưng bị vật khác che**. Cách sửa GLSL an toàn vẫn dùng được khi chuyển sang Project 36–37.
+**Vai trò:** Project 17 dùng Z-buffer để biết mắt thấy mặt nào; Project 19 dùng pháp tuyến để tô mặt hướng về đèn. Ở đây có thêm một câu hỏi: từ một điểm trên sàn nhìn về đèn, cánh tàu có chắn đường không? Mang nguyên mẫu tàu, màu từng mặt và cách đọc mesh từ Project 34 sang. Shader tiếp tục là file ngoài để người học sửa trực tiếp trước khi học Project 36.
 
 ### Đề bài / mục tiêu sản phẩm
 
-Xây ứng dụng C++20/SDL3/OpenGL 3.3 Core. Khi nghiêng các lá chớp, những dải nắng phải đổi hình trên sàn; khi chiếc hộp đi vào vùng nắng, dải sáng phải đi qua cạnh hộp rồi tiếp tục trên mặt sàn. Bóng đổ phía sau hộp được tính từ hình học, không vẽ sẵn trong vật liệu.
+Viết một ứng dụng C++20/SDL3/OpenGL 3.3 Core. Một chiếc tàu nằm trên bệ thấp giữa sàn kẻ ô. Kéo đèn vòng quanh để đưa bóng mũi và hai cánh sang phía đối diện. Nhấc tàu lên, quan sát khoảng hở với bệ và vị trí bóng mới. Cuối cùng giữ nguyên tàu và đèn, đi vòng quanh để nhìn bóng từ phía khác.
 
 ### Trải nghiệm cuối cùng bắt buộc phải nhìn thấy
 
-Một góc phòng nhìn chéo: khung cửa thật sự có lỗ, một bộ lá chớp, chiếc hộp và mặt sàn. Nhìn ảnh đầu đã phân biệt được nắng ấm với vùng râm; trong bóng vẫn đọc được hình khối. Nghiêng lá hoặc đổi hướng nắng làm vệt sáng di chuyển. Đổi riêng camera chỉ làm thay đổi góc nhìn.
+Nhận ra ngay tàu của Project 34 qua mũi nhọn, hai cánh xuôi, buồng lái và cặp động cơ. Giữ phong cách pixel: ít màu, các mảng sáng tối lớn, không phủ texture hoặc thêm vật trang trí. Bệ thấp và sàn có mốc dễ nhận để người xem phân biệt tàu nhấc lên với bóng trượt trên sàn. Ảnh mặc định phải đọc được cả thân tàu lẫn bóng.
 
 ### Phạm vi chức năng tối thiểu bắt buộc
 
-- Dùng lại cách vẽ mesh từ 34, chỉ cần một mesh hộp đơn vị và nhiều phép biến đổi. Cùng một danh sách vật thể và cùng model matrix được vẽ từ hai phía; không làm thêm trình nạp model.
-- Một nguồn sáng định hướng. Lượt đầu ghi độ sâu vào depth texture qua framebuffer của nguồn sáng; lượt sau từ camera, chiếu điểm thế giới sang tọa độ nguồn sáng và so sánh độ sâu. Bên ngoài vùng bản đồ phải có quy ước rõ ràng. Không dùng sọc texture hoặc hình bóng dựng sẵn.
-- Có chế độ ảnh thành phẩm, xem độ sâu nguồn sáng và phân biệt kết quả so độ sâu với độ sáng Lambert. Chỉnh bias và so bóng cứng với bộ lọc nhỏ để thấy sai lệch khi bias quá thấp hoặc quá cao.
-- Shader ở file ngoài; khi nạp lại, kiểm compile, link, tên và kiểu uniform thực sự của program. Báo file/stage/log khi lỗi; cảnh và thao tác vẫn hoạt động bằng program hợp lệ trước đó.
+- Một mesh tàu dùng chung từ nguồn OBJ chuẩn; cùng danh sách mesh và model matrix cho cả hai lượt. Gói ZIP của mỗi project phải tự chạy, không đọc file của project bên cạnh khi chạy.
+- Một đèn ở vị trí hữu hạn, luôn nhắm vào sân khấu. Lượt đèn ghi depth texture qua framebuffer phối cảnh. Lượt camera đưa điểm thế giới về cùng tọa độ phía đèn, so độ sâu và xử lý biên. Không cần cubemap: chỉ vùng sân khấu nằm trong khung của đèn thuộc phạm vi bài.
+- Chọn được ảnh thành phẩm, độ sâu phía đèn, visibility và Lambert; có chỉnh bias và đối chiếu bóng cứng với PCF 3×3. Bóng phải do mesh che sáng, không phải ảnh dán hay hình bầu dục đặt dưới tàu.
+- Shader ở file ngoài. Khi nạp lại, kiểm compile, link và tên/kiểu uniform; nếu lỗi, giữ program hợp lệ và trạng thái đèn, tàu, camera.
 
 ### Quy mô, tương tác và chất lượng hình ảnh
 
-Một cửa sổ, một hộp, một nguồn sáng, một shadow map. Điều khiển riêng góc lá, vị trí hộp, hướng nắng và góc quan sát. Có preset mở/khép, reset, chạy/dừng hoặc tiến một bước và phím thay cho kéo. Cảnh mặc định phải thấy vệt nắng chạy qua hai bề mặt khác hướng và bóng tiếp xúc sát chân hộp. Toàn bộ hình học, shader và dữ liệu nằm trong ZIP; không yêu cầu thêm mô hình trang trí, nhiều đèn, bóng đổ toàn thế giới, ray tracing, compute, bụi hoặc tán xạ thể tích.
+Một tàu, một bệ, một mặt sàn, một đèn và một shadow map. Kéo đèn, nâng/hạ tàu và orbit camera có điều khiển riêng, có phím thay chuột. Có preset tàu chạm bệ, tàu nhấc lên, đổi vị trí đèn và chỉ đổi góc nhìn; có reset, tạm dừng và tiến một bước. Không dạy cơ chế điều khiển tàu bay, nhiều nguồn sáng, bóng đổ toàn thế giới hay vật lý động cơ.
 
 ### Ràng buộc khi giảng dạy
 
-Từ một starter chạy được, chỉ rõ phần kế thừa và phần người học tự viết: khung + lá chớp, phép nhìn từ đèn, depth framebuffer, phép so, bias và việc nạp lại shader. Web có ảnh chụp từ C++ và một Canvas mặt cắt tương tác giải thích một tia đi qua khe hoặc gặp vật cản; Canvas không phải renderer OpenGL và không thay ứng dụng native.
+Từ starter chạy được, chỉ rõ đâu là OBJ/loader đã có, đâu là phép biến đổi, depth framebuffer, phép so, bias và logic nạp lại do người học viết. Phân biệt điểm thế giới trên sàn với pixel của nó khi đổi camera. Canvas dùng cùng mesh để thử từng biến; ảnh native phải chụp từ chương trình C++.
 
 ### Acceptance Criteria
 
-- Cùng một sàn có cùng pháp tuyến vẫn có điểm sáng và điểm tối; tắt phép so bóng làm các dải đó biến mất, không làm hộp/cửa sổ biến mất. Khép cửa làm diện tích nhận nắng trong vùng thử nhỏ hơn khi mở.
-- Cùng một điểm thế giới có UV và độ sâu phía đèn không đổi khi chỉ xoay camera. Di chuyển hộp làm bóng của nó rời vị trí cũ; kiểm cả điểm gần biên và ngoài bản đồ.
-- Chế độ depth hiển thị dữ liệu GPU thật; mẫu phải có cả vật che và nền trống. Ảnh CPU/Canvas minh họa không được ghi là ảnh từ GPU. Lỗi compile/link/kiểu uniform giữ program cũ; sửa file thì hồi phục mà không reset camera, hộp hoặc lá.
-- CTest kiểm mã của người học trong work/ khi chọn workbook; tách kiểm toán học, kiểm framebuffer trên driver, và kiểm trình duyệt. Có hướng dẫn các thay đổi theo checkpoint, mã cuối, ZIP và ảnh native của cùng cảnh mở/khép.
+- Tàu chạm bệ khi độ nâng bằng 0; giữ đèn rồi tăng độ cao làm bóng mũi dịch ra trên sàn. Giữ độ cao và đổi vị trí đèn thì bóng đổi hướng.
+- Với đèn và tàu cố định: tọa độ thế giới của điểm bóng, UV/depth từ đèn và dữ liệu depth map giữ nguyên khi chỉ orbit; ảnh từ mắt phải thay đổi. Có cặp ảnh chụp chỉ khác camera.
+- Tắt phép so bóng không làm mất hình tàu. Texture độ sâu thật có vật che lẫn nền trống. Kiểm điểm sáng/tối trên cùng sàn, biên và ngoài vùng shadow map. Kiểm GPU độc lập với CTest hình học, có cả trường hợp lỗi GLSL và phục hồi không reset cảnh.
+- CTest kiểm đúng mã người học trong work/ khi chọn workbook. Từng bài có mã từ checkpoint, đường thực hành từ starter, bản cuối, ZIP tự đủ và ảnh native để đối chiếu.
 
 ---
 

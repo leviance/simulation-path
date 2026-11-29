@@ -15,7 +15,10 @@ using namespace bulb;
 struct Options {
     Settings settings;
     Camera camera;
-    bool hidden{}, verify{}, fieldOnly{};
+    ExpeditionStop stop{ExpeditionStop::overview};
+    std::optional<double> distance;
+    bool hidden{}, verify{}, fieldOnly{}, smoke{}, exerciseEvents{};
+    int view{};
     int frames{}, seconds{};
     std::filesystem::path capture, output;
 };
@@ -47,7 +50,14 @@ Options parse(int argc, char** argv) {
         };
         if (option == "--hidden")
             result.hidden = true;
-        else if (option == "--verify")
+        else if (option == "--smoke") {
+            result.smoke = true;
+            result.hidden = true;
+            result.frames = 3;
+        } else if (option == "--exercise-events") {
+            result.exerciseEvents = true;
+            result.hidden = true;
+        } else if (option == "--verify")
             result.verify = true;
         else if (option == "--verify-field")
             result.fieldOnly = true;
@@ -74,32 +84,56 @@ Options parse(int argc, char** argv) {
         else if (option == "--safety")
             result.settings.safety = real(next(), 0.2, 1);
         else if (option == "--distance")
-            result.camera.distance = real(next(), 0.04, 18);
+            result.distance = real(next(), 0.04, 18);
         else if (option == "--capture")
             result.capture = pathFromUtf8(next());
         else if (option == "--export")
             result.output = pathFromUtf8(next());
-        else if (option == "--detail") {
-            result.camera.target = {0.4, 0.2, 0.45};
-            result.camera.distance = 1.7;
+        else if (option == "--detail")
+            result.stop = ExpeditionStop::fold;
+        else if (option == "--pose") {
+            const auto pose = next();
+            if (pose == "overview") result.stop = ExpeditionStop::overview;
+            else if (pose == "ridge") result.stop = ExpeditionStop::ridge;
+            else if (pose == "fold") result.stop = ExpeditionStop::fold;
+            else throw std::invalid_argument("Pose must be overview, ridge or fold");
+        } else if (option == "--view") {
+            const auto view = next();
+            const std::array<std::string_view, 5> names{"beauty", "steps", "orbits", "states", "normals"};
+            const auto found = std::find(names.begin(), names.end(), view);
+            if (found == names.end())
+                throw std::invalid_argument("View must be beauty, steps, orbits, states or normals");
+            result.view = static_cast<int>(found - names.begin());
         } else if (option == "--slice")
             result.settings.slice = true;
         else
             throw std::invalid_argument("Unknown option: " + std::string(option));
     }
     validate(result.settings);
+#if LAB_CHECKPOINT >= 5
+    result.camera = expeditionCamera(result.stop, result.settings);
+#else
+    if (result.stop != ExpeditionStop::overview)
+        throw std::invalid_argument("Picking a landmark begins at checkpoint 05");
+#endif
+    if (result.distance)
+        result.camera.distance = *result.distance;
     validateCamera(result.camera);
-    if (result.fieldOnly && (result.verify || !result.output.empty() || !result.capture.empty() || result.frames > 0))
+    if (result.fieldOnly && (result.verify || result.exerciseEvents || !result.output.empty() || !result.capture.empty() || result.frames > 0))
         throw std::invalid_argument("Use --verify-field separately from image verification/capture/export");
+    if (result.smoke && (result.verify || result.exerciseEvents || !result.capture.empty() || !result.output.empty()))
+        throw std::invalid_argument("Run the three-frame preview smoke test separately");
+    if (result.exerciseEvents && (result.verify || !result.capture.empty() || !result.output.empty() || result.frames > 0 || result.distance || result.stop != ExpeditionStop::overview || result.view != 0 || result.settings.slice))
+        throw std::invalid_argument("Run --exercise-events separately, starting with the overview in beauty mode");
 #if LAB_CHECKPOINT < 6
-    if (result.verify || result.fieldOnly)
+    if (result.verify || result.fieldOnly || result.view != 0)
         throw std::invalid_argument("GPU field verification begins at checkpoint 06");
 #endif
 #if LAB_CHECKPOINT < 9
-    if (!result.output.empty())
-        throw std::invalid_argument("Full-image export begins at checkpoint 09");
+    if (!result.output.empty() || result.exerciseEvents)
+        throw std::invalid_argument("Full-image export and the SDL gesture check begin at checkpoint 09");
 #endif
-    if (result.hidden && result.frames == 0 && result.seconds == 0 && result.output.empty() && result.capture.empty() && !result.verify && !result.fieldOnly)
+    if (result.hidden && result.frames == 0 && result.seconds == 0 && result.output.empty() && result.capture.empty() && !result.verify && !result.fieldOnly && !result.exerciseEvents)
         throw std::invalid_argument("Hidden runs require a finite frame/seconds/export/verify limit");
     return result;
 }
@@ -118,10 +152,22 @@ int run(const Options& options) {
 #endif
     }
     std::cout << "Project 43 - Mandelbulb Explorer\nGPU=" << reinterpret_cast<const char*>(gl.GetString(GL_RENDERER)) << " OpenGL=" << reinterpret_cast<const char*>(gl.GetString(GL_VERSION)) << '\n';
-    std::cout << "Mouse left orbit / right pan / wheel dolly. IJKL, PgUp/Dn; Tab + arrows edit. Space refinement pause, X cancel, Enter restart. R reset, 1/2/3 presets, H views, F showcase, Q quit.\n";
-#if LAB_CHECKPOINT >= 1
-    app.start(options.settings, options.camera);
+#if LAB_CHECKPOINT >= 5
+    std::cout << "Left orbit / right pan / wheel dolly. Double-click surface or G to focus. 1 whole, 2 ridge, 3 fold, 4 power 6. IJKL, PgUp/Dn.\n";
+#else
+    std::cout << "1 power 8, 2 power 6, 3 power 10. Camera controls begin at checkpoint 05.\n";
 #endif
+    std::cout << "Tab + arrows edit. Space pause, X cancel, Enter restart. R reset, F clean view, Q quit. H inspects work from checkpoint 06.\n";
+    app.setView(options.view);
+    app.start(options.settings, options.camera);
+#if LAB_CHECKPOINT >= 9
+    if (options.exerciseEvents) {
+        verifyExplorerEvents(app, window.get());
+        return 0;
+    }
+#endif
+    if (options.smoke)
+        app.plan().pause(true);
     const auto begin = std::chrono::steady_clock::now();
     int readyFrames = 0;
     bool checked = false;
@@ -138,7 +184,8 @@ int run(const Options& options) {
             app.event(event);
         app.tick();
         app.draw();
-        if (app.idle()) {
+        const bool previewReady = app.plan().active().has_value() && !app.plan().needsPreview() && !app.gpu().busy();
+        if (app.idle() || (options.smoke && previewReady)) {
             ++readyFrames;
             if (options.verify && !checked) {
                 if (!app.gpu().canariesIntact())
@@ -160,7 +207,7 @@ int run(const Options& options) {
                 }
 #if LAB_CHECKPOINT >= 9
                 if (!options.output.empty()) {
-                    exportImage(app, options.output);
+                    exportImage(app, gl, options.output);
                     exported = true;
                 }
 #endif
@@ -179,6 +226,12 @@ int run(const Options& options) {
         throw std::runtime_error("Export did not complete before the viewer stopped");
     if (!options.capture.empty() && !captured)
         throw std::runtime_error("Capture did not complete before the viewer stopped");
+    if (options.smoke) {
+        if (readyFrames != 3 || !app.plan().active() || app.plan().previewCounters().samples != previewWidth * previewHeight)
+            throw std::runtime_error("Smoke did not publish a complete real preview and draw three ready frames");
+        std::cout << "SDL smoke PASS frames=3\n";
+        return 0;
+    }
 #if LAB_CHECKPOINT >= 1
     if (!app.plan().active())
         throw std::runtime_error("No preview completed");

@@ -283,20 +283,6 @@ function ChaosTank({ mode }: { mode?: InteractiveLabMode }) {
   );
   return (
     <div ref={containerRef}>
-      <canvas
-        ref={canvasRef}
-        className="lab-canvas"
-        style={{ height: "clamp(500px,62vw,660px)", touchAction: "none" }}
-        tabIndex={0}
-        aria-label="Hai double pendulum gần nhau với trail và đồ thị separation"
-        onPointerDown={onPointerDown}
-        onPointerMove={onPointerMove}
-        onPointerUp={onPointerUp}
-        onPointerCancel={onPointerCancel}
-        onLostPointerCapture={onLostPointerCapture}
-        onKeyDown={onKeyDown}
-        onBlur={onBlur}
-      />
       <Suspense fallback={<p role="status">Đang tải điều khiển con lắc…</p>}>
         <ChaosControls
           scene={scene}
@@ -313,6 +299,20 @@ function ChaosTank({ mode }: { mode?: InteractiveLabMode }) {
           toggleDebug={toggleDebug}
         />
       </Suspense>
+      <canvas
+        ref={canvasRef}
+        className="lab-canvas"
+        style={{ height: "clamp(500px,62vw,660px)", touchAction: "none" }}
+        tabIndex={0}
+        aria-label="Hai double pendulum gần nhau với trail và đồ thị separation"
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={onPointerUp}
+        onPointerCancel={onPointerCancel}
+        onLostPointerCapture={onLostPointerCapture}
+        onKeyDown={onKeyDown}
+        onBlur={onBlur}
+      />
       <Suspense
         fallback={
           <LabReadout items={[{ label: "Trạng thái", value: "Đang tải số liệu con lắc…" }]} />

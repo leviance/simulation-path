@@ -1,103 +1,124 @@
 import { InteractiveLab } from "@/components/labs/interactive-lab";
+import { CourseWorkFile } from "@/components/voxel-work-file";
 
+Thời gian gợi ý: 80 phút.
 
-Thời gian gợi ý: đọc 15 phút, tự viết 35 phút, kiểm và thử biến thể 20 phút; không tính setup/build lần đầu.
+## Vấn đề cần giải quyết
 
-## Ta cần giải quyết điều gì?
-
-Ảnh checkpoint 4 đã có chiều sâu nhưng góc nhìn còn cố định. Ta sẽ nối dữ liệu chuột/phím vào camera đang tạo ray, rồi yêu cầu tính lại ảnh. Field Mandelbulb không quay theo camera: ta chỉ đổi gốc/hướng những ray đi vào nó.
-
-Camera đã được cấp để các bài trước tạo ray, nhưng helper có sẵn không có nghĩa input đã được nối. Điểm thay đổi chính của bài này nằm ở `App::event` và các nhánh phím trong `bulb_app.hpp`.
+Trong toàn cảnh có một nếp hẹp bạn muốn nhìn kỹ. Kéo con lăn về tâm khối thường chỉ phóng to phần giữa màn hình; nếp bên rìa trôi khỏi tầm mắt. Ta cần một thao tác khác trước khi tiến: **chọn chính điểm trên bề mặt mà mình muốn đến**.
 
 ## Hiểu ý tưởng trước khi viết code
 
-Orbit giữ target, đổi yaw/pitch để eye đi quanh nó. Pan dời target theo right/up của camera. Dolly đổi khoảng cách eye–target theo tỷ lệ, khác với thay FOV để phóng ảnh. Ba thao tác khác nhau phải cho kết quả khác nhau.
+Ở một pixel đã chọn, dùng lại tia $D$ của bài 2 và độ sâu $t$ của bài 3. Điểm tựa mới là $A=O+tD$. Trước và sau khi chọn, mắt $O$ phải đứng nguyên: ta mới đổi hướng ngắm, chưa bước tới. Sau đó mới giảm khoảng cách giữa mắt và $A$. Chính vì tia được tính lại từ mắt mới, ảnh cận hiện ra một cấu trúc 3D khác, không phải những pixel toàn cảnh bị phóng to.
 
-Camera lấy +Y làm up để điều khiển quen tay; spherical mapping lấy +Z làm trục cực. Không có mâu thuẫn: một bên dựng góc nhìn, một bên định nghĩa field world-space. Không xoay input c theo camera chỉ để hai trục ấy trông giống nhau.
+Tìm vòng tròn nhỏ trên ảnh toàn cảnh. Khi chuyển sang hai ảnh kế tiếp, bạn đang theo cùng một gờ: từ xa nó là một vệt sáng; ở cự ly gần đã nhìn được cả hai mép khe. Để tự chọn gờ khác, hãy chạy bản C++ sau khi ghép xong bài này: nhấp đúp lên bề mặt rồi cuộn chuột. Nhấp đúp vào góc nền thì tâm phải đứng yên, vì ở đó tia không chạm gì cả.
 
 <InteractiveLab demo="mandelbulb-explorer" mode="camera" />
 
-Giữ một nhánh làm mốc: orbit, pan rồi dolly. Nhánh nào vẫn ở giữa ảnh, nhánh nào rời giữa? Tiến sát rồi đọc eye/target bên dưới. Nếu camera đi vào vùng chưa thoát trong iteration cap, trạng thái inside phải được nói rõ; không tô cả màn hình như thể camera vừa gặp một mặt ở t=0.
+## Viết code từng bước
 
-## Bắt tay xây dựng
+### 1. Chấp nhận điểm tựa chỉ khi tia thật sự chạm
 
-### 1. Dùng ba phép thay đổi camera riêng
+Đổi tọa độ con trỏ trong khung ảnh thành `(u,v)` từ 0 đến 1. `pickLandmark` dựng tia, tìm giao rồi chỉ trả về một `Landmark` khi kết quả là `hit`. Không dùng t của tia `miss`, `budget` hay `inside` như khoảng cách đến bề mặt.
 
-Các hàm trong `bulb_camera.hpp` hoạt động trên camera, không đụng vào power hoặc orbit state của fractal. Đây là orbit và dolly:
+{/* snippet include/bulb_landmark.hpp#pick-landmark */}
 
-```cpp title="include/bulb_camera.hpp — orbit có chặn pitch"
-void orbit(double dx, double dy) {
-    yaw = std::remainder(yaw - dx * 0.006, 2 * pi);
-    pitch = std::clamp(pitch + dy * 0.006, -1.48, 1.48);
+```cpp title="include/bulb_landmark.hpp — Chấp nhận điểm tựa chỉ khi tia thật sự chạm"
+inline std::optional<Landmark> pickLandmark(const Camera& camera, const Settings& settings, double u, double v) {
+    if (settings.slice || !std::isfinite(u) || !std::isfinite(v) || u < 0 || u > 1 || v < 0 || v > 1)
+        return std::nullopt;
+    const Vec3 direction = camera.ray(u * imageWidth, v * imageHeight, imageWidth, imageHeight);
+    const RaySample hit = march(camera.eye(), direction, settings);
+    if (hit.state != hitFlag || hit.t < 0.04 || hit.t > 18.0)
+        return std::nullopt;
+    return Landmark{camera.eye() + direction * hit.t, hit.t};
 }
 ```
 
-```cpp title="include/bulb_camera.hpp — dolly theo tỷ lệ"
+### 2. Đổi tâm ngắm mà không dịch chuyển mắt
+
+Lưu tọa độ mắt cũ trước khi đổi `target`. Vector từ điểm tựa đến mắt cho lại khoảng cách, yaw và pitch; nếu đổi target trước rồi lấy `eye()` từ camera đã sửa, mắt sẽ bị dời hai lần. Kết quả hợp lệ mới được đưa vào cảnh.
+
+{/* snippet include/bulb_landmark.hpp#focus-landmark */}
+
+```cpp title="include/bulb_landmark.hpp — Đổi tâm ngắm mà không dịch chuyển mắt"
+inline Camera focusLandmark(const Camera& original, const Landmark& landmark) {
+    Camera result = original;
+    const Vec3 delta = original.eye() - landmark.point;
+    const double range = length(delta);
+    if (!finite(landmark.point) || !(range >= 0.04 && range <= 18.0))
+        throw std::invalid_argument("Focus is outside the camera's finite range");
+    result.target = landmark.point;
+    result.distance = range;
+    result.yaw = std::atan2(delta.z, delta.x);
+    result.pitch = std::asin(std::clamp(delta.y / range, -1.0, 1.0));
+    validateCamera(result);
+    return result;
+}
+```
+
+### 3. Tách tiến gần khỏi phóng to một ảnh
+
+Con lăn nhân khoảng cách với cùng một tỷ lệ cho mỗi nấc, thay vì trừ một số cố định. Chặn hai đầu để camera không đi xuyên tâm chỉ sau một nấc. Pan dùng trục ngang/dọc của camera, còn orbit đổi các góc quanh `target`.
+
+{/* snippet include/bulb_camera.hpp#dolly-limits */}
+
+```cpp title="include/bulb_camera.hpp — Tách tiến gần khỏi phóng to một ảnh"
 void dolly(double wheel) {
     distance = std::clamp(distance * std::exp(-wheel * 0.12), 0.04, 18.0);
 }
 ```
 
-Pitch tránh hai cực nơi phép cross với world up có thể gần vector 0. Exponential dolly làm một nấc wheel thay đổi cùng tỷ lệ dù đang gần hay xa. Đây là giới hạn của viewer, không phải lời hứa precision đủ để tiến mãi.
+### 4. Lưu hai khoảng quan sát của cùng một nếp
 
-Pan dùng `right()*(-dx*distance*0.0012)+up()*(dy*distance*0.0012)` và chặn từng thành phần target trong ±2,5. Khi đã chạm giới hạn, camera không tiếp tục dời một target vô hạn rồi khiến phép lặp và phép chiếu mất precision.
+Cả hai điểm dừng bắt đầu bằng đúng một tia trong toàn cảnh. Tính lại điểm tựa từ fractal hiện tại trước khi chọn khoảng cách. Không gán một bộ tọa độ đoán cho từng ảnh, cũng không đổi power giữa hai điểm dừng.
 
-### 2. Gọi helper từ mouse motion, rồi tạo yêu cầu ảnh
+{/* snippet include/bulb_landmark.hpp#same-landmark */}
 
-Khi mouse-down ở viewport, App lưu vị trí con trỏ, chọn orbit/pan và thử capture chuột. Khi đang kéo, đoạn này mới thực sự thay đổi camera:
-
-```cpp title="include/bulb_app.hpp — nối delta chuột vào camera và request"
-const double dx = e.motion.x - lastX_, dy = e.motion.y - lastY_;
-lastX_ = e.motion.x;
-lastY_ = e.motion.y;
-if (pan_)
-    camera_.pan(dx, dy);
-else
-    camera_.orbit(dx, dy);
-request();
+```cpp title="include/bulb_landmark.hpp — Lưu hai khoảng quan sát của cùng một nếp"
+const auto landmark = pickLandmark(overview, settings, 0.56, 0.41);
+if (!landmark)
+    throw std::invalid_argument("Landmark ray did not reach the surface at this budget");
+Camera next = focusLandmark(overview, *landmark);
+next.distance = 0.96;
+if (stop == ExpeditionStop::fold)
+    next.distance = 0.36;
+return next;
 ```
 
-`request()` chụp camera cùng Settings thành một snapshot mới; renderer không đọc một nửa góc cũ và một nửa góc mới trong cùng batch. Native dùng I/J/K/L và Page Up/Down cho các helper tương ứng; vì thế vẫn khám phá được khi capture không khả dụng. Mouse-up, focus loss, minimize và thoát ứng dụng đều phải nhả trạng thái kéo.
+### Hoàn thành thay đổi trong `work/`
 
-### 3. Định nghĩa chuyện gì xảy ra khi camera ở trong
+Nối công cụ chọn điểm vào camera và điều khiển của ứng dụng. Khi đổi camera, gửi một yêu cầu vẽ mới từ cùng bộ tham số fractal. Đừng dùng tọa độ của bảng nút hoặc vùng đen ngoài ảnh để dựng tia.
 
-Trong `trace`, sau khi có đoạn giao sphere, kiểm orbit tại origin nếu eye ở trong sphere. State bounded ở đây trả inside:
+<CourseWorkFile project="43" step={5} path="include/bulb_app.hpp" />
 
-```glsl title="shaders/bulb.comp — không giả hit t=0 khi camera inside"
-if (length(origin) < 2.0) {
-    Field cameraField = evaluate(origin);
-    if (cameraField.state == 2)
-        return RayHit(0.0, 0.0, 16u);
-    if (cameraField.state == 1)
-        return RayHit(0.0, 0.0, 8u);
-}
-```
+<CourseWorkFile project="43" step={5} path="include/bulb_camera.hpp" />
 
-Đây là chính sách của viewer hiện tại: báo inside và cho lùi camera, chưa dựng mặt sau từ bên trong. Bounded vẫn chỉ có nghĩa hữu hạn ở iteration cap. Preset không được giấu trạng thái này bằng cách đổi renderer sang một ảnh dựng sẵn.
+<CourseWorkFile project="43" step={5} path="include/bulb_landmark.hpp" />
 
-## Chạy thử và quan sát
+<CourseWorkFile project="43" step={5} path="include/bulb_panel.hpp" />
+
+<CourseWorkFile project="43" step={5} path="src/main.cpp" />
+
+## Ghép các phần lại
+
+Mở toàn cảnh, chọn một nếp bằng nhấp đúp trong vùng ảnh. Dùng con lăn để tiến vào, sau đó xoay nhẹ. Phím `G` lấy điểm ở giữa làm tâm khi không dùng chuột. Các điểm dừng có sẵn giúp bạn lặp lại một phép so sánh: 1 là toàn cảnh, 2 là gờ, 3 là sát nếp trên cùng hướng khảo sát.
 
 ```powershell
-cmake --build build --config Debug --parallel 2 --target project_43_checkpoint_5
-.\build\Debug\project_43_checkpoint_5.exe --seconds 120
+cmake --build build-work --config Release --target project_43_work --parallel 1
+.\build-work\Release\project_43_work.exe --pose ridge
 ```
 
-Kéo trái để orbit, phải/giữa để pan, wheel dolly. Thử cùng thao tác bằng IJKL/Page Up/Down. 1 là overview power 8; 2 đổi sang power 6; 3 dùng góc nhìn gần và yêu cầu chất lượng cao hơn. R reset đúng preset đang chọn, Home chỉ đặt camera về mặc định. Các mốc này vẫn chỉ có preview, nên yêu cầu epsilon rất nhỏ của preset 3 chưa hiện đầy đủ cho đến bài 7.
+## Thử làm sai để hiểu đúng
 
-Thử kéo ra ngoài viewport rồi nhả; quay lại không được tiếp tục kéo “kẹt”. Mất focus phải Pause refinement và nhả capture. Space điều khiển refinement, không có model time đang tự chạy: fractal là một field tĩnh theo cấu hình, không phải khối vật lý đang tiến hóa theo thời gian.
+Tạm gán `target` bằng điểm chạm nhưng giữ toàn bộ góc và khoảng cách cũ. Bạn sẽ thấy camera nhảy dù chưa hề cuộn. Khôi phục `focusLandmark` rồi thử chọn góc nền: camera phải giữ nguyên chứ không nhắm vào gốc tọa độ.
 
-## Thử tạo lỗi
+## Tự kiểm tra kết quả
 
-Tạm bỏ `request()` sau orbit. Nếu các số camera đã đổi mà ảnh giữ nguyên, lỗi nằm ở chỗ nào trong luồng input–snapshot–GPU? Khôi phục rồi thử để pan dùng world X/Y thay vì camera right/up; đổi góc nhìn và quan sát tại sao thao tác kéo trở nên khó đoán.
+Trước và sau thao tác đặt tâm, tọa độ mắt không đổi trong sai số số học. Khi dolly, khoảng cách đến điểm tựa giảm; xoay qua lại vẫn quan sát cùng một gờ. Với camera nằm bên trong vùng chưa thoát, chương trình báo `inside` thay vì bịa một điểm chạm ở t=0.
 
-## Checklist hoàn thành
+## Bài tập mở rộng
 
-- Orbit/pan/dolly dùng được bằng chuột và có cách thay thế bằng bàn phím.
-- Đổi camera tạo snapshot mới nhưng không đổi định nghĩa field theo camera.
-- Pitch, target và distance có giới hạn hữu hạn; góc/pan không tạo hướng NaN.
-- Mouse-up/focus loss nhả capture; Pause không khóa camera.
-- Hiểu inside là một kết quả có chính sách rõ, không phải hit ngoại cảnh t=0.
+Giữ nguyên power 8 và chụp toàn cảnh, gờ, sát nếp. Chọn một chi tiết nhỏ chỉ lộ rõ ở góc cận. Liệu bạn có tìm ra nó trên ảnh toàn cảnh nếu không biết trước tâm ngắm nằm ở đâu?
 
-## Hướng mở rộng
-
-Ghi lại camera nhìn thấy một nếp nhỏ, rồi đổi riêng iteration cap. Nhận xét nào do camera, nhận xét nào do chất lượng field? Tiếp theo, [đọc công việc và đối chiếu bằng một phép tính độc lập](/projects/mandelbulb-explorer/06-doc-chi-phi-va-doi-chieu).
+Bài tiếp theo: [Tìm ra những pixel khiến GPU bận nhất](/projects/mandelbulb-explorer/06-doc-chi-phi-va-doi-chieu).

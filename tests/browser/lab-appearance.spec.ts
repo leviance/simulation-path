@@ -43,8 +43,8 @@ const ordinaryButton = 'button:enabled:not([aria-pressed="true"])';
 const samples = [
   ["memory-layout-race", '[aria-label="Bàn quan sát đài phun"]'],
   ["particle-morph-studio", "[data-particle-morph-mode]"],
-  ["mandelbulb-explorer", "[data-mandelbulb-mode]"],
-  ["atomic-playground/01-doc-field-orbital", "[data-atomic-mode]"],
+  ["mandelbulb-explorer", "[data-native-media]"],
+  ["atomic-playground/01-doc-field-orbital", "[data-native-media]"],
   ["sph-water-gpu", "[data-water51-ready]"],
   ["volume-slicer/01-mo-cua-so-va-ve-lat-dau", "[data-volume53-ready]"],
   ["volume-ray-marching/01-cua-so-va-fullscreen-triangle", "[data-v54-ready]"],
@@ -95,7 +95,7 @@ test("native gallery keeps its keyboard selection and both panels fit a narrow l
 }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.setViewportSize({ width: 390, height: 844 });
-  await open(page, "shader-hot-reload-lab/07-kiem-chung-nang-qua-cua-chop");
+  await open(page, "shader-hot-reload-lab/07-kiem-chung-bong-bam-san");
   const gallery = page.locator("[data-native-media]");
   const buttons = gallery.getByRole("group", { name: "Chọn cảnh" }).getByRole("button");
   const next = buttons.nth(1);
@@ -120,9 +120,9 @@ test("native gallery keeps its keyboard selection and both panels fit a narrow l
   );
   await expect(next).toHaveAttribute("aria-pressed", "true");
   expect(await surface(next)).toEqual(active);
-  const canvas = page.getByTestId("shutter-lab");
+  const canvas = page.getByTestId("shadow-stage");
   await expect(canvas).toBeAttached();
-  const play = page.getByTestId("shutter-play");
+  const play = page.getByTestId("stage-run");
   await expect(play).toBeDisabled();
   await expect(play).toHaveCSS("cursor", "not-allowed");
   await expect(page.locator("[data-lab-ui]")).toHaveCount(2);

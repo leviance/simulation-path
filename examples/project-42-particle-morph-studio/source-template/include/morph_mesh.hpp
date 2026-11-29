@@ -1,26 +1,8 @@
 #pragma once
 
-#include "morph_math.hpp"
-#include <string_view>
-#include <vector>
+#include "morph_sculptures.hpp"
 
 namespace morph {
-
-enum class Shape { sphere,
-                   torus,
-                   knot };
-struct Mesh {
-    std::vector<Vec3> vertices;
-    std::vector<std::array<std::uint32_t, 3>> triangles;
-};
-
-inline std::string_view shapeName(Shape shape) {
-    if (shape == Shape::sphere)
-        return "SPHERE";
-    if (shape == Shape::torus)
-        return "TORUS";
-    return "KNOT";
-}
 
 inline Vec3 knotCenter(double u) {
     const double ring = 1.35 + 0.48 * std::cos(3.0 * u);
@@ -42,6 +24,10 @@ inline Vec3 transport(Vec3 normal, Vec3 oldTangent, Vec3 tangent) {
 inline Mesh makeMesh(Shape shape, int uSegments = 64, int vSegments = 32) {
     if (uSegments < 8 || uSegments > 128 || vSegments < 8 || vSegments > 64)
         throw std::invalid_argument("Built-in mesh subdivisions are outside the supplied scaffold range");
+    if (shape == Shape::shell)
+        return shellSculpture();
+    if (shape == Shape::kestrel)
+        return kestrelSculpture();
     Mesh mesh;
     const int columns = vSegments + 1;
     std::vector<Vec3> tangents(static_cast<std::size_t>(uSegments + 1));
@@ -88,8 +74,13 @@ inline Mesh makeMesh(Shape shape, int uSegments = 64, int vSegments = 32) {
         for (int column = 0; column < vSegments; ++column) {
             const auto a = static_cast<std::uint32_t>(row * columns + column);
             const auto b = static_cast<std::uint32_t>(a + columns);
-            mesh.triangles.push_back({a, b, a + 1U});
-            mesh.triangles.push_back({a + 1U, b, b + 1U});
+            if (shape == Shape::sphere) {
+                mesh.triangles.push_back({a, b, a + 1U});
+                mesh.triangles.push_back({a + 1U, b, b + 1U});
+            } else {
+                mesh.triangles.push_back({a, a + 1U, b});
+                mesh.triangles.push_back({a + 1U, b + 1U, b});
+            }
         }
     }
     return mesh;

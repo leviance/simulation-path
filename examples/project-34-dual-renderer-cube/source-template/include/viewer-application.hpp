@@ -114,6 +114,7 @@ inline int runViewerApplication(int argc, char** argv) {
             if (!loaded)
                 throw std::runtime_error(diagnostics);
             meshes[index] = std::move(*loaded);
+            if (index == 0) meshes[index].name = "Kestrel";
             std::cout << meshes[index].name << ": " << meshes[index].triangleCount() << " triangles\n";
         }
         if (!renderers.initialize(gl, meshes, diagnostics))

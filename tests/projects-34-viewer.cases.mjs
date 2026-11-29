@@ -18,12 +18,16 @@ test("P34 reuses the complete P21 OBJ parser, mesh and normalization semantics",
   }
 });
 
-test("P34 uses canonical P21 assets once per project, not generated checkpoint copies", async () => {
-  for (const file of ["cube.obj", "low-poly-rocket.obj", "faceted-sphere.obj", "LICENSE.txt"]) {
+test("P34 keeps P21 sphere and cube and introduces the shared Kestrel without copying it to checkpoints", async () => {
+  for (const file of ["cube.obj", "faceted-sphere.obj"]) {
     const expected = await readFile(new URL("assets/" + file, original), "utf8");
     const actual = await readFile(new URL("assets/" + file, viewer), "utf8");
     assert.equal(actual.replaceAll("\r\n", "\n"), expected.replaceAll("\r\n", "\n"), file);
   }
   const sphere = await readFile(new URL("assets/faceted-sphere.obj", viewer), "utf8");
   assert.equal((sphere.match(/^f /gm) ?? []).length, 2976);
+  const ship = await readFile(new URL("assets/low-poly-rocket.obj", viewer), "utf8");
+  assert.equal((ship.match(/^f /gm) ?? []).length, 102);
+  assert.equal((ship.match(/^# palette /gm) ?? []).length, 6);
+  assert.match(await readFile(new URL("assets/LICENSE.txt", viewer), "utf8"), /CC0/);
 });

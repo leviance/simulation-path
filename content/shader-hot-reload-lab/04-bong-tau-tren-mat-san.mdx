@@ -1,0 +1,99 @@
+import { CourseWorkFile } from "@/components/voxel-work-file";
+import { InteractiveLab } from "@/components/labs/interactive-lab";
+
+# Để cánh tàu in bóng xuống sàn
+
+## Vấn đề cần giải quyết
+
+Bây giờ đã có một ảnh độ sâu, nhưng mặt sàn vẫn chưa có bóng. Chọn một ô ngay sau cánh tàu. Khi vẽ ô ấy từ phía khán giả, shader cần hỏi: ô này có phải bề mặt đầu tiên mà đèn nhìn thấy ở hướng đó không?
+
+## Hiểu ý tưởng trước khi viết code
+
+Có hai số cần so. Số thứ nhất là độ sâu của điểm đang vẽ khi nhìn từ đèn. Số thứ hai là độ sâu gần nhất đã lưu ở đúng texel. Ví dụ nếu ở đó lưu 0,42 nhưng điểm sàn có giá trị 0,58, điểm sàn nằm sau một vật chắn. Hai số này đều đã đưa về cùng thang đo; không lấy khoảng cách tính bằng mét để so trực tiếp với mẫu texture.
+
+<InteractiveLab demo="shader-hot-reload" mode="stage-shadow" />
+
+## Viết code từng bước
+
+### Bước 1. Đặt điểm sàn vào đúng texel
+
+Biến tọa độ clip nhìn từ đèn thành tọa độ texture: chia cho w trước, rồi mới đổi miền từ −1…1 sang 0…1. Điểm ngoài vùng phủ không được lấy mẫu ở mép rồi kết luận có bóng.
+
+{/* snippet shaders/stage.frag#light-coordinates */}
+
+```glsl title="shaders/stage.frag — Đặt điểm sàn vào đúng texel"
+float visibility(float lambert) {
+    if (uShadows == 0 || vLightClip.w <= 0.0) return 1.0;
+    vec3 samplePoint = vLightClip.xyz / vLightClip.w * 0.5 + 0.5;
+    if (any(lessThanEqual(samplePoint, vec3(0))) || any(greaterThanEqual(samplePoint, vec3(1)))) return 1.0;
+    float bias = 0.0014;
+    return compareDepth(samplePoint.xy, samplePoint.z, bias);
+}
+```
+
+<CourseWorkFile project="35" step={4} path="shaders/stage.frag" />
+
+### Bước 2. Quyết định tia có bị chặn không
+
+Đọc độ sâu gần nhất. Kết quả so sánh điều khiển phần ánh sáng trực tiếp, chứ không xóa màu vật liệu. Vì vậy trong bóng tối ta vẫn phân biệt được gờ bệ và các đường kẻ trên sàn.
+
+{/* snippet shaders/stage.frag#shadow-compare */}
+
+```glsl title="shaders/stage.frag — Quyết định tia có bị chặn không"
+float compareDepth(vec2 uv, float receiverDepth, float bias) {
+    float firstSurface = texture(uShadow, uv).r;
+    if (receiverDepth - bias > firstSurface) return 0.0;
+    return 1.0;
+}
+```
+
+### Bước 3. Đưa kết quả lượt đèn sang lượt mắt
+
+Ngay trước khi vẽ cảnh từ camera, gắn texture vừa ghi và gửi đúng ma trận của đèn. Điểm đưa lên màn hình dùng ma trận camera; địa chỉ dùng để hỏi xem có bóng phải dùng ma trận đèn.
+
+{/* snippet include/stage_drawing.hpp#receive-map */}
+
+```cpp title="include/stage_drawing.hpp — Đưa kết quả lượt đèn sang lượt mắt"
+gl.UniformMatrix4fv(u.light, 1, GL_FALSE, light.m.data());
+gl.ActiveTexture(GL_TEXTURE0);
+gl.BindTexture(GL_TEXTURE_2D, shadow.texture);
+gl.Uniform1i(u.shadow, 0);
+gl.Uniform1i(u.shadows, int(s.shadows));
+```
+
+<CourseWorkFile project="35" step={4} path="include/stage_drawing.hpp" />
+
+### Nối vào chương trình đang viết
+
+Các tệp sau nối phần vừa viết với vòng lặp, điều khiển hoặc shader của checkpoint này. Mở từng tệp để xem đúng dòng cần sửa trong `work/`.
+
+<CourseWorkFile project="35" step={4} path="include/shader_application.hpp" />
+
+<CourseWorkFile project="35" step={4} path="include/shader_input.hpp" />
+
+<CourseWorkFile project="35" step={4} path="include/shader_renderer.hpp" />
+
+<CourseWorkFile project="35" step={4} path="shaders/stage.vert" />
+
+## Ghép các phần lại
+
+Giữ chế độ bóng cứng để dễ nhìn. Bắt đầu với tàu trên bệ, nhấc tàu rồi kéo đèn qua phía đối diện. Dùng H tắt riêng bóng: hình dáng tàu và phần sáng tối trên thân vẫn còn.
+
+```sh title="Terminal — chạy mã của bạn trong work/"
+cmake --build build-work --config Release --target project_35_work --parallel 1
+.\build-work\Release\project_35_work.exe
+```
+
+## Thử làm sai để hiểu đúng
+
+Thử bỏ phép chia cho w. Bóng có thể còn là một mảng tối, nhưng mũi bóng không còn ứng với mũi tàu khi di chuyển đèn. So bằng một điểm cụ thể trên lưới thay vì quyết định bằng cảm giác.
+
+## Tự kiểm tra kết quả
+
+Có bóng mang hình dáng của tàu, đổi phía khi đèn đổi phía. Chọn hai điểm cùng nằm trên mặt sàn: một điểm có đường nhìn thẳng tới đèn, điểm kia bị cánh tàu che. Tắt H phải làm mất khác biệt do che khuất.
+
+## Bài tập mở rộng
+
+So chế độ Lambert và chế độ chỉ hiện visibility. Vì sao hai điểm hướng lên trên vẫn có thể có hai giá trị visibility hoàn toàn khác nhau?
+
+Tiếp theo: [Bóng tách ra vì tàu bay lên hay vì bias sai?](/projects/shader-hot-reload-lab/05-phan-biet-do-cao-va-bias).

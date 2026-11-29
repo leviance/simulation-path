@@ -1,4 +1,5 @@
 "use client";
+import { LabControls } from "@/components/labs/lab-controls";
 import { useCallback, useEffect, useId, useRef, useState, type PointerEvent } from "react";
 import { interpolationCell } from "@/lib/labs/voxel-procedural-terrain";
 import { LabReadout, canvasPoint, setupCanvas, useCanvasSize } from "../lab-shared";
@@ -108,7 +109,7 @@ export function NoiseCell({ seed }: { seed: number }) {
         a, v01/v11 thành b, rồi trộn a/b thành n. Đây là không gian noise, chưa phải world pixel
         hoặc số block.
       </p>
-      <div className="lab-controls">
+      <LabControls>
         <button type="button" onClick={reset}>
           Về mẫu (−0.25, 0.5)
         </button>
@@ -176,7 +177,7 @@ export function NoiseCell({ seed }: { seed: number }) {
           />
           Dùng smoothstep cho trọng số
         </label>
-      </div>
+      </LabControls>
       <canvas
         ref={canvas}
         width={760}

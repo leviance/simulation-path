@@ -1,4 +1,5 @@
 "use client";
+import { LabControls } from "@/components/labs/lab-controls";
 import { SPRING_STEPS, type SpringScene, type SpringSetting } from "@/lib/labs/spring-scene";
 interface Props {
   scene: SpringScene;
@@ -25,7 +26,7 @@ export function SpringControls({
   toggleDebug,
 }: Props) {
   return (
-    <div className="lab-controls">
+    <LabControls>
       <label>
         Preset
         <select
@@ -202,6 +203,6 @@ export function SpringControls({
         {s.debug ? "Ẩn debug" : "Hiện debug"}
       </button>
       <button onClick={reset}>Đặt lại</button>
-    </div>
+    </LabControls>
   );
 }

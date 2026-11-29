@@ -14,6 +14,7 @@ export interface ViewerMesh {
   name: string;
   vertices: MeshVertex[];
   indices: number[];
+  faceColors?: ReadonlyArray<readonly [number, number, number]>;
 }
 export interface ViewerState {
   angleX: number;

@@ -1,180 +1,101 @@
 import { InteractiveLab } from "@/components/labs/interactive-lab";
+import { CourseWorkFile } from "@/components/voxel-work-file";
 
-# Đặt hai orbital cạnh nhau ở cùng thang
+Dự kiến 120 phút: đọc 25 phút, viết 65 phút, chạy và kiểm 30 phút.
 
-Dự kiến 120 phút: đọc 25 phút, viết 65 phút, thử và kiểm tra 30 phút.
+## Vấn đề cần giải quyết
 
-## Ta cần giải quyết điều gì?
-
-Ta đã đo được một cloud. Bây giờ muốn trả lời một câu hỏi có hình ảnh: 1s, 2s và các dạng d/f khác nhau về kích thước, vùng nút và phân bố ra sao? Chuyển preset qua lại dễ làm mất dấu thang đo, nhất là khi camera tự fit mỗi hình.
-
-Sửa app/events/panel của bản starter để bật pane thứ hai và chọn đúng nguồn dữ liệu. Build `project_45_starter`; dùng checkpoint 9/source diff để đối chiếu cả ownership, viewport và readout, không chỉ bật hai khung hình.
-
-Checkpoint 9 thêm hai pane. Mỗi pane giữ cấu hình và cloud riêng, nhưng có thể dùng cùng camera và cùng đơn vị a₀. Chế độ auto-fit vẫn hữu ích để khám phá chi tiết; ta giữ nó như một chế độ **khác**, có nhãn, không lén dùng nó khi so kích thước.
+Mở `2s` rồi chuyển sang `2pz`. Mắt ta nhớ khá rõ hình này tròn, hình kia có hai thùy; còn vùng thưa của chúng nằm ở đâu so với nhau thì khó nhớ hơn. Ta cần hai hình đặt cạnh nhau. Nhưng nếu tự phóng to hình bên phải cho vừa khung, phép so kích thước đã sai ngay từ đầu.
 
 ## Hiểu ý tưởng trước khi viết code
 
-Hai quả cầu một lớn một nhỏ sẽ trông bằng nhau nếu chụp riêng và zoom cho vừa khung. Hai orbital cũng vậy. “Mỗi ảnh đầy viewport” không phải “hai đối tượng bằng cỡ”.
-
-Ta cần tách ba lựa chọn: cùng đơn vị a₀, cùng thang camera và cùng N. Chúng không tự kéo theo nhau. Mỗi pane có một triệu mẫu chỉ có nghĩa cùng số mẫu; chưa có nghĩa brightness từng pixel hay xác suất trong cùng một quả cầu giống nhau.
-
-Trong Lab, đặt 1s cạnh 2s và quan sát trên cùng thang; đây là chế độ comparison mà Canvas cung cấp. Lab chỉ đo pane A, không có auto-fit hay bộ đo riêng cho B. Đến phần chạy native ở dưới, ta mới đổi common scale/auto-fit và đo cả hai pane.
+Đặt hai bức ảnh cạnh một cây thước: vạch $1a_0$ phải dài như nhau ở cả hai. Trong chế độ **cùng thang**, hai ngăn dùng chung camera; điểm nằm cùng khoảng cách trước mắt phải được chiếu cùng tỷ lệ. Chế độ **tự căn khung** có ích khi xem hình dáng của một orbital rất rộng cạnh một orbital rất gọn, nhưng không còn dùng để kết luận bên nào lớn hơn.
 
 <InteractiveLab demo="atomic-playground" mode="compare" />
 
-Canvas chỉ là bản CPU nhỏ. Native cần báo N/seed/Rmax/counts và budget của **từng pane**, cộng cả candidate đang dựng; không lấy một số tổng N rồi khiến người xem tưởng mỗi pane đều có số ấy.
+Hãy chỉ vào **một khác biệt không phụ thuộc độ phóng đại**: vùng nút của `2s` là một mặt cầu, còn vùng nút của `2pz` là mặt phẳng vuông góc với Z qua gốc. Hai màu có thể giúp đọc dấu biên độ nhưng không thay cho việc xác định vùng nào có rất ít điểm.
 
-## Bắt tay xây dựng
+## Viết code từng bước
 
-### Bước 1 — Hai pane, hai quyền sở hữu dữ liệu
+Tiếp tục từ bản `work/` có đầu dò. Ta dùng lại cách sinh và quản lý buffer của một orbital; thêm một ngăn quan sát không đáng để viết thêm một phiên bản sampler.
 
-Mở `include/atom_app.hpp`. `primary_` và `secondary_` là hai CloudPane cùng dùng `budget_`. Cấu hình yêu cầu giữ ở `config_.primary` và `config_.secondary`, nhưng renderer lấy cấu hình của active cloud khi nó tồn tại.
+### 1. Mở ngăn thứ hai mà không làm lại hình thứ nhất
 
-Hàm request được dùng cho pane được chọn:
+Trong `work/include/atom_events.hpp`, thao tác `compare` quyết định có cần yêu cầu dữ liệu cho bên thứ hai hay không.
 
-```cpp title="include/atom_app.hpp — yêu cầu một pane mà không đổi pane kia"
-void requestPane(int index) {
-    auto request = requestedConfig(index);
-    if (config_.mode != SamplingMode::weighted)
-        request.count = std::min<std::uint32_t>(request.count, 16384);
-    pane(index).request(request, config_.mode);
-}
+{/* snippet include/atom_events.hpp#atlas-two-panes */}
+
+```cpp title="include/atom_events.hpp — Chỉ sinh bên phải khi cần"
+config_.comparison = !config_.comparison;
+selected_ = 0;
+pointer_.release();
+if (config_.comparison && !secondary_.active())
+    requestPane(1);
+resetCamera();
 ```
 
-Ở checkpoint trước 5 và trong sandbox sai, count được giới hạn 16.384 có chủ đích. Sản phẩm đúng ở checkpoint 9 dùng weighted và mốc một triệu cho mỗi pane đang yêu cầu kiểm. Giới hạn sandbox phải được báo, không lấy sandbox làm bằng chứng mốc lớn.
+Nếu ngăn thứ hai đã có dữ liệu thì bật lại có thể dùng ngay. `selected_` cho biết ngăn nào nhận lệnh đổi N, seed và preset. Trái/phải phải có trạng thái riêng: không đổi nhãn bên phải khi nó vẫn đang vẽ buffer của kết quả trước.
 
-`CloudPane::request` chỉ xếp cấu hình mới và hủy candidate cũ có kiểm soát; nó chưa đổi active. Nhờ vậy người dùng có thể đổi pane bên phải mà không làm pane bên trái trống hoặc đổi nhãn sai.
+### 2. Chép camera, không phóng từng đám mây bằng tay
 
-### Bước 2 — Common scale không tự đổi khoảng cách từng pane
+Đọc `viewCamera`: bắt đầu với cùng `camera_`. Chỉ nhánh `autoFit` mới điều chỉnh khoảng cách để từng hình vừa khung.
 
-Camera của người dùng được sao chép cho mỗi pane. Chỉ nhánh auto-fit mới thay distance theo radius:
+{/* snippet include/atom_app.hpp#atlas-scale */}
 
-```cpp title="include/atom_app.hpp — tách common scale khỏi auto-fit"
-Camera viewCamera(int index) {
-    Camera result = camera_;
-    if (config_.autoFit) {
-        float radius = requestedConfig(index).radius;
-        if (pane(index).active())
-            radius = pane(index).active()->config().radius;
-        result.distance *= radius / cameraScaleRadius_;
-    }
-    return result;
+```cpp title="include/atom_app.hpp — Giữ nguyên tỷ lệ khi tắt tự căn khung"
+Camera result = camera_;
+if (config_.autoFit) {
+    float radius = framingRadius(requestedConfig(index));
+    if (pane(index).active())
+        radius = framingRadius(pane(index).active()->config());
+    result.distance *= radius / cameraScaleRadius_;
 }
+return result;
 ```
 
-Nếu `autoFit` tắt, hai pane giữ cùng distance/FOV. Khi bật, mỗi radius có thể lấp khung tương tự nhau; UI phải ghi auto-fit để người học không suy ra kích thước vật lý từ hai ảnh đó. `cameraScaleRadius_` là mốc của lần fit camera, không đọc lại radius đang yêu cầu của pane A trong mỗi frame; đổi một preset vì vậy không làm thang pane kia nhảy theo một cấu hình chưa publish.
+Nếu đang có đám mây hiển thị, hãy căn khung theo **đám mây đó**, không theo bán kính của yêu cầu còn đang sinh. Ở chế độ cùng thang, nhánh trên không chạy: camera không thay đổi kích thước mẫu, hàm mật độ hoặc đơn vị thế giới.
 
-Không chỉnh vị trí mẫu bằng cách chia mỗi cloud cho Rmax. Cách ấy thay dữ liệu world space và làm hỏng phép đo a₀. Fit là một lựa chọn camera, không phải phép biến đổi mô hình.
+### 3. Chia màn hình thay vì chia dữ liệu
 
-### Bước 3 — Chia viewport, giữ dữ liệu mỗi pane đúng nguồn
+Trong vòng vẽ, ngăn `index` lấy đoạn từ `index * sceneWidth / count` đến `(index + 1) * sceneWidth / count`. Dùng hiệu hai mốc làm chiều rộng để không mất một cột pixel khi số pixel lẻ. Mỗi lượt vẽ dùng camera của ngăn cùng buffer của chính ngăn đó; lượt lấy mẫu của hai bên có thể kết thúc ở hai thời điểm khác nhau.
 
-Đọc vòng vẽ sau. Chiều rộng dành cho scene được chia thành hai khoảng không chồng nhau, phần panel nằm riêng:
+### Áp dụng vào bản của bạn
 
-```cpp title="include/atom_app.hpp — nối hai cloud vào cùng pipeline vẽ"
-void draw() {
-    submitted_.fill(0);
-    if (!SDL_GetWindowSize(window_.get(), &width_, &height_) ||
-        !SDL_GetWindowSizeInPixels(window_.get(), &drawableWidth_, &drawableHeight_))
-        throw std::runtime_error(SDL_GetError());
-    if (drawableWidth_ < 1 || drawableHeight_ < 1)
-        return;
-    const int sceneWidth = static_cast<int>(static_cast<double>(width_ - nativePanelWidth) * drawableWidth_ / width_);
-    int count = 1;
-    if (config_.comparison)
-        count = 2;
-    if (!beginRenderTarget()) {
-        drawTargetFailure();
-        return;
-    }
-    const auto display = style();
-    for (int index = 0; index < count; ++index) {
-        const int left = index * sceneWidth / count;
-        const int right = (index + 1) * sceneWidth / count;
-        renderer_.draw(pane(index).active(), requestedConfig(index), viewCamera(index), display, left, right - left, drawableHeight_, cpuPoints_.get(), cpuCount_);
-        submitted_[index] = 48 * 48 * 48;
-        if (pane(index).active())
-            submitted_[index] = pane(index).active()->accepted();
-        if (cpuPoints_)
-            submitted_[index] = cpuCount_;
-    }
-    renderer_.finish(display);
-    PanelState state = panelState();
-    panel_.build(overlay_, width_, height_, state);
-    const float logicalPaneWidth = static_cast<float>(width_ - nativePanelWidth) / count;
-    if (config_.debug || placeProbe_)
-        for (int index = 0; index < count; ++index)
-            sphereGuide(overlay_, config_.probeCenter, config_.probeRadius, viewCamera(index), index * logicalPaneWidth, logicalPaneWidth, static_cast<float>(height_));
-    overlayRenderer_.draw(overlay_, drawableWidth_, drawableHeight_);
-}
+Gắn `F2` với chế độ hai ngăn, `Tab` với chuyển ngăn đang chỉnh, `F3` với đổi cách căn khung. Phần còn lại là nối yêu cầu riêng của từng ngăn vào vòng vẽ và cho dòng lệnh mở một cặp ngay từ đầu. Ngân sách bộ nhớ phải tính cả hai buffer đang hiện và buffer mới đang sinh.
+
+<CourseWorkFile project="45" step={9} path="include/atom_app.hpp" />
+
+<CourseWorkFile project="45" step={9} path="include/atom_events.hpp" />
+
+<CourseWorkFile project="45" step={9} path="include/atom_options.hpp" />
+
+## Ghép các phần lại
+
+```powershell
+cmake --build build-work --config Release --target project_45_work --parallel 1
+.\build-work\Release\project_45_work.exe --orbital 2s --compare 2pz --count 100000
 ```
 
-Mỗi lần `renderer_.draw` nhận active/request/camera của đúng index. Projection dùng aspect của pane chứ không lấy aspect toàn cửa sổ, nếu không orbital sẽ bị dẹt khi bật so sánh.
+Đợi **cả hai** bên có kết quả. Xoay bằng phím mũi tên rồi bấm `Tab` và `0` để đổi riêng ngăn đang chọn sang `4fxyz`. Hãy nhìn lại tên, N và seed ở hai bên trước khi kết luận. Giá trị `--count` ban đầu áp dụng cho cả hai; seed và số mẫu vẫn thuộc từng ngăn riêng.
 
-HDR target vẫn dùng kích thước drawable; hit test panel dùng logical coordinates. Hai hệ kích thước có vai trò khác nhau trên HiDPI. Đừng sửa chỗ click bằng cách thay aspect renderer.
+## Thử làm sai để hiểu đúng
 
-### Bước 4 — Bật comparison và chọn pane qua input
+### Thí nghiệm 1 — Cùng hình dáng, khác thước
 
-Trong chuỗi `Application::command`, thay nhánh pane cũ vốn chỉ báo “bài sau” bằng nhánh chọn pane:
+So `1s` với `4fxyz` rồi bật/tắt `F3`. Ở chế độ tự căn, orbital nhỏ có thể lớn gần bằng orbital lớn trong ảnh. Đọc nhãn và thước tỷ lệ trước khi trả lời về kích thước; nếu chỉ hỏi bên nào có thùy, cả hai chế độ đều dùng được.
 
-```cpp title="include/atom_events.hpp — Tab chỉ đổi pane khi comparison bật"
-} else if (action == Action::pane) {
-    if (config_.comparison)
-        selected_ = 1 - selected_;
-}
-```
+### Thí nghiệm 2 — Hủy ở một ngăn
 
-Thêm hai nhánh compare/fit vào cùng chuỗi action. Chúng là nơi F2/F3 thực sự đổi trạng thái; chỉ thêm hai viewport mà bỏ các nhánh này thì nút vẫn chưa làm gì:
+Bắt đầu với hai ngăn đã hiển thị, chọn một ngăn, đổi N rồi hủy khi lần sinh mới đang diễn ra. Nếu công việc đã xong trên GPU nhanh, không tính đó là một lần hủy đang chạy. Không ngăn nào được hiển thị hình cũ dưới nhãn N mới; không lấy tổng hai ngăn làm N của từng bên.
 
-```cpp title="include/atom_events.hpp — kích hoạt comparison và đổi thang"
-} else if (action == Action::compare) {
-    config_.comparison = !config_.comparison;
-    selected_ = 0;
-    pointer_.release();
-    if (config_.comparison && !secondary_.active())
-        requestPane(1);
-    resetCamera();
-} else if (action == Action::fit) {
-    config_.autoFit = !config_.autoFit;
-    // Only the camera changes. Both clouds retain their original units.
-    // end-snippet:atom-comparison
-}
-```
+## Tự kiểm tra kết quả
 
-F2 yêu cầu pane B khi cần rồi reset camera. F3 chỉ đổi cách nhìn, không thay mẫu. Khi đọc source diff, giữ nhánh action ở đúng vị trí trước nhánh mode mặc định; đây là các khối trong một hàm, không phải hai hàm command khác nhau.
+- Hai ngăn có thể hiện hai orbital khác nhau; chọn ngăn rồi đổi preset chỉ thay đúng bên.
+- Chế độ cùng thang và tự căn được ghi rõ; bạn giải thích được chế độ nào dùng để so kích thước.
+- Hai bên có thể xoay cùng nhau mà không lấy mẫu lại. Thiếu dung lượng để sinh hình mới không làm mất hình đang có.
 
-### Bước 5 — Đọc cả hai điều kiện thí nghiệm
+## Bài tập mở rộng
 
-Panel chọn pane để chỉnh bằng Tab. Bật comparison bằng F2; thao tác này cũng reset góc nhìn để fit cả hai miền đang chọn và tính khoảng cách có xét aspect hẹp hơn của hai pane. F3 đổi common scale/auto-fit; Home fit lại khi cần. Preset/count/seed áp dụng vào pane đang chọn. Hiện active và pending riêng. Nếu pane phải đang dựng, nhãn bên phải phải nói last-good/pending, không gắn ngay tên orbital mới lên dữ liệu cũ.
+Chọn `2px` và `2pz`. Đoán trước hình nào sẽ trông ngắn khi nhìn dọc trục X. Xoay sang một góc khác để phân biệt hiệu ứng phối cảnh với khác biệt thật của mật độ.
 
-Mỗi phép đo vùng thuộc đúng active generation của pane đó. Không dùng một histogram cuối cùng cho cả hai pane. Thử hủy candidate mới ở bên phải khi active bên trái đã tốt, rồi đo lại bên trái. Phím C hủy các candidate của cả hai pane, không phải một lệnh hủy riêng pane đang chọn; active đã kiểm vẫn được giữ.
-
-## Chạy checkpoint và đọc kết quả
-
-Chạy checkpoint 9, dùng 1s và 2s ở common scale, cùng N. Ghi seed, Rmax, tail và tỷ lệ trong cùng một quả cầu tâm gốc. Sau đó bật auto-fit: hình nhìn khác nhưng các số đo không đổi.
-
-Tiếp tục thử 2pz và một dạng d/f. Zoom/orbit camera chung giúp thấy vùng nút, không cần “căn lại” từng pane bằng cách đổi vị trí điểm.
-
-## Thử tạo lỗi
-
-### Thí nghiệm 1 — Auto-fit nhưng bỏ nhãn
-
-Tạm ẩn nhãn scale mode, chụp hai pane đều vừa khung và viết một kết luận về kích thước. Mở lại common scale để thấy kết luận ấy có còn đúng không. Khôi phục nhãn; đây là lỗi truyền đạt, dù code lấy mẫu có thể hoàn toàn đúng.
-
-### Thí nghiệm 2 — Candidate bên phải thiếu budget
-
-Giữ hai active rồi yêu cầu candidate mới trong một bản thử budget thấp. Ứng dụng phải từ chối có thông báo, giữ cả hai last-good và không gắn counts của pane này vào pane kia. Khôi phục budget sau phép thử, không cố đẩy máy tới hết VRAM thật.
-
-## Kiểm tra trước khi sang bài mới
-
-- Có hai pane độc lập về orbital/seed/N/Rmax, dùng chung budget tổng.
-- Common scale giữ a₀ và camera chung; auto-fit có nhãn riêng, không sửa vị trí mẫu.
-- Aspect đúng cho từng viewport; resize/HiDPI không làm hình dẹt hoặc lệch vùng click.
-- Counts và measurement thuộc đúng pane/generation; pending không đổi nhãn active.
-- Cancel/lỗi candidate một pane không xóa cloud tốt của pane kia.
-- So cùng một vùng bằng k/N, không suy xác suất từ brightness giữa hai pane.
-
-## Thử đi thêm một bước
-
-Tạo một “ảnh thí nghiệm” gồm 1s/2s common scale, cùng N và cùng vùng đo, kèm bảng ngắn Rmax/tail/k/N. Một người khác có thể đọc được điều kiện từ ảnh không? Nếu không, cần bổ sung nhãn trước khi làm hình rực rỡ hơn.
-
-Tiếp theo, [ta lưu cấu hình để mở lại đúng điều kiện](/projects/atomic-playground/10-luu-cau-hinh-va-reset), thay vì chỉ giữ một ảnh không thể tái lập.
+Tiếp theo: [Lưu lại điều kiện thí nghiệm để người khác mở đúng hình](/projects/atomic-playground/10-luu-cau-hinh-va-reset)

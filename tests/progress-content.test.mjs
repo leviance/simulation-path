@@ -66,13 +66,13 @@ test("Project 32 fountain revision clears old point-demo progress once without t
   assert.deepEqual(migrateProgressContent(newlyCompleted, { p32: revision }), newlyCompleted);
 });
 
-test("P35 retires only the gallery/draft lesson completions, and never clears new shutter progress", async () => {
+test("P35 retires previous lessons once without clearing new shadow-stage progress", async () => {
   const catalog = JSON.parse(
     await readFile(new URL("../course/projects.json", import.meta.url), "utf8"),
   );
   const revision = catalog.find((p) => p.id === "35").contentRevision;
-  assert.equal(revision, 4);
-  for (const old of [2, 3]) {
+  assert.equal(revision, 5);
+  for (const old of [2, 3, 4]) {
     const migrated = migrateProgressContent(
       {
         completedLessonIds: ["p34-l01", "p35-l01", "p35-l07"],

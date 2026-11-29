@@ -121,6 +121,9 @@ function RoomLab({ mode }: { mode?: string }) {
 
   return (
     <>
+      <Suspense fallback={<p role="status">Đang tải điều khiển ray-march…</p>}>
+        <RoomControls state={state} dispatch={apply} reducedMotion={reducedMotion} />
+      </Suspense>
       <canvas
         ref={canvasRef}
         className="lab-canvas"
@@ -193,9 +196,6 @@ function RoomLab({ mode }: { mode?: string }) {
           if (pointer.current.id === event.pointerId) release();
         }}
       />
-      <Suspense fallback={<p role="status">Đang tải điều khiển ray-march…</p>}>
-        <RoomControls state={state} dispatch={apply} reducedMotion={reducedMotion} />
-      </Suspense>
       <Suspense fallback={<p role="status">Đang tải số liệu tia và sai số…</p>}>
         <RoomReadout state={state} size={size} capturing={capturing} />
       </Suspense>

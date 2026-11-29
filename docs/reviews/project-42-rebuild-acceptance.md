@@ -1,6 +1,23 @@
 # Project 42 — Biến hình một triệu hạt
 
-Ngày kiểm: 11/11/2026. Nguồn chuẩn: mục Project 42 trong Product Specification v4 complete. Slug mới: `particle-morph-studio`; revision nội dung: 2.
+## Bản hiện hành · Xưởng điêu khắc bằng hạt · 22/11/2026
+
+Theo [mục Project 42 của đặc tả](../specifications/cpp-sdl3-simulation-roadmap-agent-product-spec-v4-complete.md#project-42--biến-hình-một-triệu-hạt-từ-mô-hình-này-sang-mô-hình-khác), đây là bài **lấy mẫu và ánh xạ điểm**, không phải mô phỏng lực. Slug `particle-morph-studio` và 10 địa chỉ bài học được giữ lại; revision 3 chỉ làm mới tiến độ của Project 42.
+
+- **Nhìn gì ở giữa đường?** Vỏ xoắn lấy từ cách dựng mặt của Project 41 nằm bên trái; tàu Kestrel dùng đúng OBJ và bảng màu của Project 34 ở bên phải. Một camera cố định nhìn cả hai trạm. Thời điểm cất cánh và màu phụ thuộc vào từng ID; màu ấm đánh dấu phần nguồn, màu lạnh đánh dấu phần đích. Không hòa hai ảnh bằng opacity. Cầu, xuyến và nút thắt vẫn chọn được.
+- **Bằng chứng đồ họa:** [bản ghi OpenGL](../../public/field-notes/particle-sculpture/vo-oc-den-kestrel.webm), [khung giữa ghép theo vị trí](../../public/field-notes/particle-sculpture/chuyen-hinh.png), [khung giữa ghép ngẫu nhiên](../../public/field-notes/particle-sculpture/ngau-nhien.png). Hình và phim lấy từ framebuffer của bản C++ Release; 121 khung tại 24 fps, 960 × 540, seed 42. Thay cách ghép ở cùng cấu hình, không đổi camera, số hạt hay mẫu để làm đẹp kết quả. Có thể ghi lại bằng `node scripts/capture-particle-sculpture.mjs <project_42_final> <ffmpeg>` từ gốc repo.
+- **GPU:** RTX 3050 Laptop, OpenGL 4.3; bản ghi báo `ACTIVE N=1000003 GEN=1 source=SHELL target=KESTREL drawn=1000003`. Kiểm đọc ngược 48 tổ hợp ghép/easing/đường đi/thời gian: `compared=48000144 … tail=INTACT`. Kiểm tọa độ thật ở hai đầu và không ghi vượt mảng; không lấy FPS của một máy làm cam kết. Các sự kiện SDL cho camera, timeline, đổi ghép, hủy và giữ kết quả hợp lệ được **gửi bằng mã**, không phải thao tác OS thủ công. Không dùng mức tùy chọn năm triệu để thay cho kiểm một triệu.
+- **Đường học:** 10 bài, 37 trích đoạn C++/GLSL có marker. Đọc từng chỉ dẫn `CourseWorkFile` từ starter dựng lại đúng mọi tệp của checkpoint tương ứng và toàn bộ `final/`. Bài 7 mới đưa shader chạy thật vào thay stub. CTest kiểm toán phân bố tam giác độc lập với sampler; với 4.097 ID ở giữa đường, fixture thấy 1.444 còn trên vỏ, 1.374 đang bay và 1.279 đã tới tàu.
+
+- **ZIP và CTest của người học:** giải nén, configure một lần để có `work/`, build và chạy starter cùng cả 10 mốc. Bản do người học dựng kiểm được GPU với N lẻ 1.027; CTest qua ở Debug và Release. Thay `sqrt(u)` bằng `u` riêng trong `work/` làm CTest dừng đúng ở mẫu barycentric đã biết; tệp đối chứng trong `final/` không đổi. Kiểm danh sách tệp và từng byte trong ZIP độc lập với các lượt build.
+- **Canvas và giao diện:** 14 phép kiểm toán/hình, gồm giới hạn góc nhìn để không cắt vỏ hoặc mũi tàu ở màn hình hẹp. 9 ca Chrome dùng một worker kiểm đủ 10 route, phát và tua video native, bốn ảnh, bàn phím, màn hình 390 px, tiến độ sau reload, đổi ghép và hủy cấu hình. Canvas tính trên CPU, tối đa 4.096 hạt; đó không phải số hạt được xử lý trong C++.
+
+- **Production:** build cô lập học phần cùng hai project cung cấp mô hình (34, 41). Cả 9 kiểm tra hợp đồng nguồn, media và route đều đạt; trang tổng quan và đủ 10 trang bài học đã được render từ server production. Đây không phải kiểm thử lại toàn bộ 598 bài của website.
+
+<details>
+<summary>Lịch sử: bản cầu → nút thắt, revision 2 (11/11/2026). Các phép đo dưới đây không phải bằng chứng cho bản hiện hành.</summary>
+
+Nguồn chuẩn của đợt trước: mục Project 42 trong Product Specification v4 complete. Slug: `particle-morph-studio`; revision nội dung: 2.
 
 ## Sản phẩm và giáo trình
 
@@ -64,3 +81,5 @@ Sau sửa: 10/10 fixture toán, 7/7 source/route và 7/7 Playwright đạt; scop
 Catalog, roadmap, search, glossary và progress dùng sản phẩm mới; `/roadmap/42` chuyển tới học phần mới. Migration chỉ bỏ tiến độ P42 cũ, giữ project khác. Bản cũ nằm tại `.validation/retired-project-42-molecular-dynamics-cpu-20261111`; nguồn tracked còn khôi phục được từ Git. Các phiên bản Molecular Dynamics cũ 43–45 được ghi rõ, không đòi người học học Project 42 mới như một bài vật lý.
 
 Canvas chỉ minh họa CPU tối đa 4.096 mẫu; bảng byte ở N=1.000.003 ghi rõ là layout C++, không phải heap JavaScript hay bằng chứng GPU trình duyệt. Registry, checkpoints, payload, ZIP, build và ảnh QA là output ngoài Git. Không stage, commit, push hoặc publish trong đợt này.
+
+</details>

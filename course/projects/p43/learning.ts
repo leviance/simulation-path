@@ -1,199 +1,214 @@
 import type { LessonReference, ProjectLearningAssets } from "../../learning/types";
+
 function term(id: string, label: string): LessonReference {
   return { label, href: "/glossary#" + id, kind: "Thuật ngữ" };
 }
+
 const learning = {
   guides: {
     "p43-l01": {
-      focus: "Nối phép lặp vào pixel của một mặt cắt đang chạy.",
-      expected: "Preview 120×68 thay đổi theo power; chưa phải ảnh 3D cuối.",
+      focus: "Thay nền trống bằng lát cắt XZ của chính hàm bạn viết.",
+      expected: "Với Y = 0, cùng khung nhìn nhưng power 8 và 6 cho hai đường viền khác nhau.",
       files: [
-        "shaders/bulb.comp",
         "include/bulb_field.hpp",
+        "shaders/bulb.comp",
         "include/bulb_app.hpp",
         "src/main.cpp",
       ],
       steps: [
         {
-          title: "Định nghĩa mapping có guard",
-          explanation: "Giữ cực Z, xử lý r=0/near-axis rồi nhân bán kính và góc.",
+          title: "Bắt đầu ở gốc tọa độ",
+          explanation:
+            "Quy ước kết quả khi bán kính bằng 0 rồi mới tính hai góc. Nhờ vậy, ngay phép lặp đầu tiên cũng cho một điểm hợp lệ.",
         },
         {
-          title: "Gọi recurrence tại c cố định",
+          title: "Tô màu cho từng điểm của lát cắt",
           explanation:
-            "Từ uv dựng c trên lát cắt, dùng state/số vòng để tô màu; main vẫn poll SDL.",
+            "Giữ c cố định trong một quỹ đạo, nhưng thay c khi sang pixel kế bên. Tách màu của điểm thoát khỏi điểm chưa thoát.",
         },
       ],
     },
     "p43-l02": {
-      focus: "Thay cách chọn điểm: một ray 3D cho mỗi pixel.",
-      expected: "Có đường bao khối bằng fixed steps, phân biệt miss/budget/invalid.",
-      files: ["include/bulb_camera.hpp", "shaders/bulb.comp", "include/bulb_trace.hpp"],
+      focus: "Biến mỗi pixel thành một tia, thử đi từng bước đều qua vật thể.",
+      expected:
+        "Khối có đường viền nhìn từ camera nhưng vẫn phẳng màu. Tia đi ra ngoài vùng khảo sát và tia dùng hết lượt có kết quả khác nhau.",
+      files: ["include/bulb_camera.hpp", "include/bulb_trace.hpp", "shaders/bulb.comp"],
       steps: [
         {
-          title: "Dựng ray và chặn đoạn",
-          explanation: "Chuẩn hóa hướng, aspect 16:9, cắt sphere R=2 và far bound.",
+          title: "Tìm đoạn tia thật sự cần khảo sát",
+          explanation:
+            "Tính hướng từ camera và đi qua pixel. Dùng hai nghiệm giao quả cầu để tránh dò cả khoảng trời phía trước và phía sau khối.",
         },
         {
-          title: "Đi bước đều trước",
-          explanation: "Hỏi field trong vòng ray, trả state hữu hạn rồi nối trace vào màu ảnh.",
+          title: "Hỏi lại field dọc theo tia",
+          explanation:
+            "Gặp điểm chưa thoát thì dừng ở lớp đầu tiên. Thử giảm số bước và tìm một nhánh nhỏ bị bỏ qua.",
         },
       ],
     },
     "p43-l03": {
-      focus: "Chọn bước theo DE nhưng không gọi nó là exact SDF.",
-      expected: "Derivative/DE đi cùng recurrence, có epsilon shell và không che invalid.",
-      files: ["shaders/bulb.comp", "include/bulb_field.hpp", "include/bulb_trace.hpp"],
+      focus: "Để điểm hiện tại quyết định lần tới tia được bước bao xa.",
+      expected:
+        "Tia qua nhanh khoảng trống rồi đi từng bước ngắn khi sắp gặp mặt. Bạn giải thích được ảnh thay đổi thế nào khi tăng safety hoặc nới epsilon.",
+      files: ["include/bulb_field.hpp", "shaders/bulb.comp", "include/bulb_trace.hpp"],
       steps: [
         {
-          title: "Dùng cùng radius cho z và dr",
-          explanation: "Chỉ log/divide ở nhánh escaped, kiểm finite và derivative dương.",
+          title: "Đi cùng quỹ đạo một lần",
+          explanation:
+            "Cập nhật dr bằng bán kính cũ; chỉ dùng log và chia khi quỹ đạo đã thoát. Không để một kết quả không hữu hạn đi tiếp vào vòng bước tia.",
         },
         {
-          title: "Sửa vòng march đang dùng",
+          title: "Chọn chỗ dừng có thể kiểm lại",
           explanation:
-            "Safety, clamp bước và tám lần chia đôi hữu hạn; giữ điểm shading phía ngoài.",
+            "Dùng lớp epsilon và giới hạn bước. Nếu lỡ bước vào vùng chưa thoát, chia đôi khoảng vừa qua để quay lại phía ngoài.",
         },
       ],
     },
     "p43-l04": {
-      focus: "Từ giao điểm lấy normal và làm hiện chiều sâu.",
-      expected: "Normals có bước H riêng; fallback/invalid được đếm chứ không che.",
+      focus: "Dùng ánh sáng để phân biệt một sống gờ với một mảng màu phẳng.",
+      expected:
+        "Cùng một vật thể đã có mặt hướng sáng và mặt quay đi; đổi bảng màu không làm đường bao dịch chuyển.",
       files: ["shaders/bulb.comp"],
       steps: [
         {
-          title: "Sáu probe quanh p",
-          explanation: "Central differences rồi normalize, có fallback cho gradient phẳng.",
+          title: "Đo độ nghiêng quanh vết chạm",
+          explanation:
+            "Hỏi field ở hai phía trên từng trục để tìm normal. Đánh dấu trường hợp gradient quá nhỏ thay vì chuẩn hóa một vector gần bằng 0.",
         },
         {
-          title: "Gọi lighting sau trace",
+          title: "Đặt đèn trong thế giới",
           explanation:
-            "Light world-space, không sửa geometry theo góc nhìn; orbit work gồm các probe phụ.",
+            "Tính độ sáng từ normal và hướng đèn cố định. Dùng độ xa tâm và orbit trap để đặt màu lên vật thể, không đặt lên màn hình.",
         },
       ],
     },
     "p43-l05": {
-      focus: "Nối các helper camera vào input thật.",
-      expected: "Chuột/phím orbit–pan–dolly, capture được nhả và inside có chính sách rõ.",
-      files: ["include/bulb_app.hpp", "include/bulb_camera.hpp", "shaders/bulb.comp"],
+      focus: "Theo một điểm từ toàn cảnh đến tận đáy nếp mà không làm nó tuột khỏi tâm nhìn.",
+      expected:
+        "Các góc 2 và 3 cùng nhắm một điểm trên mặt. Lấy nét giữ nguyên vị trí mắt; lăn con lăn mới tiến hoặc lùi.",
+      files: [
+        "include/bulb_landmark.hpp",
+        "include/bulb_camera.hpp",
+        "include/bulb_app.hpp",
+        "src/main.cpp",
+      ],
       steps: [
         {
-          title: "Input tạo snapshot mới",
+          title: "Hỏi tia trước khi nhận điểm",
           explanation:
-            "Delta chuột gọi đúng helper rồi request; camera không làm phép lặp đổi trục.",
+            "Từ tọa độ nhấp chuột, lấy điểm origin + t × direction khi kết quả là hit. Với nền hoặc tia hết lượt, giữ tâm cũ.",
         },
         {
-          title: "Không kẹt ở trong hoặc ngoài viewport",
-          explanation: "Focus/mouse-up nhả capture, có IJKL/PgUp/Dn và giới hạn camera hữu hạn.",
+          title: "Tách lấy nét khỏi tiến gần",
+          explanation:
+            "Tính lại hướng nhìn từ mắt cũ đến điểm vừa chọn. Đặt hai khoảng cách khác nhau để quay lại cùng nếp rồi tự chọn một nếp thứ hai.",
         },
       ],
     },
     "p43-l06": {
-      focus: "Kiểm kết quả và công việc bằng các đường riêng.",
-      expected: "GPU field probes khớp orbit ổn định; heatmap/counters/timings có nghĩa rõ.",
+      focus: "Kiểm xem chi phí có thật sự cao ở nơi bạn đoán khi chỉ nhìn ảnh màu.",
+      expected:
+        "Một nếp nhìn tối chưa chắc tốn nhất. Ở cùng góc máy, bạn phân biệt được số bước tia, số vòng quỹ đạo và thời gian GPU.",
       files: [
+        "shaders/bulb.comp",
+        "shaders/display.frag",
+        "include/bulb_gpu.hpp",
         "include/bulb_reference.hpp",
         "include/bulb_gpu_probe.hpp",
         "include/bulb_verify.hpp",
-        "include/bulb_gpu.hpp",
-        "shaders/bulb.comp",
-        "tests/tests.cpp",
       ],
       steps: [
         {
-          title: "Đếm nơi thực sự chạy",
-          explanation: "Ray steps khác orbit bodies, kể cả normal và các probe phụ.",
+          title: "Đếm ở hai vòng lặp khác nhau",
+          explanation:
+            "Một bước của tia hỏi field; một lần hỏi field lại cần một số vòng quỹ đạo. Normal và lấy bóng cũng có thể hỏi thêm, dù tia chính đã dừng.",
         },
         {
-          title: "Oracle không gọi lại hàm chính",
+          title: "Cho shader và công thức tham chiếu cùng một điểm",
           explanation:
-            "Nhân số phức độc lập, probe cùng GLSL và phân biệt tolerance số học với sai số ray.",
-        },
-        {
-          title: "Đọc query muộn",
-          explanation:
-            "Fence/query-ready trước readback; CPU submit không được gắn nhãn kernel time.",
+            "Đối chiếu điểm ngoài, điểm chưa thoát và dữ liệu hỏng. Đặt GPU query quanh dispatch, không dùng thời gian CPU gửi lệnh thay cho kết quả đó.",
         },
       ],
     },
     "p43-l07": {
-      focus: "Tăng độ phân giải mà không giữ UI trong render cả ảnh.",
-      expected: "Preview 120×68→final 960×540, tile không trộn generation và có Cancel.",
+      focus: "Chia việc dựng ảnh để người xem không phải chờ cả khung hình mới xoay được camera.",
+      expected:
+        "Bản nháp xuất hiện trước; ảnh 960×540 lấp dần từng ô. Nếu đổi góc giữa chừng, không ô cũ nào chen sang ảnh mới.",
       files: [
         "include/bulb_jobs.hpp",
+        "include/bulb_settings.hpp",
         "include/bulb_gpu.hpp",
-        "include/bulb_app.hpp",
         "shaders/display.frag",
       ],
       steps: [
         {
-          title: "Chốt preview trước",
+          title: "Đặt hạn mức cho mỗi lượt",
           explanation:
-            "Ping-pong, chỉ công bố yêu cầu mới nhất khi buffer đủ; giữ nhãn ACTIVE cũ trong lúc chờ.",
+            "Tính số vòng quỹ đạo tối đa của một ô trước khi gửi lệnh. Ở rìa dưới, chỉ gửi các hàng thật sự còn nằm trong ảnh.",
         },
         {
-          title: "Refine đúng ảnh",
+          title: "Nhận ảnh đúng thế hệ",
           explanation:
-            "Tile mép đúng kích thước; pixel kiểm generation, chỉ một finite dispatch đang chờ.",
+            "Gắn cùng mã thế hệ cho yêu cầu, ô ảnh và bản xem nhanh. Thử tạm dừng, hủy và đổi góc ngay khi ảnh còn dang dở.",
         },
       ],
     },
     "p43-l08": {
-      focus: "Đổi cách trình bày mà không làm sai dữ liệu hoặc phép đo.",
-      expected: "AO/shadow hữu hạn, bốn sample là bốn ray thật và COMPLETE đúng số mẫu.",
-      files: ["shaders/bulb.comp", "include/bulb_app.hpp", "include/bulb_gpu.hpp"],
+      focus: "Làm hiện khe nhỏ và làm mịn viền, nhưng giữ nguyên phép tìm mặt.",
+      expected:
+        "So ảnh cận một mẫu với bốn mẫu: đường viền bớt răng cưa. Bạn biết phần chi phí nào đến từ bóng và phần nào do bắn thêm tia.",
+      files: ["shaders/bulb.comp", "shaders/display.frag", "include/bulb_app.hpp"],
       steps: [
         {
-          title: "Cộng chi phí của hiệu ứng",
-          explanation: "Trap là màu đồ họa; AO/shadow cũng tăng orbit-work counters.",
+          title: "Lấy bóng có giới hạn",
+          explanation:
+            "Khảo sát một vài điểm để làm tối khe, rồi thử một tia ngắn hướng về nguồn sáng. Lệch gốc đủ xa mặt để nó không tự chắn sáng.",
         },
         {
-          title: "Tích lũy trước encode",
+          title: "Trung bình màu, không trung bình kết quả kiểm",
           explanation:
-            "Sample center hoặc bốn vị trí ¼/¾, trung bình linear RGB rồi tone-map/gamma.",
+            "Bốn vị trí trong một pixel sinh bốn tia. Cộng màu tuyến tính rồi mới đổi sang màu hiển thị; vẫn giữ số mẫu và số vòng tính thật.",
         },
       ],
     },
     "p43-l09": {
-      focus: "Bàn giao ứng dụng đầy đủ với bằng chứng đúng phạm vi.",
-      expected: "Toàn pixel đúng generation/count/work; ray oracle, export và source độc lập.",
+      focus: "Bàn giao một chương trình mà người khác vừa nhìn thấy được vừa kiểm lại được.",
+      expected:
+        "Cùng một góc cận xuất ra được ảnh màu và bản đồ công việc. CTest kiểm mã trong work/, không lặng lẽ tìm lời giải ở final/.",
       files: [
-        "include/bulb_verify.hpp",
         "include/bulb_export.hpp",
+        "include/bulb_verify.hpp",
         "src/main.cpp",
         "tests/tests.cpp",
       ],
       steps: [
         {
-          title: "Đọc toàn buffer theo chunk",
-          explanation: "Finite color/normal/canary và counters khớp; AA không suy hit từ OR mask.",
+          title: "Kiểm dữ liệu trước khi lưu",
+          explanation:
+            "Đọc đủ 518.400 record theo từng lô; so thế hệ, số mẫu và tổng công việc với bộ đếm GPU.",
         },
         {
-          title: "Kiểm ray và xuất đúng ảnh",
+          title: "Dùng một phép tính khác để bắt lỗi",
           explanation:
-            "Uniform scanner độc lập, công bố giới hạn; export từ chối incomplete/slice/overwrite.",
-        },
-        {
-          title: "Build tất cả trước bàn giao",
-          explanation:
-            "Debug/Release, starter/checkpoints/final và gói ZIP độc lập; phân biệt kiểm native, web và package.",
+            "Dò chậm các tia mẫu trên cùng lớp epsilon. Xuất hai PNG mới của góc cận, đối chiếu hình học và ghi rõ điều phép kiểm chưa chứng minh.",
         },
       ],
     },
   },
   references: {
-    "p43-l01": [term("bulb-spherical-map", "Spherical-power recurrence")],
-    "p43-l02": [term("bulb-ray-bounds", "Ray và vùng khảo sát")],
-    "p43-l03": [term("bulb-distance-estimator", "DE và epsilon shell")],
-    "p43-l04": [term("bulb-field-normal", "Normal từ sai phân field")],
+    "p43-l01": [term("bulb-spherical-map", "Phép lặp theo tọa độ cầu")],
+    "p43-l02": [term("bulb-ray-bounds", "Tia và vùng khảo sát")],
+    "p43-l03": [term("bulb-distance-estimator", "Distance estimator và lớp epsilon")],
+    "p43-l04": [term("bulb-field-normal", "Tìm normal từ field")],
     "p43-l05": [term("bulb-camera-inside", "Camera và trạng thái inside")],
-    "p43-l06": [term("bulb-work-oracle", "Work, oracle và GPU timing")],
-    "p43-l07": [term("bulb-image-generation", "Generation và progressive refinement")],
-    "p43-l08": [term("bulb-progressive-sampling", "Subpixel accumulation và trap")],
+    "p43-l06": [term("bulb-work-oracle", "Đếm công việc và kiểm độc lập")],
+    "p43-l07": [term("bulb-image-generation", "Thế hệ của một ảnh")],
+    "p43-l08": [term("bulb-progressive-sampling", "Tích lũy mẫu dưới pixel")],
     "p43-l09": [
-      term("bulb-precision-policy", "Precision và phạm vi kiểm chứng"),
-      term("bulb-work-oracle", "Oracle độc lập"),
+      term("bulb-precision-policy", "Độ chính xác và giới hạn kiểm chứng"),
+      term("bulb-work-oracle", "Phép đối chiếu độc lập"),
     ],
   },
 } satisfies ProjectLearningAssets;
+
 export default learning;

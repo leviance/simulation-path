@@ -1,98 +1,156 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 
 const project = "/projects/shader-hot-reload-lab";
-const last = project + "/07-kiem-chung-nang-qua-cua-chop";
-
-async function waitForCanvas(page: Page) {
-  const canvas = page.getByTestId("shutter-canvas");
+const finalLesson = project + "/07-kiem-chung-bong-bam-san";
+async function openStage(page: Page, url = finalLesson) {
+  await page.goto(url);
+  const canvas = page.getByTestId("stage-canvas");
   await canvas.scrollIntoViewIfNeeded();
-  await expect
-    .poll(() =>
-      canvas.evaluate(
-        (el) => (el as HTMLCanvasElement).getContext("2d")?.getImageData(0, 0, 1, 1).data[3],
-      ),
-    )
-    .toBe(255);
+  await expect(canvas).toHaveAttribute("data-rendered", "true");
   return canvas;
 }
-
-test("P35 old bookmark leads to a working shutter lesson; project has native evidence and downloadable source", async ({
+async function fingerprint(canvas: Locator) {
+  return canvas.evaluate((el) => {
+    const c = el as HTMLCanvasElement,
+      ctx = c.getContext("2d")!;
+    const rgba = ctx.getImageData(0, 0, c.width, c.height).data;
+    let hash = 2166136261;
+    for (let i = 0; i < rgba.length; i += 28) hash = Math.imul(hash ^ rgba[i], 16777619);
+    return hash >>> 0;
+  });
+}
+test("P35 both generations of bookmarks reach the new lesson, and all seven lessons, native gallery and ZIP are served", async ({
   page,
   request,
 }) => {
-  await page.goto(project + "/10-hoan-thien-shader-gallery");
-  await expect(page).toHaveURL(new RegExp(last + "$"));
-  await expect(
-    page.getByRole("heading", { name: "Kiểm chứng nắng qua cửa chớp", exact: true }).first(),
-  ).toBeVisible();
+  for (const old of ["/10-hoan-thien-shader-gallery", "/07-kiem-chung-nang-qua-cua-chop"]) {
+    await page.goto(project + old);
+    await expect(page).toHaveURL(new RegExp(finalLesson + "$"));
+  }
   await expect(
     page.getByRole("heading", { name: "Toàn bộ mã nguồn của dự án", exact: true }),
   ).toBeAttached();
   const zip = page.locator("a[href='/downloads/project-35-shader-hot-reload-lab.zip']").first();
   await expect(zip).toBeAttached();
   expect((await request.head((await zip.getAttribute("href"))!)).ok()).toBeTruthy();
+  const native = page.locator("[data-native-media]");
+  const buttons = native.getByRole("group", { name: "Chọn cảnh" }).getByRole("button");
+  await expect(buttons).toHaveCount(3);
+  await buttons.nth(1).click();
+  const photo = native.locator("img");
+  await expect
+    .poll(() => photo.evaluate((node) => (node as HTMLImageElement).naturalWidth))
+    .toBeGreaterThan(400);
   await page.goto(project);
-  await expect(page.getByRole("heading", { name: /Nắng qua cửa chớp/i }).first()).toBeVisible();
-  const lessons = page.locator("#lessons a[href]");
-  const urls = await lessons.evaluateAll((items) => items.map((a) => a.getAttribute("href")!));
-  expect(urls).toHaveLength(7);
-  for (const url of urls) {
-    expect((await request.get(url)).status(), url).toBe(200);
-  }
-  const img = page.locator('img[src*="shutter-light"]').first();
-  await img.scrollIntoViewIfNeeded();
-  await expect.poll(() => img.evaluate((e) => (e as HTMLImageElement).naturalWidth)).toBe(1120);
+  await expect(page.getByRole("heading", { name: /Sân khấu bóng đổ/i }).first()).toBeVisible();
+  await expect(
+    page
+      .locator("[data-native-media]")
+      .getByRole("group", { name: "Chọn cảnh" })
+      .getByRole("button"),
+  ).toHaveCount(4);
+  const routes = await page
+    .locator("#lessons a[href]")
+    .evaluateAll((items) => items.map((a) => a.getAttribute("href")!));
+  expect(routes).toHaveLength(7);
+  for (const route of routes) expect((await request.get(route)).status(), route).toBe(200);
 });
 
-test("P35 actual interactive Canvas follows the slat, gap and crate, and distinguishes low-resolution sampling", async ({
+test("P35 real Canvas moves a world shadow with the lamp and ship, not with the viewing camera", async ({
   page,
 }) => {
-  await page.goto(last);
-  const canvas = await waitForCanvas(page);
-  const pixelImage = () => canvas.evaluate((el) => (el as HTMLCanvasElement).toDataURL());
-  await page.getByTestId("shutter-spot-slat").click();
-  await expect(page.getByTestId("shutter-hit")).toHaveAttribute("data-kind", "blade");
-  const dark = await pixelImage();
-  await page.getByTestId("shutter-spot-gap").click();
-  await expect(page.getByTestId("shutter-visibility")).toHaveAttribute("data-lit", "true");
-  await expect.poll(pixelImage).not.toBe(dark);
-  await page.getByTestId("shutter-layer").selectOption("compare");
-  await page.getByTestId("shutter-samples").selectOption("32");
-  await expect(page.getByTestId("shutter-map-lit")).toHaveAttribute("data-lit", "false");
-  await page.getByTestId("shutter-samples").selectOption("512");
-  await expect(page.getByTestId("shutter-map-lit")).toHaveAttribute("data-lit", "true");
-  await page.getByTestId("shutter-spot-crate").click();
-  await expect(page.getByTestId("shutter-hit")).toHaveAttribute("data-kind", "crate");
-  await page.getByTestId("shutter-box").press("Home");
-  await expect(page.getByTestId("shutter-hit")).toHaveAttribute("data-kind", "none");
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  const canvas = await openStage(page),
+    world = page.getByTestId("stage-world-shadow");
+  await page.getByTestId("stage-preset-grounded").click();
+  const contact = await world.innerText(),
+    frame0 = await fingerprint(canvas);
+  await page.getByTestId("stage-preset-raised").click();
+  await expect(world).not.toHaveText(contact);
+  await expect.poll(() => fingerprint(canvas)).not.toBe(frame0);
+  const raised = await world.innerText(),
+    frame1 = await fingerprint(canvas);
+  await page.getByTestId("stage-preset-other-view").click();
+  await expect(world).toHaveText(raised);
+  await expect.poll(() => fingerprint(canvas)).not.toBe(frame1);
+  await page.getByTestId("stage-preset-relit").click();
+  await expect(world).not.toHaveText(raised);
+  const relit = await world.innerText();
+  await page.getByTestId("stage-preset-other-view").click();
+  await expect(page.getByTestId("stage-light")).toHaveValue("38");
+  await expect(page.getByTestId("stage-lift")).toHaveValue("1.15");
+  await expect(world).toHaveText(relit);
+  await page.getByTestId("stage-layer").selectOption("depth");
+  await expect.poll(() => fingerprint(canvas)).not.toBe(frame1);
+  const depthFrame = await fingerprint(canvas);
+  await page.getByTestId("stage-camera").press("ArrowRight");
+  await expect(page.getByTestId("stage-camera")).toHaveValue("-149");
+  expect(await fingerprint(canvas)).toBe(depthFrame);
+  await page.getByTestId("stage-layer").selectOption("mask");
+  await expect.poll(() => fingerprint(canvas)).not.toBe(depthFrame);
+  await page.getByTestId("stage-filter").uncheck();
+  const hard = await fingerprint(canvas);
+  await page.getByTestId("stage-filter").check();
+  await expect.poll(() => fingerprint(canvas)).not.toBe(hard);
+  await expect(world).toHaveText(relit);
+  expect(errors).toEqual([]);
 });
-
-test("P35 supports capture cancellation, keyboard and reduced motion, and does not show future controls in lesson one", async ({
+test("P35 only exposes taught controls, cancels captured drags and remains usable without animation", async ({
   page,
 }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.goto(project + "/01-dung-goc-phong-tu-mot-mesh");
-  await waitForCanvas(page);
-  await expect(page.getByTestId("shutter-lab")).toHaveAttribute("data-stage", "1");
-  await expect(page.getByTestId("shutter-layer")).toHaveCount(0);
-  await page.goto(last);
-  const canvas = await waitForCanvas(page);
-  const board = page.getByTestId("shutter-lab");
-  await expect(page.getByTestId("shutter-play")).toBeDisabled();
-  await page.getByTestId("shutter-spot-gap").click();
-  await canvas.scrollIntoViewIfNeeded();
-  const before = await page.getByTestId("shutter-point").innerText();
-  const rect = await canvas.boundingBox();
-  expect(rect).toBeTruthy();
-  await page.mouse.move(rect!.x + rect!.width * 0.42, rect!.y + rect!.height * 0.6);
+  await openStage(page, project + "/01-dat-tau-len-san-khau");
+  await expect(page.getByTestId("shadow-stage")).toHaveAttribute("data-stage", "1");
+  await expect(page.getByTestId("stage-layer")).toHaveCount(0);
+  await expect(page.getByTestId("stage-light")).toHaveCount(0);
+  const canvas = await openStage(page),
+    board = page.getByTestId("shadow-stage"),
+    light = page.getByTestId("stage-light");
+  await expect(page.getByTestId("stage-run")).toBeDisabled();
+  const rect = (await canvas.boundingBox())!,
+    x = rect.x + rect.width / 2,
+    y = rect.y + rect.height / 2;
+  await page.mouse.move(x, y);
   await page.mouse.down();
   await expect(board).toHaveAttribute("data-captured", "true");
+  await page.mouse.move(x + rect.width * 0.22, y);
+  await expect(light).not.toHaveValue("-115");
   await page.keyboard.press("Escape");
-  await expect(board).toHaveAttribute("data-captured", "false");
   await page.mouse.up();
-  await expect(page.getByTestId("shutter-point")).toHaveText(before);
-  await page.getByTestId("shutter-step").click();
+  await expect(board).toHaveAttribute("data-captured", "false");
+  await expect(light).toHaveValue("-115");
+  await canvas.press("ArrowRight");
+  await expect(light).toHaveValue("-110");
+  await page.getByTestId("stage-drag").selectOption("lift");
+  await canvas.press("ArrowUp");
+  await expect(page.getByTestId("stage-lift")).toHaveValue("1.2");
+  await page.getByTestId("stage-drag").selectOption("camera");
+  const world = await page.getByTestId("stage-world-shadow").innerText();
+  await canvas.press("ArrowLeft");
+  await expect(page.getByTestId("stage-camera")).toHaveValue("138");
+  await expect(page.getByTestId("stage-world-shadow")).toHaveText(world);
+  await page.getByTestId("stage-step").click();
+  await expect(light).toHaveValue("-105");
   await expect(board).toHaveAttribute("data-paused", "true");
-  await page.getByTestId("shutter-reset").click();
-  await expect(page.getByTestId("shutter-tilt")).toHaveValue("23");
+  await page.getByTestId("stage-reset").click();
+  await expect(light).toHaveValue("-115");
+});
+test("P35 playback is opt-in and stops stepping as soon as the learner pauses it", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await openStage(page);
+  const run = page.getByTestId("stage-run"),
+    board = page.getByTestId("shadow-stage"),
+    light = page.getByTestId("stage-light");
+  await expect(board).toHaveAttribute("data-paused", "true");
+  await run.click();
+  await expect(run).toHaveAttribute("aria-pressed", "true");
+  await expect(light).not.toHaveValue("-115");
+  await run.click();
+  await expect(board).toHaveAttribute("data-paused", "true");
+  const stopped = await light.inputValue();
+  await page.getByTestId("stage-layer").selectOption("depth");
+  await expect(light).toHaveValue(stopped);
 });

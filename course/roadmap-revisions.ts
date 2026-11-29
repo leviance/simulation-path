@@ -85,10 +85,10 @@ export const roadmapRevisions: Readonly<Record<string, ProjectRevision>> = {
       slug: "particle-morph-studio",
     },
     summary:
-      "Cho một mô hình tan thành một triệu hạt rồi tụ lại thành mô hình khác; kéo timeline để xem và đảo ngược từng giai đoạn.",
+      "Cho hơn một triệu hạt rời vỏ ốc xoắn của Project 41 để dựng lại tàu Kestrel của Project 34. Bạn có thể dừng, tua ngược hoặc thay cả hai mô hình.",
     outcome:
-      "Một công cụ biến hình particle có timeline, nhiều cách ghép điểm và đường đi. So sánh trực tiếp để thấy vì sao hạt bị dồn hoặc chuyển động bị rối.",
-    question: "Vì sao rải hạt ngẫu nhiên lên mesh lại chưa chắc đều?",
+      "Một xưởng điêu khắc bằng hạt. Giữ nguyên hai mô hình và dừng ở giữa lượt biến hình: chỉ cần đổi đích đến của từng hạt là đường bay giữa hai hình đã khác.",
+    question: "Làm sao dàn đều hạt trên cánh tàu, và vì sao hai lượt có cùng hình đầu, hình cuối mà trông vẫn khác nhau?",
     interactions: [
       "Chọn hai mô hình, N và seed; scrub, đảo chiều hoặc lặp quá trình.",
       "Đổi cách sampling, ghép điểm và đường nội suy để đối chiếu A/B.",
@@ -110,10 +110,10 @@ export const roadmapRevisions: Readonly<Record<string, ProjectRevision>> = {
       slug: "mandelbulb-explorer",
     },
     summary:
-      "Xoay và phóng gần vào fractal Mandelbulb; thay một phép lặp ngắn để khám phá những hình dạng 3D phức tạp.",
+      "Chọn một nếp gấp trên Mandelbulb, tiến sát rồi xoay quanh chỗ vừa chọn. Từ toàn khối tới những gờ nhỏ bên trong, mỗi khung hình đều được tính lại từ cùng một phép lặp.",
     outcome:
-      "Một trình khám phá fractal có camera, preview phản hồi nhanh và ảnh được tính tinh dần. Heatmap cho thấy vùng nào cần nhiều bước tính hơn.",
-    question: "Vì sao một phép lặp ngắn lại sinh ra nhiều chi tiết đến vậy?",
+      "Một đài quan sát fractal 3D: ngắm hình dưới ánh sáng xiên, rồi giữ nguyên camera và xem từng tia phải tính bao nhiêu bước mới dựng được bức ảnh ấy.",
+    question: "Giữa một gờ sáng và một khe tối, vùng nào khiến GPU phải tính nhiều hơn? Làm sao kiểm tra mà không đoán qua màu sắc?",
     interactions: [
       "Orbit, pan, zoom và đổi power, bailout, iteration/step budget.",
       "So sánh chất lượng hình với heatmap số bước và chi phí.",
@@ -162,10 +162,10 @@ export const roadmapRevisions: Readonly<Record<string, ProjectRevision>> = {
       slug: "atomic-playground",
     },
     summary:
-      "Khám phá đám mây orbital bằng một triệu mẫu điểm: đổi orbital, cắt lớp và đo những vùng dày/thưa trong không gian 3D.",
+      "Trong Bàn soi orbital, bắt đầu từ hai thùy và vành xích đạo của 3dz², rồi cắt qua tâm 2s để tìm vùng nút. Cả hai hình đều được lấy mẫu và dựng trực tiếp trên GPU.",
     outcome:
-      "Atomic Playground có camera, clipping, công cụ đo phân bố và các orbital mẫu. Công thức density được cung cấp; bạn tự xây sampling, GPU rendering và các công cụ quan sát.",
-    question: "Những chấm dày và thưa tạo nên hình dạng đám mây orbital như thế nào?",
+      "Tự dựng và điều khiển đám mây một triệu mẫu. Nhìn cùng một lát ở hai góc, kiểm bằng đầu dò và so hai orbital ở cùng thang. Công thức mật độ đã có; phần bạn viết là lấy mẫu, dựng hình và đo phân bố.",
+    question: "Khoảng tối này thật sự là vùng nút, hay chỉ do cách ta chiếu cả đám mây lên màn hình?",
     interactions: [
       "Chọn orbital, N/seed và cách hiển thị; orbit, pan, zoom.",
       "Cắt lớp, đặt vùng đo và so histogram/phân bố với reference.",
@@ -185,10 +185,10 @@ export const roadmapRevisions: Readonly<Record<string, ProjectRevision>> = {
     replacement: {
       slug: "falling-sand",
     },
-    summary: "Vẽ cát, nước và tường rồi phá bệ, mở đập hoặc rót qua phễu trên lưới 163.840 ô.",
+    summary: "Mở cửa xả trong khe đá, nhìn nước đổ xuống bể rồi tự đắp đê và thả cát. Cả cảnh chỉ dùng bốn trạng thái ô và những phép đổi chỗ giữa các ô lân cận.",
     outcome:
-      "Hộp cát C++/SDL3 tương tác với bút vẽ, tốc độ, cảnh mẫu, inspector và chế độ xem sạch.",
-    question: "Vài quy tắc đổi chỗ trong lân cận tạo nên đống cát và dòng nước giả thế nào?",
+      "Một hộp cát C++/SDL3 512×320 có hồ chứa, cửa xả và bể hạ lưu. Người chơi sửa địa hình, tiến từng nhịp và đo được bao nhiêu ô nước đã sang bể.",
+    question: "Sau khi mở cửa, nước đến bể bằng đường nào? Nếu tự đắp lại một đoạn đê, cát và nước có còn giữ nguyên số ô không?",
     interactions: [
       "Vẽ/tẩy, chạy/dừng/từng tick và đổi speed.",
       "Đổi preset/seed/order, xóa hoặc đặt lại; xem sạch hoặc đọc bộ đếm.",

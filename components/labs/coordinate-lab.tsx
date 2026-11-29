@@ -1,5 +1,6 @@
 "use client";
 
+import { LabControls } from "@/components/labs/lab-controls";
 import {
   useEffect,
   useRef,
@@ -279,7 +280,7 @@ export default function CoordinateLab({ mode }: { mode?: InteractiveLabMode }) {
 
   return (
     <div className="lab-body">
-      <div className="lab-controls">
+      <LabControls>
         {canPan && (
           <label>
             Góc nhìn
@@ -340,7 +341,7 @@ export default function CoordinateLab({ mode }: { mode?: InteractiveLabMode }) {
         )}
         <button onClick={togglePause}>{paused ? "Tiếp tục" : "Tạm dừng"}</button>
         <button onClick={reset}>Đặt lại</button>
-      </div>
+      </LabControls>
       <p className="control-hint">
         {canEdit
           ? "Chuột trái: đặt/kéo điểm · Chuột phải: pan · Wheel: zoom. Bàn phím: Enter đặt điểm tại dấu chữ thập; chọn P trong danh sách rồi dùng mũi tên để di chuyển; Shift+mũi tên pan; Delete xóa."

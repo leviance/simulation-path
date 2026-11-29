@@ -2,89 +2,96 @@ import type { ProjectLabMeta } from "../../labs/types";
 
 const lab = {
   native: {
-    directory: "/field-notes/shutter-light",
+    directory: "/field-notes/shadow-stage",
     withDemo: true,
-    overview: ["ajar", "closed", "moved"],
+    overview: ["grounded", "raised", "relit", "orbit"],
     lessons: {
-      "shutter-depth": ["depth"],
-      "shutter-compare": ["ajar", "closed"],
-      "shutter-observer": ["ajar", "moved", "depth"],
+      "stage-depth": ["depth"],
+      "stage-shadow": ["grounded", "raised", "relit"],
+      "stage-bias": ["grounded", "raised"],
+      "stage-camera": ["raised", "orbit", "depth"],
     },
     takes: {
-      ajar: {
-        title: "Nắng đi qua lá hé",
-        alt: "Tám lá cửa hé; các dải sáng cắt ngang sàn gỗ và mặt trên chiếc hộp.",
-        caption:
-          "Góc lá 23°. Bề mặt sàn không đổi pháp tuyến từ dải này sang dải khác; chính cửa chớp đang chặn nắng.",
-        poster: "ajar.png",
+      grounded: {
+        title: "Tàu chạm bệ",
+        alt: "Tàu vũ trụ có hai cánh quét về sau, đặt trên bệ giữa sàn kẻ ô.",
+        caption: "Nhìn phần tiếp giáp với bệ. Đây là mốc để so với lúc nâng tàu.",
+        poster: "grounded.png",
         source: "Project 35 · C++/SDL3/OpenGL · framebuffer Release",
       },
-      closed: {
-        title: "Khép theo hướng nắng",
-        alt: "Cùng chiếc hộp và căn phòng, dải nắng trên sàn đã biến mất.",
-        caption:
-          "Lá xoay tới −38°. Người xem vẫn có thể thấy trời qua một vài khe vì mắt và Mặt Trời nhìn theo hai hướng khác nhau.",
-        poster: "closed.png",
+      raised: {
+        title: "Nhấc tàu, giữ nguyên đèn",
+        alt: "Tàu lơ lửng; bên dưới là khoảng hở và hình bóng lệch trên lưới.",
+        caption: "Chỉ thay đổi độ cao. Hãy lần từ mũi tàu tới phần bóng nhô ra trên sàn.",
+        poster: "raised.png",
         source: "Project 35 · C++/SDL3/OpenGL · framebuffer Release",
       },
-      moved: {
-        title: "Đẩy hộp khỏi vệt cũ",
-        alt: "Hộp đã trượt sang trái; vệt nắng ở vị trí cũ lại hiện trên sàn.",
-        caption: "Giữ nguyên nguồn sáng và lá chớp, chỉ đổi X của hộp từ 0,35 sang −1,4 m.",
-        poster: "moved.png",
+      relit: {
+        title: "Kéo đèn sang phía khác",
+        alt: "Cùng tàu đang lơ lửng, bóng trải sang phía khác của bệ.",
+        caption: "So với ảnh Nhấc tàu: độ cao và góc nhìn giữ nguyên. Chính đèn đã đổi chỗ.",
+        poster: "relit.png",
+        source: "Project 35 · C++/SDL3/OpenGL · framebuffer Release",
+      },
+      orbit: {
+        title: "Đi vòng quanh tàu",
+        alt: "Cùng sân khấu nhìn từ góc khác; bóng vẫn in xuống các ô sàn cũ.",
+        caption:
+          "So với ảnh Nhấc tàu: đây là cùng một trạng thái đèn và tàu. Chỉ vị trí người xem khác.",
+        poster: "orbit.png",
         source: "Project 35 · C++/SDL3/OpenGL · framebuffer Release",
       },
       depth: {
-        title: "Từ phía nguồn sáng",
-        alt: "Ảnh xám của texture độ sâu thật; thấy lỗ cửa, lá chớp và vùng trắng trống.",
+        title: "Bản đồ độ sâu của đèn",
+        alt: "Ảnh xám biểu diễn bề mặt gần đèn nhất trên từng hướng nhìn.",
         caption:
-          "Đây là framebuffer của nguồn sáng, không phải ảnh thành phẩm đổi sang đen trắng. Nhấn V trong ứng dụng để đối chiếu.",
+          "Đây là dữ liệu độ sâu của lượt vẽ thứ nhất, không phải ảnh thành phẩm được chuyển sang đen trắng.",
         poster: "depth.png",
         source: "Project 35 · C++/SDL3/OpenGL · framebuffer Release",
       },
     },
   },
   base: {
-    label: "GÓC NHÌN CỦA NGUỒN SÁNG",
-    title: "Một tia nắng qua cửa chớp",
+    label: "ÁNH SÁNG VÀ BÓNG ĐỔ",
+    title: "Sân khấu bóng đổ",
     description:
-      "Chọn một điểm trên sàn, lần tia ngược ra cửa và xem nó gặp lá gỗ hay lọt qua khe. Đây là mặt cắt Canvas; ảnh căn phòng 3D được chụp từ bản C++.",
+      "Thử từng thao tác một: kéo đèn, nâng tàu rồi xoay góc nhìn. Dùng các ô trên sàn làm mốc. Canvas minh họa hình học bằng CPU; các ảnh phía trên được chụp riêng từ ứng dụng OpenGL.",
   },
   modes: {
-    "shutter-room": {
-      title: "Dựng góc phòng từ một mesh hộp",
+    "stage-ship": {
+      title: "Đặt con tàu lên sân khấu",
       description:
-        "Từ một tấm sàn, ghép bốn mảng tường thành ô cửa thật và đặt chiếc hộp xuống đất. Chưa vẽ bóng để kiểm riêng hình học.",
+        "Đem đúng mẫu tàu từ Project 34 sang. Ta sẽ kê tàu lên một bệ thấp, đủ để nhìn ra mũi nhọn, hai cánh và cặp động cơ trước khi bật bóng.",
     },
-    "shutter-blades": {
-      title: "Nghiêng lá chớp và đẩy chiếc hộp",
+    "stage-lamp": {
+      title: "Kéo đèn quanh tàu, nhấc tàu khỏi bệ",
       description:
-        "Chọn trục quay đi qua giữa mỗi lá, rồi dịch chiếc hộp theo sàn. Vì sao lá đã xoay mà vệt nắng vẫn chưa xuất hiện?",
+        "Cho đèn đi một vòng quanh bệ. Sau đó giữ đèn tại chỗ và nâng tàu thẳng đứng. Hai thao tác trông khác nhau vì chúng sửa hai phần khác nhau của cảnh.",
     },
-    "shutter-depth": {
-      title: "Nhìn căn phòng từ phía nguồn sáng",
+    "stage-depth": {
+      title: "Đứng vào chỗ của đèn",
       description:
-        "Đặt một camera trực giao phía ngoài cửa. Thứ cần giữ lại từ góc nhìn ấy không phải màu gỗ mà là khoảng sâu tới bề mặt đầu tiên.",
+        "Nếu nhìn từ đèn xuống sàn, ta gặp nóc buồng lái trước hay gặp sàn trước? Ghi câu trả lời vào một texture độ sâu trên GPU.",
     },
-    "shutter-compare": {
-      title: "Hai điểm trên sàn, chỉ một điểm có nắng",
+    "stage-shadow": {
+      title: "Để cánh tàu in bóng xuống sàn",
       description:
-        "Đưa điểm trên sàn vào cùng hệ tọa độ với bản đồ độ sâu. So hai giá trị để nắng xuyên khe, dừng trên hộp và không xuyên tường.",
+        "Lấy một điểm trên sàn, tìm nó trong ảnh độ sâu của đèn rồi so hai giá trị. Từ đó hiện ra bóng có mũi và hai cánh, không cần vẽ đường viền bóng.",
     },
-    "shutter-bias": {
-      title: "Giữ bóng bám chân hộp",
+    "stage-bias": {
+      title: "Bóng tách ra vì tàu bay lên hay vì bias sai?",
       description:
-        "Tăng dần bias để phân biệt vết tự đổ bóng với bóng bị nhấc khỏi sàn. So đường biên cứng với phép lọc chín mẫu.",
+        "Giữ tàu trên bệ để chỉnh bias, rồi mới nhấc tàu lên. Hai cách đều có thể làm hở chân bóng, nhưng chỉ một cách là chuyển động thật.",
     },
-    "shutter-reload": {
-      title: "Sửa shader mà không đóng cửa sổ",
+    "stage-reload": {
+      title: "Sửa shader mà không mất góc đang xem",
       description:
-        "Đổi chất liệu của căn phòng, thử gõ sai GLSL rồi sửa lại. Cửa chớp và hộp không được quay về vị trí ban đầu.",
+        "Giữ tàu đang lơ lửng, sửa shader ngay trong lúc chạy. Thử cố ý viết sai GLSL: ảnh cũ phải còn đó để bạn còn biết mình đang sửa điều gì.",
     },
-    "shutter-observer": {
-      title: "Kiểm chứng nắng qua cửa chớp",
+    "stage-camera": {
+      title: "Đổi chỗ đứng, bóng vẫn ở nguyên ô sàn",
       description:
-        "Giữ cùng điểm trên sàn khi đổi camera hoặc di chuyển hộp. So ảnh thành phẩm với độ sâu phía đèn, vùng bị che và độ sáng Lambert.",
+        "Dùng chính mũi tàu làm mốc: đánh dấu chỗ tia từ đèn qua mũi chạm sàn, rồi đi vòng sang bên kia. So tọa độ trên sàn thay vì so hai pixel trên màn hình.",
     },
   },
 } satisfies ProjectLabMeta;

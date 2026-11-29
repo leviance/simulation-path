@@ -1,10 +1,12 @@
 "use client";
 
+import { LabControls } from "@/components/labs/lab-controls";
 import { useId, useState } from "react";
 import type { NativeTake } from "@/course/labs/types";
 import { useClientReady } from "@/components/use-client-ready";
 import styles from "./native-gallery.module.css";
 import { LabHeading } from "./lab-heading";
+import { NativeClip } from "./native-clip";
 
 // Only the selected recording enters the DOM. Changing views stops playback.
 export function NativeGallery({
@@ -37,10 +39,10 @@ export function NativeGallery({
         label="TỪ CHƯƠNG TRÌNH C++/SDL3"
         title={title}
         titleId={overview ? "project-demo-title" : undefined}
-        description="Đây là hình từ bản C++ của bài học. Muốn tự đi lại hoặc đổi tham số, hãy chạy mã nguồn đi kèm."
+        description="Đây là hình ghi từ chương trình C++. Các nút nằm trong hình là một phần của bản ghi; để trực tiếp đổi tham số hoặc di chuyển, hãy chạy mã nguồn đi kèm."
       />
       {takes.length > 1 && (
-        <div className="lab-controls" role="group" aria-label="Chọn cảnh">
+        <LabControls title="Chọn cảnh">
           {takes.map((item, i) => (
             <button
               key={item.poster}
@@ -55,47 +57,46 @@ export function NativeGallery({
               {item.title}
             </button>
           ))}
-        </div>
+        </LabControls>
       )}
       <figure>
         {video && failed !== video ? (
-          <video
+          <NativeClip
             key={video}
-            controls={ready}
-            playsInline
-            muted
-            preload="none"
+            ready={ready}
             poster={poster}
-            width="800"
-            height="450"
-            aria-label={take.title}
-            aria-describedby={descriptionId}
-            src={ready ? video : undefined}
+            label={take.title}
+            describedBy={descriptionId}
+            src={video}
             onError={() => setFailed(video)}
           />
+        ) : take.landmark ? (
+          <div className={styles.markedStill}>
+            <img src={poster} width="800" height="450" loading="lazy" alt={take.alt} />
+            <span
+              className={styles.landmark}
+              data-native-landmark=""
+              aria-hidden="true"
+              style={{ left: `${100 * take.landmark.u}%`, top: `${100 * take.landmark.v}%` }}
+            />
+          </div>
         ) : (
           <img src={poster} width="800" height="450" loading="lazy" alt={take.alt} />
         )}
-        <figcaption id={descriptionId} aria-live="polite" aria-atomic="true">
+        <figcaption id={video ? descriptionId : undefined} aria-live="polite" aria-atomic="true">
           <span>
-            {take.source} · {video && failed !== video ? "Video không lời · 4 giây" : "Ảnh chụp"}
+            {take.source} · {video && failed !== video ? "Video không lời" : "Ảnh chụp"}
           </span>
           <strong>{take.title}</strong>
           <p>{take.caption}</p>
           {video && failed !== video && <p className={styles.srOnly}>{take.alt}</p>}
           {video && failed === video && (
-            <p role="status">Không phát được video. Đây là khung hình đầu tiên của đoạn ghi.</p>
+            <p role="status">Không phát được video. Bạn vẫn có thể xem ảnh chụp từ lượt ghi này.</p>
           )}
           <a href={poster} target="_blank" rel="noreferrer">
             Mở ảnh gốc<span className={styles.srOnly}> (tab mới)</span> ↗
           </a>
-          {video && (
-            <noscript>
-              <p>
-                <a href={video}>Mở video gốc</a>
-              </p>
-            </noscript>
-          )}
+          {video && failed === video && <a href={video}>Mở video gốc</a>}
         </figcaption>
       </figure>
     </section>

@@ -1,3 +1,4 @@
+import { LabControls } from "@/components/labs/lab-controls";
 import {
   maxUSegments,
   maxVSegments,
@@ -112,7 +113,7 @@ export function GeometryControls(props: GeometryControlsProps) {
   const previews = mode === "preview" || mode === "showcase";
   const selection = mode === "patch" || mode === "topology" || mode === "export";
   return (
-    <div className="lab-controls">
+    <LabControls>
       {previews && (
         <label>
           Kiểu hình
@@ -285,6 +286,6 @@ export function GeometryControls(props: GeometryControlsProps) {
       <button type="button" onClick={props.onReset}>
         Đặt lại lab
       </button>
-    </div>
+    </LabControls>
   );
 }

@@ -1,40 +1,31 @@
 import { InteractiveLab } from "@/components/labs/interactive-lab";
+import { CourseWorkFile } from "@/components/voxel-work-file";
 
-# Đưa bộ mẫu lên GPU mà không mất bản đang xem
+# Làm chỗ cho một triệu hạt trước khi bật compute
 
-Thời gian gợi ý: đọc 20 phút, viết 35 phút, kiểm 15 phút.
+Thời gian gợi ý: 75 phút để đọc, thực hành và thử lại.
 
-## Ta cần giải quyết điều gì?
+## Vấn đề cần giải quyết
 
-Bản trước tính toàn bộ vị trí trên CPU rồi upload để vẽ. Bây giờ ta chuẩn bị layout mà compute shader có thể đọc, nhưng **checkpoint 6 vẫn cập nhật CURRENT trên CPU**. Chuyển dữ liệu sang SSBO chưa tự biến phép tính thành GPU update; cần phân biệt hai bước này.
-
-Một thay đổi nữa cũng quan trọng: không được xóa buffer đang vẽ rồi mới thử cấp buffer mới. Nếu allocation thất bại, người dùng phải còn một hình hợp lệ để quan sát và một thông báo có thể hiểu.
+Ở mốc trước, mỗi lần kéo timeline, CPU phải tính rồi gửi lại vị trí. Trước khi chuyển phép tính cho GPU, ta cần biết hai đoạn chương trình đang hiểu cùng một ô nhớ hay không. Chỉ cần lệch độ dài một record, cánh tàu sẽ văng thành những đốm nằm ngoài màn hình.
 
 ## Hiểu ý tưởng trước khi viết code
 
-Ta dùng năm buffer, giữ ID bằng index:
+Một hạt không phải một đối tượng C++ chứa mọi thứ. Ta có các mảng song song: ID 7 đọc ô số 7 của mỗi mảng. `source`, `target`, `path` mỗi ô 16 byte; `current` cũng vậy nhưng có thêm một ô canh ở cuối. Hai ID đích của hai cách ghép nằm chung trong một `uvec2` 8 byte. Vậy bộ dữ liệu GPU chiếm $72N+16$ byte. Với 1.000.003 hạt là 72.000.232 byte, chưa tính bản đang vẽ trong lúc dựng bản mới, staging hay phần dành cho driver.
 
-| Buffer | Record | Nội dung |
-| --- | --- | --- |
-| source | vec4, 16 byte | Vị trí nguồn; w mang nhóm tam giác |
-| target | vec4, 16 byte | Vị trí đích |
-| current | vec4, 16 byte | Vị trí đang vẽ; w ghi ID để kiểm |
-| path | vec4, 16 byte | Offset và tỷ số mật độ nguồn |
-| mapping | uvec2, 8 byte | Target ID random và spatial |
-
-CURRENT có thêm một canary 16 byte sau N record thật. Tổng payload là `72N+16` byte, chưa phải peak RAM/VRAM. Khi đổi cấu hình, ACTIVE và candidate còn cùng tồn tại. Phía CPU cũng giữ bộ mẫu và mảng phục vụ counting sort.
+Ba thành phần đầu của `source` và `target` là tọa độ. Thành phần `.w` của chúng chứa màu của mặt và nhóm dùng để đo mật độ. `path.w` là tỷ lệ mật độ, còn `current.w` dành cho ID nguồn. Cùng tên `.w` nhưng bốn ô không có cùng ý nghĩa.
 
 <InteractiveLab demo="particle-morph-studio" mode="buffers" />
 
-Bảng của lab tính layout C++ tại N=1.000.003, trong khi phần Canvas chỉ vẽ số mẫu CPU đang ghi ở ACTIVE. Đừng dùng 16 byte của một vec4 C++ để đo object JavaScript.
+## Viết code từng bước
 
-## Bắt tay xây dựng
+### 1. Khóa kích thước một record ngay khi biên dịch
 
-### 1. Viết record và khóa layout
+Không suy từ số trường ra số byte mà driver sẽ đọc. Dùng bốn float, căn theo biên 16 byte và đặt static_assert ngay cạnh kiểu. Cả C++ lẫn GLSL phải bước đúng 16 byte mới đến ID kế tiếp.
 
-Trong `morph_math.hpp`:
+{/* snippet include/morph_math.hpp#record-layout */}
 
-```cpp title="include/morph_math.hpp — record std430 của một vec4"
+```cpp title="include/morph_math.hpp — Khóa kích thước một record ngay khi biên dịch"
 struct alignas(16) Vec4 {
     float x{};
     float y{};
@@ -45,13 +36,13 @@ struct alignas(16) Vec4 {
 static_assert(sizeof(Vec4) == 16 && alignof(Vec4) == 16);
 ```
 
-`Mapping` gồm hai uint32, có static assert 8 byte. Không nhét thêm một field rồi giữ nguyên phép tính byte cũ. Shader và C++ phải thống nhất stride, binding và kiểu của từng record.
+### 2. Hỏi driver xem một buffer được phép lớn tới đâu
 
-### 2. Kiểm capability trước khi lấy mẫu lớn
+Ước lượng tổng bộ nhớ là việc của ứng dụng. Kiểm kích thước từng SSBO, số binding và số nhóm compute lại là giới hạn của context đang chạy. Kiểm trước để có thông báo rõ ngay cả khi công thức hình học hoàn toàn đúng.
 
-`readCapabilities` kiểm OpenGL 4.3, block size, số storage binding, số SSBO ở compute/vertex shader, local size và group count. Sau đó `preflight` so yêu cầu cụ thể:
+{/* snippet include/morph_gpu.hpp#gpu-budget */}
 
-```cpp title="include/morph_gpu.hpp — từ N tới giới hạn của context"
+```cpp title="include/morph_gpu.hpp — Hỏi driver xem một buffer được phép lớn tới đâu"
 inline void preflight(const Capabilities &caps, std::uint32_t count, std::uint32_t active = 0) {
     const auto plan = planMemory(count, active);
     if (plan.currentBytes > static_cast<std::uint64_t>(caps.maxBlock) || (count + 255U) / 256U > static_cast<std::uint32_t>(caps.maxGroups))
@@ -59,49 +50,68 @@ inline void preflight(const Capabilities &caps, std::uint32_t count, std::uint32
 }
 ```
 
-`planMemory` đã kiểm miền N và hai ngân sách ứng dụng, mỗi phía 768 MiB. Dự phòng đó không phải truy vấn “VRAM còn trống”: hệ điều hành và ứng dụng khác vẫn có thể làm allocation thất bại.
+### 3. Kiểm kết quả cấp phát trước khi bỏ cảnh cũ
 
-### 3. Tải vào candidate, rồi mới công bố
+Một GPU có thể chấp nhận kích thước tối đa theo chuẩn nhưng vẫn hết bộ nhớ trong lần này. Hỏi lại kích thước đã cấp; nếu nó không khớp hoặc OpenGL báo lỗi thì bỏ candidate. Không tự hạ số hạt rồi giữ nguyên nhãn N.
 
-`GpuParticles` tạo năm buffer mới. Sau mỗi allocation, nó đọc lại kích thước thực:
+{/* snippet include/morph_gpu.hpp#allocation-proof */}
 
-```cpp title="include/morph_gpu.hpp — không chấp nhận buffer thiếu byte"
+```cpp title="include/morph_gpu.hpp — Kiểm kết quả cấp phát trước khi bỏ cảnh cũ"
 GLint64 actual{};
 gl_.GetBufferParameteri64v(GL_SHADER_STORAGE_BUFFER, GL_BUFFER_SIZE, &actual);
 if (gl_.GetError() != GL_NO_ERROR || actual != static_cast<GLint64>(bytes_[slot]))
     throw std::runtime_error("Candidate allocation failed; keep ACTIVE buffers");
 ```
 
-Các vector nguồn/đích/path/mapping được tải qua `uploadNext` theo chunk tối đa 4 MiB. CURRENT chỉ khởi tạo canary trước; ở mốc này `updateOnCpu` tính vị trí rồi ghi phần N record. Khi mọi buffer candidate đã đủ, `App` mới đổi con trỏ GPU và accept đúng Prepared của nó.
+### 4. Cho vertex shader đọc đúng dữ liệu của một ID
 
-Vertex shader không đọc lại VBO cũ:
+Ở checkpoint 6, CPU vẫn tính CURRENT. Khác biệt là vertex shader đọc SSBO theo gl_VertexID thay vì chờ các thuộc tính vị trí như trước. Nhờ vậy khi sang bài 7 ta chỉ thay người ghi buffer mà không phải sửa cả khâu vẽ.
 
-```glsl title="shaders/particles.vert — đọc CURRENT của cùng generation"
+{/* snippet shaders/particles.vert#vertex-buffers */}
+
+```glsl title="shaders/particles.vert — Cho vertex shader đọc đúng dữ liệu của một ID"
+layout(std430, binding = 0) readonly buffer Source { vec4 source[]; };
+layout(std430, binding = 1) readonly buffer Target { vec4 target[]; };
 layout(std430, binding = 2) readonly buffer Current { vec4 current[]; };
 layout(std430, binding = 3) readonly buffer Paths { vec4 paths[]; };
+layout(std430, binding = 4) readonly buffer Correspondence { uvec2 mapping[]; };
 ```
 
-Nó lấy `current[gl_VertexID]` và `paths[gl_VertexID].w`. Draw vẫn gọi đúng N điểm; không có một mesh nhân bản dùng để giả số lượng.
+### Áp dụng vào mã của bạn
 
-## Chạy thử và quan sát
+Làm từ dưới lên: giới hạn và cấp phát, bên đọc trong vertex shader, sau cùng mới chuyển nhánh draw sang SSBO. Hãy giữ lại bản CPU và các lớp màu để đối chiếu bằng mắt.
 
-Build `project_42_checkpoint_6`. Panel ghi rõ **CPU UPDATE / SSBO DRAW**. Ở mốc này N tối đa 65.536; đừng lấy nó làm bằng chứng một triệu hạt đã cập nhật trên GPU.
+<CourseWorkFile project="42" step={6} path="include/morph_app.hpp" />
 
-So `planMemory` với kích thước buffer khi chạy. Với N=1.000.003 ở final, mỗi source/target/path là 16.000.048 byte, mapping 8.000.024 byte, CURRENT 16.000.064 byte. Chênh 16 byte cuối có mục đích, không phải một ID đang vẽ thêm.
+<CourseWorkFile project="42" step={6} path="include/morph_gpu.hpp" />
 
-Thử sửa một yêu cầu STAGED, chưa Apply: ACTIVE và hình cũ không đổi. Với yêu cầu không hợp lệ, hình cũ vẫn còn; không tự hạ N để làm như yêu cầu đã được đáp ứng.
+<CourseWorkFile project="42" step={6} path="include/morph_panel.hpp" />
 
-## Thử tạo lỗi
+<CourseWorkFile project="42" step={6} path="include/morph_renderer.hpp" />
 
-Trong bản thực hành nhỏ, đổi một stride hoặc binding của shader. Trước khi chạy, chỉ ra buffer nào sẽ bị đọc sai. Sau đó thử giảm kích thước allocation mà không sửa số byte expected; kiểm đọc lại kích thước phải từ chối candidate. Không thử bằng cách xin hàng chục GB để ép cả máy vào tình trạng thiếu bộ nhớ.
+<CourseWorkFile project="42" step={6} path="include/morph_settings.hpp" />
 
-## Checklist hoàn thành
+<CourseWorkFile project="42" step={6} path="shaders/particles.vert" />
 
-- Chỉ chạy nhánh GPU khi context đáp ứng các capability thực sự dùng.
-- Byte của từng buffer và peak có ACTIVE/candidate được tính riêng.
-- Candidate thiếu byte hoặc upload lỗi không phá last-good.
-- Checkpoint 6 được mô tả đúng là CPU update, không nhận nhầm là compute.
+## Ghép các phần lại
 
-## Hướng mở rộng
+Đọc `planMemory` ngay cạnh `Settings`, rồi đối chiếu với năm binding ở phía shader. Sau khi thêm các tệp của mốc này, chạy cùng cấu hình hai lần: lần đầu để nhìn hình, lần sau nhìn số ACTIVE và số DRAW. Một hình đúng chưa chứng minh mọi ID đều có mặt.
 
-Nếu mapping chỉ cần một phương pháp thay vì A/B tức thời, có thể giảm bao nhiêu byte? Đổi lại, thao tác A/B sẽ phải trả chi phí nào? Tiếp theo: [đưa phép cập nhật thật sang compute shader](/projects/particle-morph-studio/07-compute-cap-nhat-tung-id).
+```powershell
+cmake --build build-work --config Release --target project_42_work --parallel 1
+.\build-work\Release\project_42_work.exe --source shell --target kestrel --count 8192 --t 0.5
+```
+
+## Thử làm sai để hiểu đúng
+
+Trên giấy, đổi kích thước CURRENT từ 16(N+1) thành 16N. Dự báo phép kiểm nào sẽ mất tác dụng. Không xóa chốt an toàn trong ứng dụng đang dùng: bản thân ô canh sẽ giúp ta bắt lỗi ở bài cuối.
+
+## Tự kiểm tra kết quả
+
+Giải thích được sự khác nhau giữa 72N+16 và bộ nhớ đỉnh khi hai bộ dữ liệu cùng tồn tại. Vỏ ốc, tàu và camera vẫn làm việc sau khi đổi cách vẽ; chưa gọi bước này là cập nhật bằng compute.
+
+## Bài tập mở rộng
+
+Tính payload cho N=257, sau đó tính số byte tăng thêm khi chuyển lên 258. Vì sao không cần cộng thêm 16 byte canary lần thứ hai?
+
+Bài tiếp theo: [Giao mỗi hạt cho một lượt chạy của compute shader](/projects/particle-morph-studio/07-compute-cap-nhat-tung-id).

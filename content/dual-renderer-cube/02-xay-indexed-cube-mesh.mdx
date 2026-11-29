@@ -24,13 +24,13 @@ Chọn cube, bật Normals rồi chuyển sang sphere. Tất cả đi qua cùng 
 
 ## Viết code từng bước
 
-### 1. Dùng nguyên loader và dataset đã biết
+### 1. Nạp tàu bằng parser đã viết ở Project 21
 
 Bốn file `include/obj21/{geometry,mesh,obj-parser,normalize}.hpp` giữ thuật toán Project 21. Namespace `obj21` tránh trùng tên kiểu float trong pipeline mới, không thay parser bằng thư viện ngoài.
 
-`assets/` chứa rocket 32 tam giác, sphere 2.976 tam giác, cube và giấy phép CC0. Asset dùng chung một lần cho toàn project, không chép riêng vào từng checkpoint.
+Mở `assets/low-poly-rocket.obj`: 63 vị trí và 102 tam giác tạo nên tàu Kestrel. Mũi tàu hướng theo −Z, hai cánh quét về sau, còn sống bụng chạm mặt phẳng y = 0. Tên tệp cũ được giữ để các lệnh đã viết vẫn chạy. Hai mẫu thử còn lại là quả cầu 2.976 tam giác và khối lập phương của Project 21.
 
-Parser vẫn xử lý index âm, slash token và face lồi phẳng. Nó không phải loader cho mọi OBJ: không đọc material/texture và không tự triangulate polygon lõm. Các giới hạn dung lượng, độ dài dòng, số vị trí, số góc face được giữ nguyên.
+Parser vẫn xử lý index âm, slash token và face lồi phẳng. Nó chỉ đọc hình học, không đọc texture hay chia đa giác lõm. Riêng tệp tàu có sáu dòng `# palette` ghi màu RGB. Hàm `ship::readFaceColors` nối mỗi mặt `f` với màu của dòng `usemtl` gần nhất; ta không cần viết một trình đọc MTL. Các giới hạn dung lượng, độ dài dòng, số vị trí, số góc face được giữ nguyên.
 
 ### 2. Chọn layout dùng chung
 
@@ -49,6 +49,7 @@ struct ViewerMesh {
     std::vector<MeshVertex> vertices{};
     std::vector<std::uint32_t> indices{};
     std::string name{};
+    std::vector<std::optional<ship::Color>> faceColors{};
 
     std::size_t triangleCount() const {
         return indices.size() / 3;
@@ -61,7 +62,7 @@ struct ViewerMesh {
 ### 3. Tạo normal rồi tìm vertex đã có
 
 ```cpp title="include/viewer-mesh.hpp — ViewerMesh prepareViewerMesh"
-inline ViewerMesh prepareViewerMesh(obj21::ObjMesh source, const std::string& name) {
+inline ViewerMesh prepareViewerMesh(obj21::ObjMesh source, const std::string& name, const std::vector<std::optional<ship::Color>>& sourceColors = {}) {
     if (source.triangles.size() > 400'000 || !obj21::normalizeMesh(source)) {
         throw std::invalid_argument("Invalid mesh bounds or triangle budget");
     }
@@ -79,6 +80,11 @@ inline ViewerMesh prepareViewerMesh(obj21::ObjMesh source, const std::string& na
         const auto normal = obj21::normalized(obj21::cross(b - a, c - a));
         if (!normal)
             continue;
+        if (!sourceColors.empty()) {
+            std::optional<ship::Color> color;
+            if (triangle.sourceFace < sourceColors.size()) color = sourceColors[triangle.sourceFace];
+            result.faceColors.push_back(color);
+        }
         for (std::size_t index : triangle.indices) {
             const auto point = source.positions[index];
             const std::array<float, 6> key{float(point.x), float(point.y), float(point.z), float(normal->x), float(normal->y), float(normal->z)};
@@ -123,7 +129,8 @@ inline std::optional<ViewerMesh> loadViewerMesh(const std::string& path, std::st
     try {
         const auto nativePath = std::filesystem::path(std::u8string(path.begin(), path.end()));
         const auto utf8Name = nativePath.stem().u8string();
-        auto result = prepareViewerMesh(std::move(loaded.mesh), std::string(utf8Name.begin(), utf8Name.end()));
+        std::ifstream materialRecords(nativePath);
+        auto result = prepareViewerMesh(std::move(loaded.mesh), std::string(utf8Name.begin(), utf8Name.end()), ship::readFaceColors(materialRecords));
         diagnostics.clear();
         return result;
     } catch (const std::exception& error) {
@@ -153,7 +160,7 @@ Checkpoint 02 báo sphere và 2.976 tam giác ra terminal. Cửa sổ vẫn ch�
 
 ## Tự kiểm tra kết quả
 
-- [ ] Rocket, sphere, cube dùng cùng parser và bước chuẩn bị.
+- [ ] Tàu, quả cầu và khối lập phương dùng cùng parser và bước chuẩn bị.
 - [ ] Sphere còn đủ 2.976 tam giác.
 - [ ] Index hợp lệ, normal hữu hạn và có độ dài gần 1.
 - [ ] Chuẩn hóa giữ tỉ lệ, không bóp model theo từng trục.

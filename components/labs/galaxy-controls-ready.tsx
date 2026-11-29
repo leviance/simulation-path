@@ -11,7 +11,7 @@ export default function GalaxyControlsReady({ children }: { children: ReactNode 
       disabled={!ready}
       data-galaxy-controls-ready={ready ? "true" : "false"}
       aria-label="Điều khiển thiên hà"
-      style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}
+      className="lab-ready-gate"
     >
       {children}
     </fieldset>

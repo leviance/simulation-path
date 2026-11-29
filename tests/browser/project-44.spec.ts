@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import project from "../../course/projects/p44/manifest";
+import { progressContentVersions } from "../../course/generated/progress/versions";
 
 const overview = "/projects/volume-sculptor";
 const modes = [
@@ -33,18 +34,25 @@ test("Project 44 replaces old URLs, resets only its retired progress and keeps d
 }, testInfo) => {
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
-  await page.addInitScript((key) => {
-    localStorage.setItem("simulation-path-theme", "dark");
-    if (!localStorage.getItem(key))
-      localStorage.setItem(
-        key,
-        JSON.stringify({
-          version: 2,
-          completedLessonIds: ["p43-l09", "p44-l01", "p44-l09", "p45-l02"],
-          projectContentVersions: { p43: 2 },
-        }),
-      );
-  }, progressKey);
+  await page.addInitScript(
+    ({ key, current43, current45 }) => {
+      localStorage.setItem("simulation-path-theme", "dark");
+      if (!localStorage.getItem(key))
+        localStorage.setItem(
+          key,
+          JSON.stringify({
+            version: 2,
+            completedLessonIds: ["p43-l09", "p44-l01", "p44-l09", "p45-l02"],
+            projectContentVersions: { p43: current43, p45: current45 },
+          }),
+        );
+    },
+    {
+      key: progressKey,
+      current43: progressContentVersions.p43,
+      current45: progressContentVersions.p45,
+    },
+  );
   await page.goto("/projects/neighbor-list-skin/01-ve-he-hat-va-vung-tuong-tac");
   expect(await page.evaluate(() => matchMedia("(prefers-reduced-motion: reduce)").matches)).toBe(
     true,

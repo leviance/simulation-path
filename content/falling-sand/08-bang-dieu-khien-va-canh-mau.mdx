@@ -1,65 +1,64 @@
 import { InteractiveLab } from "@/components/labs/interactive-lab";
+import { CourseWorkFile } from "@/components/voxel-work-file";
 
-# Hoàn thiện hộp cát để tự đặt câu hỏi và thử lại
+Dự kiến 85 phút: đọc 20 phút, viết 40 phút, chạy và kiểm 25 phút.
 
 ## Vấn đề cần giải quyết
 
-Một chương trình có luật đúng chưa hẳn dễ dùng. Ta cần thay cảnh, xóa, đặt lại, đổi seed và biết ô đang chọn chứa gì. Khi đang thử nghiệm, “xóa hộp hiện tại” và “khôi phục cảnh ban đầu” phải có nghĩa khác nhau, không chỉ là hai nút cùng tên chung chung.
-
-Khung nút và font ASCII trong `panel.hpp` được cung cấp để không biến project này thành một bài viết UI toolkit. Bạn sẽ nối các nút vào cùng những lệnh mà bàn phím gọi, giữ dữ liệu và thông báo khớp nhau.
+Ở bài trước, cứ muốn thử lại là phải tẩy một lỗ trên cửa. Lỗ hôm nay rộng hơn lỗ hôm qua thì làm sao biết kết quả thay đổi vì luật nước hay vì chính bàn tay ta vẽ? Bài này biến cửa xả thành một thao tác có thể lặp lại: **mở cùng một cửa, ở cùng một trạng thái xuất phát**.
 
 ## Hiểu ý tưởng trước khi viết code
 
-Có ba nhóm trạng thái cần phân biệt:
-
-- **Dữ liệu hiện tại:** mảng vật liệu và tick, có thể đã bị người dùng sửa.
-- **Cấu hình để reset:** preset, seed và order đang chọn.
-- **Cách nhìn:** màu phẳng/shaded, cursor, chế độ sạch; không đổi vật liệu.
-
-Clear tạo lưới Empty nhưng giữ cấu hình reset. Reset tái tạo đúng preset/seed/order, tick 0 và pause. Chỉ preset Hỗn hợp dùng seed để xếp vật liệu; các cảnh hình học còn lại cố định. Luật rơi vẫn dùng parity, không rút một số random mới mỗi tick.
+Cửa là các ô `Wall` trong một dải hẹp ở `x = 163…169` của mặt cắt. Mở cửa có nghĩa đổi phần đá thuộc cánh cửa thành `Empty`; không thêm nước, không xóa đá nền, không chạy tick nào. Nước bắt đầu đi hay chưa là chuyện của `stepGrid`. Vì thế có thể dừng ở đúng thời điểm **đã mở nhưng chưa chảy**.
 
 <InteractiveLab demo="falling-sand" mode="sand-8" />
 
-Chọn Hỗn hợp, áp dụng seed 46, tiến vài tick rồi Đặt lại. Cảnh phải trở về đúng input cũ. Sau đó đổi order, reset và chạy lại cùng số tick để so sánh công bằng.
+Chọn cảnh khe đá. Khi đang dừng, bấm **Mở cửa xả**: nhìn chỗ hở và đọc số ô nước trong bể dưới. Chỉ sau khi cho tiến thêm các tick, dòng nước mới đi qua các bậc. Đừng kết luận là chương trình hỏng chỉ vì ngay tick 1 bể vẫn còn khô.
 
 ## Viết code từng bước
 
-### 1. Dùng chung action cho nút và phím
+### 1. Mở đúng một cánh cửa
 
-`Action` và `applyAction` nằm trong `commands.hpp`, không phụ thuộc SDL. `keyInput` chuyển phím thành action; `hitPanel` chuyển vị trí click thành action. Cả hai gọi cùng `applyAction`, nên không có hai bản reset hoặc hai luật đổi tốc độ khác nhau.
+Tiếp từ `work/` bài 07. Trong `include/sluice.hpp`, `floorY` đánh dấu đá nền tại đúng cột đang xét. Giao của ba điều kiện “ở phía trên đá nền”, “thuộc dải cửa”, “hiện là `Wall`” mới là phần cần tẩy. Nếu người học đã tự đặt cát hoặc nước vào chỗ ấy, phải giữ lại.
 
-Trong `pollInput`, click chuột trái trên panel được đổi sang logical coordinates. Nếu `hitPanel` trả một action thật, áp dụng nó rồi `continue`: event ấy không được rơi tiếp vào nhánh paint scene.
+{/* snippet include/sluice.hpp#sluice-open-gate */}
 
-### 2. Tạo cảnh mới trước khi thay cảnh cũ
-
-`makeWorkshopScene` đã có các cảnh Bậc thềm, Đồng hồ cát, Phá đập, Hỗn hợp và Empty. Thêm `selectScene` trong `workshop.hpp`:
-
-```cpp title="include/workshop.hpp — đổi cảnh chỉ sau khi tạo candidate thành công"
-inline void selectScene(Grid& grid, Workshop& state, int preset, std::uint32_t seed) {
-    Grid candidate = makeWorkshopScene(preset, seed);
-    candidate.order = state.order;
-    grid = std::move(candidate);
-    state.preset = preset;
-    state.seed = seed;
-    state.pause();
-    state.singleStep = false;
-    state.dropped = 0;
-    state.stats = {};
-    state.updateMs = 0;
-    state.dirty = true;
-    state.message = "NEW SCENE: paused, tick zero";
+```cpp title="include/sluice.hpp — Nhấc cửa nhưng không cắt vào lòng suối"
+for (int x = 0; x < grid.width; ++x) {
+    const int mapX = x * 512 / grid.width;
+    if (mapX < 163 || mapX >= 170) {
+        continue;
+    }
+    const int floorY = cliffFloor(mapX);
+    for (int y = 0; y < grid.height; ++y) {
+        const int mapY = y * 320 / grid.height;
+        if (mapY < floorY && sluiceGateCell(mapX, mapY) && grid.at(x, y) == Cell::Wall) {
+            grid.set(x, y, Cell::Empty);
+            ++removed;
+        }
+    }
 }
 ```
 
-Nếu việc cấp phát candidate ném lỗi, các dòng đổi `grid`, `preset` và `seed` chưa chạy. Khay cũ không bị mất hoặc mang nhãn của một cảnh chưa tạo được. Đây là một phiên bản nhỏ, đồng bộ của nguyên tắc giữ last-good; không cần thêm hệ job GPU cho lưới CPU này.
+Trong `include/commands.hpp`, nhánh `Action::OpenGate` chỉ chạy ở `preset == 0` và khi `!state.gateOpen`. Sau lần đầu, đánh dấu cờ và yêu cầu vẽ lại. Cờ quan trọng hơn vẻ ngoài: nếu người học xây một bức tường mới chặn khe, bấm `G` lần nữa **không** được xóa công trình đó. Chuột bấm tay nắm và phím `G` đều đi qua nhánh lệnh này.
 
-### 3. Làm rõ Clear và Reset
+### 2. Phân biệt sửa cảnh, đổ thêm vật liệu và cho chạy
 
-`resetScene` tạo candidate từ preset đang chọn. Khi `clear=true`, nó dùng preset Empty để tạo dữ liệu nhưng **không đổi `state.preset`**. Sau khi thay, nó gọi pause, xóa accumulator/dropped, đặt stats về 0, kết thúc nét vẽ và đánh dấu dirty.
+Nhấn một lần thì đặt bút một lần; giữ bút tại chỗ khi đang chạy mới tạo vòi rót. Trong `src/main.cpp`, kiểm tra trạng thái giữ chuột ở **bên trong** vòng tick, ngay trước `stepGrid`. Không đếm mỗi khung hình trình bày như một lần đổ.
 
-Phần chọn candidate ở bản lớn là:
+{/* snippet src/main.cpp#sand-pour */}
 
-```cpp title="include/workshop.hpp — Clear không làm mất cấu hình để reset"
+```cpp title="src/main.cpp — Trong mỗi tick đang giữ bút, đặt thêm một dấu"
+if (state.drawing && state.previousValid) {
+    sand::stamp(grid, state, state.cursorX, state.cursorY, false);
+}
+```
+
+Nút xóa và nút đặt lại dùng chung đường dừng bút, dừng đồng hồ rồi mới dựng lại lưới. `K` cho lưới trống; `R` trả lại cảnh đã chọn, bao gồm cửa đóng nếu đang ở khe đá. Chúng không phải nút hoàn tác.
+
+{/* snippet include/workshop.hpp#sand-clear */}
+
+```cpp title="include/workshop.hpp — Phân biệt xóa hết với lấy lại cảnh mẫu"
 int preset = state.preset;
 if (clear) {
     preset = 4;
@@ -67,15 +66,13 @@ if (clear) {
 Grid candidate = makeWorkshopScene(preset, state.seed);
 ```
 
-Nhờ vậy K xóa toàn bộ hộp, R khôi phục cảnh. Panel ghi “RESET PRESET”, không gọi mảng hiện tại sau khi đã vẽ/tẩy là bản preset nguyên vẹn.
+### 3. Chỉ đổi một điều trong mỗi lần so sánh
 
-### 4. Nối preset, seed và order
+`P` chuyển qua khe đá, phễu, đập, hỗn hợp rồi đến lưới trống. `B` tăng seed và dựng lại; chỉ cảnh hỗn hợp dùng seed để xếp vật liệu. `O` đổi thứ tự quét và dừng lại, **không tự khôi phục** cảnh ban đầu. Bấm thêm `R` trước khi đối chiếu với lượt trước.
 
-Trong `applyAction`, Preset gọi `selectScene` với chỉ số kế tiếp; Seed gọi nó với `state.seed+1U`. Cộng uint32 có wrap được định nghĩa, còn ô nhập trên web phải từ chối số ngoài miền, không âm thầm ép một số quá lớn thành seed khác.
+{/* snippet include/commands.hpp#sand-order */}
 
-Order là một lựa chọn thuật toán. Khi đổi, ta dừng mô phỏng và thay field thực sự được `stepGrid` đọc:
-
-```cpp title="include/commands.hpp — đổi order không đổi dữ liệu hiện tại"
+```cpp title="include/commands.hpp — Cho lưới và bảng thao tác dùng cùng thứ tự quét"
 state.pause();
 const int next = (static_cast<int>(state.order) + 1) % 4;
 state.order = static_cast<ScanOrder>(next);
@@ -83,32 +80,42 @@ grid.order = state.order;
 state.message = "SCAN CHANGED: reset for a controlled comparison";
 ```
 
-Ở `rules.hpp`, order điều khiển chiều ngang và hướng hàng. Top-down là thí nghiệm khác bottom-up, không gọi đó là tối ưu tương đương. Đổi order giữa một lượt chạy được phép, nhưng muốn so kết quả phải reset về cùng input.
+Đây là trọn những file thay đổi trong `work/`. Mở cả `input.hpp`: bấm từng nút trên bảng và ấn phím tương ứng phải đi qua cùng một lệnh, chứ không có hai đoạn ghi lưới độc lập.
+
+<CourseWorkFile project="46" step={8} path="include/commands.hpp" />
+
+<CourseWorkFile project="46" step={8} path="include/grid.hpp" />
+
+<CourseWorkFile project="46" step={8} path="include/input.hpp" />
+
+<CourseWorkFile project="46" step={8} path="include/options.hpp" />
+
+<CourseWorkFile project="46" step={8} path="include/panel.hpp" />
+
+<CourseWorkFile project="46" step={8} path="include/rules.hpp" />
+
+<CourseWorkFile project="46" step={8} path="include/sluice.hpp" />
+
+<CourseWorkFile project="46" step={8} path="include/workshop.hpp" />
+
+<CourseWorkFile project="46" step={8} path="src/main.cpp" />
 
 ## Ghép các phần lại
 
-Build `project_46_checkpoint_8`. P đổi preset, B đổi seed, O đổi order; các nút gọi cùng action. R reset, K clear; F1 xem sạch, F2 đổi cách tô màu. Arrow/Shift+Arrow chọn ô, Enter tô tại cursor; chúng không cần chuột để dùng chức năng cơ bản.
+Nếu bạn mở thẳng bài này để thử cửa xả, [gói mã C++ của Project 46](/downloads/project-46-falling-sand.zip) có cả hai mốc để so: `checkpoints/07` đã dựng khe đá nhưng chưa có lệnh G; `checkpoints/08` có cửa mở được. Không cần chép các bản mẫu đè lên `work/` đang viết.
 
-Từ mốc này, giữ chuột để rót: trước mỗi tick, nếu nét còn hợp lệ, main tô lại brush tại cursor. Việc rót gắn với tick, không phải cứ vẽ một frame lại thêm vật liệu:
-
-```cpp title="src/main.cpp — giữ chuột bổ sung vật liệu trước tick"
-if (state.drawing && state.previousValid) {
-    sand::stamp(grid, state, state.cursorX, state.cursorY, false);
-}
-```
-
-Phần tính thời gian update đặt sau stamp để không gộp chi phí input vào số đo luật. Khi người dùng đang rót, số vật liệu có thể tăng; không lấy lượt này để kiểm bảo toàn của một hệ kín.
+Build `project_46_work`. Chạy ứng dụng không thêm tham số để thấy cảnh cửa xả; `F1` hiện bảng thao tác. Bấm `G`, quan sát trước khi bấm `Space`. Đợi nước xuống bể, dừng rồi dùng `2` vẽ một đoạn tường ngắn ngang dòng; xóa nó bằng chuột phải. Lần thử nào có dùng bút là diễn biến của **một cảnh đã sửa**, không còn là lượt đối chứng của cảnh gốc nữa.
 
 ## Thử làm sai để hiểu đúng
 
-1. Đổi label preset trước rồi mới tạo grid. Giả lập lỗi trong factory để thấy label và dữ liệu lệch nhau. Khôi phục candidate-first.
-2. Cho Clear sửa luôn `state.preset=4`. R sẽ không khôi phục cảnh trước nữa. Đây là hai hành vi sản phẩm khác nhau, không chỉ khác tên nút.
-3. Đổi seed trên cảnh Bậc thềm và mong nó sinh hình khác. Cảnh ấy không dùng seed; chỉ Hỗn hợp có dữ liệu khởi tạo phụ thuộc seed. UI phải nói rõ phạm vi này.
+Tạm bỏ điều kiện `!state.gateOpen`. Mở cửa, vẽ tường mới ở giữa khe, rồi mở cửa lần hai. Chương trình sai ăn mất tường bạn vừa vẽ. Khôi phục điều kiện này, chuyển sang cảnh phễu với `P` và thử lại `G`: ứng dụng đúng không được tự cắt thủng phễu.
 
 ## Tự kiểm tra kết quả
 
-Reset cùng preset/seed/order cho lại cùng mảng, tick 0 và pause. Clear xóa cả tường/cát/nước, còn R khôi phục. Đổi cách nhìn giữ checksum. Đổi order cập nhật đúng `grid.order`; nhãn không thay cho thuật toán. Input sai hoặc lỗi tạo cảnh không làm hỏng lưới cũ. Click vào panel không vẽ vật liệu phía sau nó.
+- Mở cửa khi pause: tick, lượng cát và lượng nước giữ nguyên. Lượng đá chỉ giảm ở cánh cửa, không giảm ở nền. Đá tiếp tục bất động khi mô hình chạy.
+- `R` trả cửa về trạng thái đóng, bãi cát và nước lại ở vị trí ban đầu; `K` để lại lưới trống. Giữ chuột rồi mất focus không được khiến bút tiếp tục rót.
+- Ở cùng một seed, order và số tick, hai lượt chạy không bấm bút phải khớp. Đổi seed ở khe đá không tạo ra “dòng ngẫu nhiên” mới.
 
 ## Bài tập mở rộng
 
-Tự tạo một preset có “cửa đập” để người khác chỉ cần tẩy một đoạn tường là thấy nước thoát ra. Ghi seed và order cần dùng. Sau đó sang [bài 9 — kiểm chứng bản hoàn chỉnh](/projects/falling-sand/09-kiem-chung-va-hoan-thien) để bàn giao source và đo những gì ứng dụng thực sự làm.
+Vẽ đê cách miệng bể vài chục ô rồi đoán phía nào sẽ giữ nước. Chụp hoặc ghi lại diễn biến, sau đó nhấn `R` để trở về cảnh ban đầu. Trong [bài 09](/projects/falling-sand/09-kiem-chung-va-hoan-thien), ta sẽ viết phép kiểm để lần sửa luật tới không phải ngồi trông dòng nước từ đầu.

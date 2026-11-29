@@ -1,4 +1,5 @@
 "use client";
+import { LabControls } from "@/components/labs/lab-controls";
 import {
   useCallback,
   useEffect,
@@ -224,7 +225,7 @@ export default function WaterWorkshop({
         </div>
         <span>{state?.count.toLocaleString("en-US") ?? "…"} hạt CPU</span>
       </header>
-      <div className="lab-controls">
+      <LabControls title="Cảnh và thời gian">
         <button
           type="button"
           disabled={!session || reduced || stage < 5}
@@ -290,8 +291,8 @@ export default function WaterWorkshop({
             ))}
           </select>
         </label>
-      </div>
-      <div className="lab-controls">
+      </LabControls>
+      <LabControls title="Góc nhìn và công cụ">
         <button
           type="button"
           aria-pressed={tool === "orbit"}
@@ -347,7 +348,7 @@ export default function WaterWorkshop({
         <button type="button" onClick={() => setCamera({ ...initialWaterCamera })}>
           Góc nhìn ban đầu
         </button>
-      </div>
+      </LabControls>
       <p id={ready ? help : undefined} className="lab-hint">
         Kéo theo công cụ đang chọn. Mũi tên điều khiển camera hoặc vị trí vật cản; Ctrl+mũi tên luôn
         xoay camera. Cuộn khi Canvas đang focus để zoom. Space chạy/dừng, N tiến một bước, R đặt lại
@@ -376,7 +377,7 @@ export default function WaterWorkshop({
         <span>Tick {state?.ticks ?? 0}</span>
         <span>Solver {session?.solveMs.toFixed(1) ?? "0.0"} ms/batch</span>
       </div>
-      <div className={styles.parameters}>
+      <LabControls title="Tham số của nước">
         <label>
           Sound speed c = {session?.parameters.soundSpeed ?? 18} m/s
           <input
@@ -403,7 +404,7 @@ export default function WaterWorkshop({
             onChange={(e) => session?.configure({ alpha: Number(e.target.value) })}
           />
         </label>
-      </div>
+      </LabControls>
       {rendererError && <p role="alert">{rendererError}</p>}
       {session?.error && <p role="alert">{session.error}. Đặt lại nước để tiếp tục.</p>}
       {reduced && (

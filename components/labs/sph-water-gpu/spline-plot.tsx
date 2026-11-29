@@ -1,4 +1,5 @@
 "use client";
+import { LabControls } from "@/components/labs/lab-controls";
 import { useEffect, useRef, useState } from "react";
 import { spline3 } from "@/lib/labs/sph-water-gpu/spline";
 import { setupCanvas, useCanvasSize } from "../lab-shared";
@@ -53,21 +54,23 @@ export function SplinePlot() {
   return (
     <section>
       <h4>Kernel tại một điểm và đóng góp của cả lớp cầu</h4>
-      <label>
-        Khoảng cách q = {q.toFixed(2)}
-        <input
-          aria-label="Khoảng cách kernel q"
-          type="range"
-          min={0}
-          max={2}
-          step={0.01}
-          value={q}
-          onChange={(e) => setQ(Number(e.target.value))}
-        />
-      </label>
-      <button type="button" onClick={() => setQ(0.8)}>
-        Đặt lại q
-      </button>
+      <LabControls title="Khảo sát kernel">
+        <label>
+          Khoảng cách q = {q.toFixed(2)}
+          <input
+            aria-label="Khoảng cách kernel q"
+            type="range"
+            min={0}
+            max={2}
+            step={0.01}
+            value={q}
+            onChange={(e) => setQ(Number(e.target.value))}
+          />
+        </label>
+        <button type="button" onClick={() => setQ(0.8)}>
+          Đặt lại q
+        </button>
+      </LabControls>
       <canvas
         ref={canvas}
         className="lab-canvas"
