@@ -31,24 +31,28 @@ void main() {
     float sigma = 2.0 * spacing;
     vec2 sum = vec2(0);
     float weights = 0.0;
+    float dryWeights = 0.0;
     for (int y = -1; y <= 1; ++y) {
         for (int x = -1; x <= 1; ++x) {
             ivec2 q = clamp(pixel + ivec2(x, y) * stepPixels, ivec2(0), size - 1);
             vec2 sampleValue = surfaceAt(q);
-            if (sampleValue.x == 0.0)
-                continue;
             float spatial = 1.0;
             if (x == 0)
                 spatial *= 2.0;
             if (y == 0)
                 spatial *= 2.0;
+            // Air has zero thickness, but zero is not a water depth to average.
+            if (sampleValue.x == 0.0) {
+                dryWeights += spatial;
+                continue;
+            }
             float difference = (sampleValue.x - centre.x) / sigma;
             float weight = spatial * exp(-.5 * difference * difference);
             sum += weight * sampleValue;
             weights += weight;
         }
     }
-    result = sum / weights;
+    result = vec2(sum.x / weights, sum.y / (weights + dryWeights));
     // [/snippet bilateral]
 #endif
 }

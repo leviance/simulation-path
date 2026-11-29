@@ -77,6 +77,10 @@ inline void verifyWaterSurface(Gl& gl, const std::filesystem::path& root) {
         const int empty = 2 * (4 + 40 * size);
         if (pixels[empty] != 0 || pixels[empty + 1] != 0 || std::abs(pixels[2 * (39 + 40 * size)] - 2) > 1e-5f || std::abs(pixels[2 * (40 + 40 * size)] - 4) > 1e-5f)
             throw std::runtime_error("Surface reconstruction bridged an empty pixel or a depth discontinuity");
+        // Air tapers the optical thickness of a shore without pulling its depth towards the eye.
+        const int shore = 2 * (8 + 40 * size);
+        if (std::abs(pixels[shore] - 2.0f) > 1e-5f || std::abs(pixels[shore + 1] - .1125f) > 1e-5f)
+            throw std::runtime_error("Dry neighbours must soften the shore, not move its depth");
     } catch (...) {
         gl.BindFramebuffer(GL_FRAMEBUFFER, 0);
         gl.BindVertexArray(0);
@@ -86,7 +90,7 @@ inline void verifyWaterSurface(Gl& gl, const std::filesystem::path& root) {
     gl.BindFramebuffer(GL_FRAMEBUFFER, 0);
     gl.BindVertexArray(0);
     gl.DeleteVertexArrays(1, &vao);
-    std::cout << "SURFACE FILTER PASS: RG packing, three 2D passes, flat depth, checker thickness, empty mask and sharp edge\n";
+    std::cout << "SURFACE FILTER PASS: RG packing, three 2D passes, flat depth, checker thickness, empty mask, tapered shore and sharp edge\n";
 }
 #endif
 } // namespace water51

@@ -45,7 +45,9 @@ dt=min(0,00075; 0,25h/(c+vmax+1); 0,25√(h/amax)). Extrema thuộc chính tick 
 
 Đây là WCSPH giảng dạy, không phải solver không nén được đã chứng minh hội tụ. Density/pressure trong báo cáo thuộc đầu tick cuối, còn position đã ở cuối tick. Quang học screen-space/bilateral là xấp xỉ hiển thị, không thay lực. Không có caustics chính xác, surface tension hoặc phản lực rigid body hai chiều.
 
-Mặt nước dùng cặp RG32F (depth, thickness), ba lượt joint bilateral 3 × 3 ở stride 1/2/4 và normal dựng lại từ depth. Hai trường được lọc cùng trọng số để giảm gồ theo từng hạt. Phản xạ lấy từ môi trường thủ tục có vùng sáng rộng; transmission dùng hệ số hấp thụ nhẹ cho bể nhỏ. Các hệ số màu là lựa chọn hiển thị, không phải số đo nước tinh khiết. Không thêm PCA, mesh isosurface, ray tracing nhiều lần hoặc hệ bọt nước riêng.
+Bài 8 giữ cách vẽ thô để dễ đối chiếu: mỗi hạt là một hình cầu có bán kính `1,15 × spacing`, vì vậy ở đầu sóng còn thấy từng cung tròn. Từ Bài 9, mỗi hạt góp nhiều vào độ dày quang học ở gần tâm và ít dần về rìa. Những hạt nằm cạnh nhau tạo thành một dải nước; tia chỉ sượt mép vẫn để lộ nền. Đây là bán kính và trọng số **để vẽ**, không phải bán kính tìm hàng xóm hay kernel tính mật độ của SPH.
+
+Ba lượt lọc 3 × 3 làm mịn cặp `(depth, thickness)` để tính ánh sáng. Riêng đường viền, `waveContour` xem chín tia lân cận đi qua nước hay không: một cụm hạt tạo thành một mép chung, thay vì mỗi hạt có một vòng riêng. Ta không vẽ lên pixel vốn khô, cũng không lấy độ sâu của nền hay của dải nước ở xa để tính độ nghiêng ngay tại mép. Cả hai bước đều làm trên ảnh; không cần dựng mesh 3D hay mô phỏng thêm bọt nước.
 
 ## Quy mô và tài nguyên
 
@@ -80,7 +82,8 @@ Benchmark hữu hạn: 30 warm-up tick, 8 compute sample một tick/sample rồi
 ## Checklist tương tác và hình ảnh
 
 - Dam có thể tích thật, đổ xuống và lan ra; nhìn từ trên, bên hông, phía sau vẫn đúng.
-- Water surface liền và đọc được chiều sâu; debug cho thấy cùng position thật. Không lấy một ảnh lattice đứng yên thay nghiệm thu cảnh động.
+- Dừng cảnh Dam đúng lúc nước tràn ra. Bấm M để so Water với Particles ở cùng góc máy: đầu sóng phải thành một dải, không nổi viền tròn quanh từng hạt. Nếu một giọt đã tách hẳn, khe giữa giọt và dòng vẫn thấy nền. Khi đổi chế độ, đồng hồ mô phỏng không được nhảy.
+- Trong cảnh Obstacle, đặt camera sao cho cầu che một phần dòng. Nước ở phía sau không được vẽ đè lên mặt cầu. Xoay sang bên để xem phần dòng chảy quanh nó.
 - Orbit không đổi physics; Move obstacle không đổi camera; capture/release hoạt động khi thả chuột ngoài cửa sổ.
 - Pause/Step/Reset, Apply N/preset, sliders, blur và benchmark/cancel không khóa input.
 - Allocated/alive/updated/drawn bằng N ở cảnh đã integration. Init có updated=0 là bình thường.

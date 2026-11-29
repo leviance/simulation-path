@@ -1,3 +1,5 @@
+import { waterFocalLength } from "./lens.ts";
+
 interface SurfaceBuffers {
   width: number;
   height: number;
@@ -12,7 +14,7 @@ interface SurfaceBuffers {
 export function reconstructWaterSurface(surface: SurfaceBuffers, spacing: number) {
   if (!Number.isFinite(spacing) || spacing <= 0) throw new RangeError("Positive spacing required");
   const { width, height } = surface;
-  const focal = height / (2 * Math.tan((25 * Math.PI) / 180));
+  const focal = waterFocalLength(height);
   const sigma = 2 * spacing;
   let sourceDepth = surface.depth;
   let sourceThickness = surface.thickness;
@@ -33,15 +35,19 @@ export function reconstructWaterSurface(surface: SurfaceBuffers, spacing: number
         let depth = 0;
         let thickness = 0;
         let weights = 0;
+        let dryWeights = 0;
         for (let oy = -1; oy <= 1; oy++) {
           for (let ox = -1; ox <= 1; ox++) {
             const xx = Math.max(0, Math.min(width - 1, x + ox * step));
             const yy = Math.max(0, Math.min(height - 1, y + oy * step));
             const sample = xx + yy * width;
-            if (sourceDepth[sample] === 0) continue;
             let spatial = 1;
             if (ox === 0) spatial *= 2;
             if (oy === 0) spatial *= 2;
+            if (sourceDepth[sample] === 0) {
+              dryWeights += spatial;
+              continue;
+            }
             const difference = (sourceDepth[sample] - centre) / sigma;
             const weight = spatial * Math.exp(-0.5 * difference * difference);
             depth += weight * sourceDepth[sample];
@@ -50,7 +56,8 @@ export function reconstructWaterSurface(surface: SurfaceBuffers, spacing: number
           }
         }
         targetDepth[index] = depth / weights;
-        targetThickness[index] = thickness / weights;
+        // Air has zero optical thickness; never use its sentinel as a depth.
+        targetThickness[index] = thickness / (weights + dryWeights);
       }
     }
     const previousDepth = sourceDepth;

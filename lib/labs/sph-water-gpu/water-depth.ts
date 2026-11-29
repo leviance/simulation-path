@@ -1,10 +1,17 @@
-import { waterCameraFrame, type WaterCamera } from "./lens.ts";
+import { waterCameraFrame, waterFocalLength, type WaterCamera } from "./lens.ts";
 import { tank, type FluidState } from "./state.ts";
 import { reconstructWaterSurface } from "./water-surface.ts";
 
 export class WaterDepth {
   readonly depth: Float32Array;
   readonly thickness: Float32Array;
+  readonly wetAmount: Float32Array;
+  contourSpacing = 0;
+  private readonly screenX: Float64Array;
+  private readonly screenY: Float64Array;
+  private readonly raySquared: Float64Array;
+  private readonly inverseSquared: Float64Array;
+  private readonly rayLength: Float32Array;
   readonly opaque: Float32Array;
   readonly entry: Float32Array;
   readonly exit: Float32Array;
@@ -31,6 +38,22 @@ export class WaterDepth {
     const pixels = width * height;
     this.depth = new Float32Array(pixels);
     this.thickness = new Float32Array(pixels);
+    this.wetAmount = new Float32Array(pixels);
+    // Orbit changes the direction in world space, not the length of a ray in camera space.
+    const focal = waterFocalLength(height);
+    this.screenX = Float64Array.from({ length: width }, (_, x) => (x + 0.5 - width / 2) / focal);
+    this.screenY = Float64Array.from({ length: height }, (_, y) => (height / 2 - y - 0.5) / focal);
+    this.raySquared = new Float64Array(pixels);
+    this.inverseSquared = new Float64Array(pixels);
+    this.rayLength = new Float32Array(pixels);
+    for (let y = 0; y < height; y++)
+      for (let x = 0; x < width; x++) {
+        const i = x + y * width;
+        const a = 1 + this.screenX[x] ** 2 + this.screenY[y] ** 2;
+        this.raySquared[i] = a;
+        this.inverseSquared[i] = 1 / a;
+        this.rayLength[i] = Math.sqrt(a);
+      }
     this.opaque = new Float32Array(pixels);
     this.entry = new Float32Array(pixels);
     this.exit = new Float32Array(pixels);
@@ -46,8 +69,8 @@ export class WaterDepth {
     for (let y = 0; y < h; y++)
       for (let x = 0; x < w; x++) {
         const index = x + y * w,
-          sx = (x + 0.5 - w / 2) / b.focal,
-          sy = (h / 2 - y - 0.5) / b.focal;
+          sx = this.screenX[x],
+          sy = this.screenY[y];
         const dx = b.forward[0] + sx * b.right[0] + sy * b.up[0],
           dy = b.forward[1] + sx * b.right[1] + sy * b.up[1],
           dz = b.forward[2] + sx * b.right[2] + sy * b.up[2];
@@ -138,11 +161,14 @@ export class WaterDepth {
         bg[4 * index + 3] = 255;
       }
   }
-  particles(state: FluidState, camera: WaterCamera) {
+  particles(state: FluidState, camera: WaterCamera, softSurface = true) {
     const { width: w, height: h, depth, thickness, opaque } = this;
-    const b = waterCameraFrame(camera, h),
-      radius = 1.15 * state.spacing;
-    const volumeWeight = state.spacing ** 3 / ((4 * Math.PI * radius ** 3) / 3);
+    const b = waterCameraFrame(camera, h);
+    const support = softSurface ? 1.65 : 1.15;
+    const radius = support * state.spacing;
+    const inverseRadiusSquared = 1 / (radius * radius);
+    const volumeWeight = (softSurface ? 7 : 3) / (4 * Math.PI * support ** 3);
+    this.contourSpacing = softSurface ? state.spacing : 0;
     depth.fill(0);
     thickness.fill(0);
     this.submitted = state.count;
@@ -164,20 +190,29 @@ export class WaterDepth {
       const c = cx * cx + cy * cy + cz * cz - radius * radius;
       for (let y = y0; y <= y1; y++)
         for (let x = x0; x <= x1; x++) {
-          const sx = (x + 0.5 - w / 2) / b.focal,
-            sy = (h / 2 - y - 0.5) / b.focal;
-          const a = 1 + sx * sx + sy * sy,
-            projection = sx * cx + sy * cy + cz,
+          const index = x + y * w;
+          const a = this.raySquared[index],
+            inverseA = this.inverseSquared[index],
+            projection = this.screenX[x] * cx + this.screenY[y] * cy + cz,
             disc = projection * projection - a * c;
           if (disc <= 0) continue;
-          const root = Math.sqrt(disc),
-            index = x + y * w;
-          const front = Math.max(0.02, (projection - root) / a, this.entry[index]);
-          const back = Math.min((projection + root) / a, this.exit[index], opaque[index]);
+          const root = Math.sqrt(disc);
+          const front = Math.max(0.02, (projection - root) * inverseA, this.entry[index]);
+          const back = Math.min((projection + root) * inverseA, this.exit[index], opaque[index]);
           if (back <= front) continue;
           if (depth[index] === 0 || front < depth[index]) depth[index] = front;
-          thickness[index] += (back - front) * Math.sqrt(a) * volumeWeight;
+          let path = (back - front) * this.rayLength[index] * volumeWeight;
+          if (softSurface) {
+            const radial = Math.min(1, disc * inverseA * inverseRadiusSquared);
+            path *= radial * radial;
+          }
+          thickness[index] += path;
         }
+    }
+    if (softSurface) {
+      const wetScale = 1 / (0.65 * state.spacing);
+      for (let i = 0; i < thickness.length; i++)
+        this.wetAmount[i] = Math.min(1, thickness[i] * wetScale);
     }
   }
   smooth(spacing: number) {

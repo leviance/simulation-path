@@ -7,6 +7,9 @@ export interface WaterCamera {
 }
 export const initialWaterCamera: WaterCamera = { yaw: 0.72, pitch: 0.48, distance: 1.95 };
 export const cameraTarget: Vec3 = [0.7, 0.22, 0.55];
+export function waterFocalLength(height: number) {
+  return height / (2 * Math.tan((25 * Math.PI) / 180));
+}
 export function limitWaterCamera(c: WaterCamera): WaterCamera {
   return {
     yaw: c.yaw,
@@ -27,7 +30,7 @@ export function waterCameraFrame(camera: WaterCamera, height: number) {
   const forward: Vec3 = [-sy * cp, -sp, -cy * cp],
     right: Vec3 = [cy, 0, -sy],
     up: Vec3 = [-sy * sp, cp, -cy * sp];
-  return { eye, forward, right, up, focal: height / (2 * Math.tan((25 * Math.PI) / 180)) };
+  return { eye, forward, right, up, focal: waterFocalLength(height) };
 }
 export function waterProject(point: Vec3, camera: WaterCamera, width: number, height: number) {
   const b = waterCameraFrame(camera, height),

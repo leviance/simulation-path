@@ -170,7 +170,8 @@ const data = {
       steps: [
         {
           title: "Vẽ một quad đủ che mặt cầu",
-          explanation: "Bán kính vẽ 1,15 spacing khác smoothingLength h.",
+          explanation:
+            "Bài 8 dùng bán kính vẽ bằng 1,15 lần khoảng cách hạt. Đổi bán kính này không làm thay đổi số hàng xóm của SPH.",
         },
         {
           title: "Ghi độ sâu mặt cầu thật",
@@ -179,14 +180,16 @@ const data = {
         },
         {
           title: "Cộng độ dày bằng blending",
-          explanation: "Không lấy số pixel phủ để thay độ dày world.",
+          explanation: "Cộng chiều dài phần tia nhìn nằm trong từng hạt, không đếm số pixel đã tô.",
         },
       ],
     },
     "p51-l09": {
       focus: "Biến ảnh độ sâu thành mặt nước có chiều sâu",
-      expected: "Camera/resize không đổi model time hoặc positions.",
+      expected:
+        "Tạm dừng cảnh vỡ đập: các hạt kề nhau tạo thành một dải nước, còn khe khô giữa hai dải tách rời vẫn thấy nền.",
       files: [
+        "shaders/water/sphere.frag",
         "shaders/water/filter.frag",
         "shaders/water/composite.frag",
         "shaders/water/lighting.glsl",
@@ -194,18 +197,24 @@ const data = {
       ],
       steps: [
         {
+          title: "Để hai hạt cùng góp vào mép sóng",
+          explanation:
+            "Tia xuyên tâm hạt đi qua nhiều nước; tia chỉ sượt rìa đóng góp rất ít. Cộng các phần ấy trước khi tính ánh sáng.",
+        },
+        {
           title: "Lọc depth nhưng giữ cạnh",
           explanation:
-            "Ba lượt stencil 3 × 3 ở stride 1/2/4 lọc cả depth và thickness; sigma = 2 spacing chỉ thuộc đường vẽ.",
+            "Không gán độ sâu cho nền. Ngay sát bờ, phần khô bên cạnh cho biết nước đang mỏng đi.",
         },
         {
           title: "Dựng normal từ vị trí world",
-          explanation: "cross(dx,dy) cho hướng pháp tuyến nhưng có thể quay lưng về camera.",
+          explanation:
+            "Lấy độ nghiêng từ phía có mặt nước, không lấy độ sâu 0 của nền làm một điểm 3D.",
         },
         {
           title: "Kết hợp độ dày và góc nhìn",
           explanation:
-            "Đây là screen-space approximation: không có ray tracing nhiều lần trong thể tích, không có caustics chính xác và không giải quang học vật lý đầy đủ.",
+            "Chín tia lân cận cho ta mép chung của dòng; độ dày dọc theo tia cho biết còn nhìn thấy nền đến đâu.",
         },
       ],
     },

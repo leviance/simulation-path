@@ -12,6 +12,33 @@ function smoothstep(low: number, high: number, value: number) {
   const t = Math.max(0, Math.min(1, (value - low) / (high - low)));
   return t * t * (3 - 2 * t);
 }
+
+function depthSlope(low: number, z: number, high: number, spacing: number) {
+  if (spacing > 0) {
+    if (Math.abs(low - z) > 2 * spacing) low = 0;
+    if (Math.abs(high - z) > 2 * spacing) high = 0;
+    if (low > 0 && high > 0) return (high - low) / 2;
+  }
+  if (high > 0 && (low === 0 || Math.abs(high - z) <= Math.abs(z - low))) return high - z;
+  if (low > 0) return z - low;
+  return 0;
+}
+
+// Same 1:2:1 weights as waveContour in the native shader; a dry pixel casts a zero vote.
+export function waveContour(surface: WaterDepth, x: number, y: number, step: number) {
+  const { width, height, wetAmount } = surface;
+  const left = Math.max(0, x - step);
+  const right = Math.min(width - 1, x + step);
+  const top = Math.max(0, y - step) * width;
+  const mid = y * width;
+  const bottom = Math.min(height - 1, y + step) * width;
+  const rowTop = wetAmount[top + left] + 2 * wetAmount[top + x] + wetAmount[top + right];
+  const rowMid = wetAmount[mid + left] + 2 * wetAmount[mid + x] + wetAmount[mid + right];
+  const rowBottom =
+    wetAmount[bottom + left] + 2 * wetAmount[bottom + x] + wetAmount[bottom + right];
+  return smoothstep(0.22, 0.58, (rowTop + 2 * rowMid + rowBottom) / 16);
+}
+
 // These screen-space optics affect display only, never SPH forces or density.
 export function shadeWater(surface: WaterDepth, camera: WaterCamera) {
   const { width: w, height: h, depth, thickness, rays, background: bg, rgba } = surface;
@@ -22,25 +49,16 @@ export function shadeWater(surface: WaterDepth, camera: WaterCamera) {
       const i = x + y * w,
         z = depth[i];
       if (z === 0) continue;
-      const il = i - 1,
-        ir = i + 1,
-        it = i - w,
-        ib = i + w;
-      let xa = il,
-        xb = ir,
-        ya = it,
-        yb = ib;
-      if (depth[il] === 0 || Math.abs(z - depth[ir]) < Math.abs(z - depth[il])) xa = i;
-      if (depth[ir] === 0 || Math.abs(z - depth[il]) < Math.abs(z - depth[ir])) xb = i;
-      if (depth[it] === 0 || Math.abs(z - depth[ib]) < Math.abs(z - depth[it])) ya = i;
-      if (depth[ib] === 0 || Math.abs(z - depth[it]) < Math.abs(z - depth[ib])) yb = i;
-      if (xa === xb || ya === yb) continue;
-      const dx0 = rays[3 * xb] * depth[xb] - rays[3 * xa] * depth[xa];
-      const dx1 = rays[3 * xb + 1] * depth[xb] - rays[3 * xa + 1] * depth[xa];
-      const dx2 = rays[3 * xb + 2] * depth[xb] - rays[3 * xa + 2] * depth[xa];
-      const dy0 = rays[3 * yb] * depth[yb] - rays[3 * ya] * depth[ya];
-      const dy1 = rays[3 * yb + 1] * depth[yb] - rays[3 * ya + 1] * depth[ya];
-      const dy2 = rays[3 * yb + 2] * depth[yb] - rays[3 * ya + 2] * depth[ya];
+      const spacing = surface.contourSpacing;
+      const dzX = depthSlope(depth[i - 1], z, depth[i + 1], spacing);
+      const dzY = depthSlope(depth[i + w], z, depth[i - w], spacing);
+      const texel = z / b.focal;
+      const dx0 = b.right[0] * texel + rays[3 * i] * dzX;
+      const dx1 = b.right[1] * texel + rays[3 * i + 1] * dzX;
+      const dx2 = b.right[2] * texel + rays[3 * i + 2] * dzX;
+      const dy0 = b.up[0] * texel + rays[3 * i] * dzY;
+      const dy1 = b.up[1] * texel + rays[3 * i + 1] * dzY;
+      const dy2 = b.up[2] * texel + rays[3 * i + 2] * dzY;
       let nx = dx1 * dy2 - dx2 * dy1,
         ny = dx2 * dy0 - dx0 * dy2,
         nz = dx0 * dy1 - dx1 * dy0;
@@ -83,7 +101,11 @@ export function shadeWater(surface: WaterDepth, camera: WaterCamera) {
         hz = vz + 0.38,
         hl = Math.hypot(hx, hy, hz);
       const specular = Math.max(0, (nx * hx + ny * hy + nz * hz) / hl) ** 128;
-      const coverage = 1 - Math.exp(-65 * thickness[i]);
+      let coverage = 1 - Math.exp(-65 * opticalDepth);
+      if (spacing > 0) {
+        const step = Math.max(1, Math.min(8, Math.round((0.65 * spacing * b.focal) / z)));
+        coverage *= waveContour(surface, x, y, step);
+      }
       for (let channel = 0; channel < 3; channel++) {
         const transmission = Math.exp(-absorption[channel] * opticalDepth);
         const skyColor =

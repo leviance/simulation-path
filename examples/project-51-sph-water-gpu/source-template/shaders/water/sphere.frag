@@ -18,6 +18,22 @@ void main() {
     float root = sqrt(discriminant);
     float front = (-b - root) / a;
     float back = (-b + root) / a;
+#if LAB_CHECKPOINT >= 9
+    if (pass < 2) {
+        // Clip the water segment itself, rather than throwing away a whole chord at a wall.
+        vec3 inverseRay = 1.0 / ray;
+        vec3 nearWall = -eye * inverseRay;
+        vec3 farWall = (vec3(1.65, .825, 1.10) - eye) * inverseRay;
+        vec3 entry = min(nearWall, farWall);
+        vec3 exitWall = max(nearWall, farWall);
+        front = max(front, max(.04, max(entry.x, max(entry.y, entry.z))));
+        back = min(back, min(exitWall.x, min(exitWall.y, exitWall.z)));
+        if (obstacle.w > 0.0)
+            back = min(back, sphereHit(ray, obstacle));
+        if (back <= front)
+            discard;
+    }
+#endif
     vec3 hit = eye + front * ray;
     if (front < .04 || any(lessThan(hit, vec3(-.015))) || any(greaterThan(hit, vec3(1.665, .84, 1.115))))
         discard;
@@ -34,7 +50,13 @@ void main() {
     if (pass == 1) {
         if (floorDepth > front)
             back = min(back, floorDepth);
-        result = vec4(max(0.0, back - front) * sqrt(a) * volumeRatio, 0, 0, 1);
+        float path = max(0.0, back - front) * sqrt(a) * volumeRatio;
+#if LAB_CHECKPOINT >= 9
+        // A ray through the rim contributes almost nothing. Overlapping centres still add up.
+        float radial = clamp(discriminant / (a * radius * radius), 0.0, 1.0);
+        path *= radial * radial;
+#endif
+        result = vec4(path, 0, 0, 1);
     }
     // [/snippet thickness]
     if (pass >= 2) {

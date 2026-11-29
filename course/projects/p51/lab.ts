@@ -37,11 +37,13 @@ const data = {
     },
     "sph3-8": {
       title: "Dựng độ sâu và độ dày từ các hạt nước",
-      description: "Vẽ một quad đủ che mặt cầu; cộng độ dày bằng blending.",
+      description:
+        "Tạm dừng đầu sóng rồi đổi giữa Hạt và Mặt nước. Ở bài này bạn vẫn còn thấy viền từng hạt.",
     },
     "sph3-9": {
       title: "Biến ảnh độ sâu thành mặt nước có chiều sâu",
-      description: "Lọc depth nhưng giữ cạnh; kết hợp độ dày và góc nhìn.",
+      description:
+        "Tìm một dải nước và một giọt nằm riêng. Giữ nguyên góc máy, so cùng một khung hình giữa Hạt và Mặt nước.",
     },
     "sph3-10": {
       title: "Kéo vật cản để tạo dòng chảy 3D",

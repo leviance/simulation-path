@@ -4,7 +4,7 @@ import { InteractiveLab } from "@/components/labs/interactive-lab";
 
 ## Vấn đề cần giải quyết
 
-Vẽ hàng trăm nghìn viên cầu vẫn có thể khiến nước trông như một thùng bi thủy tinh. Ta cần một biểu diễn bề mặt chung nhưng không được thay solver bằng một animation có sẵn. Đầu vào của renderer vẫn là position SPH thật; đầu ra trung gian là hai ảnh depth và thickness.
+Tạm dừng ở lúc khối nước vừa đổ xuống. Nhìn qua một pixel ở giữa dòng, camera có thể thấy hàng chục hạt nằm sau nhau. Hạt nào ở phía trước? Tia nhìn đi qua nhiều hay ít nước? Ta sẽ lưu hai câu trả lời vào hai ảnh: `depth` và `thickness`. Ở bài này mép dòng còn lộ từng cung tròn; hãy giữ bản chạy ấy để so với Bài 9.
 
 ## Hiểu ý tưởng trước khi viết code
 
@@ -39,7 +39,7 @@ void main() {
 }
 ```
 
-Bán kính vẽ 1,15 spacing khác smoothingLength h. Nó là tham số của biểu diễn bề mặt, không được đưa ngược vào density hoặc force. Vẽ toàn N instance, kể cả hạt bị depth test che.
+Ở checkpoint 08, bán kính hình cầu bằng `1,15 × spacing`, với `spacing` là khoảng cách ban đầu giữa hai hạt kề nhau. Đây chỉ là bán kính **để vẽ**. Bán kính dùng để tìm hàng xóm và tính lực đã được chọn từ Bài 2; ta không thay nó. GPU nhận đủ N hạt rồi mới xét hạt nào nằm sau hạt nào.
 
 ### 2. Ghi độ sâu mặt cầu thật
 
@@ -76,7 +76,8 @@ Pass thickness tắt depth test và cộng contribution bằng GL_ONE, GL_ONE. T
 if (pass == 1) {
     if (floorDepth > front)
         back = min(back, floorDepth);
-    result = vec4(max(0.0, back - front) * sqrt(a) * volumeRatio, 0, 0, 1);
+    float path = max(0.0, back - front) * sqrt(a) * volumeRatio;
+    result = vec4(path, 0, 0, 1);
 }
 ```
 
@@ -84,7 +85,7 @@ Không lấy số pixel phủ để thay độ dày world. volumeRatio là tỉ 
 
 ### 4. Tách các render target
 
-Host vẽ depth và thickness vào hai target R32F. Sau đó mới lọc depth và composite. Không vừa đọc vừa ghi cùng một texture trong một draw.
+C++ ghi depth và thickness vào hai texture R32F riêng, rồi ghép chúng thành một texture hai kênh cho bước tô màu. Checkpoint 08 chưa lọc. Nếu lối vẽ này vẫn cho bạn đếm được từng “viên bi” ở đầu sóng thì đó chính là nhược điểm Bài 9 sẽ giải quyết.
 
 {/* snippet include/render/water.hpp#surface-passes */}
 
@@ -107,7 +108,9 @@ void draw(Engine& engine, Camera camera, int outputWidth, int outputHeight, View
     gl_.ClearBufferfv(GL_COLOR, 0, zero);
     gl_.Clear(GL_DEPTH_BUFFER_BIT);
     setup(sphere_, camera, engine.meta());
-    sphere_.setFloat("radius", 1.15f * s.model.spacing);
+    constexpr double support = 1.15;
+    constexpr double volumeRatio = 3.0 / (4.0 * std::numbers::pi * support * support * support);
+    sphere_.setFloat("radius", static_cast<float>(support * s.model.spacing));
     sphere_.setInt("pass", 0);
     gl_.DrawArraysInstanced(GL_TRIANGLES, 0, 6, static_cast<GLsizei>(s.model.count));
     thickness_->bind();
@@ -117,8 +120,7 @@ void draw(Engine& engine, Camera camera, int outputWidth, int outputHeight, View
     gl_.BlendEquation(GL_FUNC_ADD);
     gl_.BlendFunc(GL_ONE, GL_ONE);
     sphere_.setInt("pass", 1);
-    constexpr double sphereVolume = 4.0 * std::numbers::pi / 3;
-    sphere_.setFloat("volumeRatio", static_cast<float>(1 / (sphereVolume * 1.15 * 1.15 * 1.15)));
+    sphere_.setFloat("volumeRatio", static_cast<float>(volumeRatio));
     gl_.DrawArraysInstanced(GL_TRIANGLES, 0, 6, static_cast<GLsizei>(s.model.count));
     gl_.Disable(GL_BLEND);
     filter_.use();

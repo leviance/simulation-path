@@ -45,7 +45,7 @@ export function renderWaterScene(
     if (!surface || surface.width !== w || surface.height !== h) surface = new WaterDepth(w, h);
     surface.scene(state, camera, dark);
     if (view === "water") {
-      surface.particles(state, camera);
+      surface.particles(state, camera, stage >= 9);
       if (stage >= 9) surface.smooth(state.spacing);
       shadeWater(surface, camera);
     } else surface.rgba.set(surface.background);

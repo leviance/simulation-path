@@ -71,7 +71,15 @@ class WaterRenderer {
         gl_.ClearBufferfv(GL_COLOR, 0, zero);
         gl_.Clear(GL_DEPTH_BUFFER_BIT);
         setup(sphere_, camera, engine.meta());
-        sphere_.setFloat("radius", 1.15f * s.model.spacing);
+#if LAB_CHECKPOINT >= 9
+        // Neighbours share this footprint only for drawing; the SPH support stays unchanged.
+        constexpr double support = 1.65;
+        constexpr double volumeRatio = 7.0 / (4.0 * std::numbers::pi * support * support * support);
+#else
+        constexpr double support = 1.15;
+        constexpr double volumeRatio = 3.0 / (4.0 * std::numbers::pi * support * support * support);
+#endif
+        sphere_.setFloat("radius", static_cast<float>(support * s.model.spacing));
         sphere_.setInt("pass", 0);
         gl_.DrawArraysInstanced(GL_TRIANGLES, 0, 6, static_cast<GLsizei>(s.model.count));
         thickness_->bind();
@@ -81,8 +89,7 @@ class WaterRenderer {
         gl_.BlendEquation(GL_FUNC_ADD);
         gl_.BlendFunc(GL_ONE, GL_ONE);
         sphere_.setInt("pass", 1);
-        constexpr double sphereVolume = 4.0 * std::numbers::pi / 3;
-        sphere_.setFloat("volumeRatio", static_cast<float>(1 / (sphereVolume * 1.15 * 1.15 * 1.15)));
+        sphere_.setFloat("volumeRatio", static_cast<float>(volumeRatio));
         gl_.DrawArraysInstanced(GL_TRIANGLES, 0, 6, static_cast<GLsizei>(s.model.count));
         gl_.Disable(GL_BLEND);
         filter_.use();
@@ -119,6 +126,11 @@ class WaterRenderer {
         camera.uniforms(composite_, outputWidth, outputHeight);
         smooth_->sample(0);
         composite_.setInt("surfaceMap", 0);
+#if LAB_CHECKPOINT >= 9
+        thickness_->sample(1);
+        composite_.setInt("localPath", 1);
+        composite_.setFloat("spacing", s.model.spacing);
+#endif
         composite_.setInt("fluidVisible", static_cast<int>(view == View::Water));
         gl_.DrawArrays(GL_TRIANGLES, 0, 3);
         if (view != View::Water) {
