@@ -57,7 +57,7 @@ export function SandControls({ session, summary, reducedMotion, invoke }: Props)
               >
                 <option value={Cell.Sand}>Cát</option>
                 <option value={Cell.Wall}>Tường</option>
-                {summary.stage >= 5 && <option value={Cell.Water}>Nước giả</option>}
+                {summary.stage >= 5 && <option value={Cell.Water}>Nước</option>}
                 <option value={Cell.Empty}>Tẩy</option>
               </select>
             </label>
@@ -143,17 +143,7 @@ export function SandControls({ session, summary, reducedMotion, invoke }: Props)
                 checked={summary.showMoved}
                 onChange={(event) => invoke(() => session.setMovedOverlay(event.target.checked))}
               />
-              Xem cờ moved
-            </label>
-          )}
-          {summary.stage >= 7 && (
-            <label>
-              <input
-                type="checkbox"
-                checked={summary.plain}
-                onChange={(event) => invoke(() => session.setPlain(event.target.checked))}
-              />
-              Màu phẳng
+              Đánh dấu ô vừa di chuyển
             </label>
           )}
           {summary.stage >= 7 && (

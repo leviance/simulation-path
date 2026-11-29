@@ -17,7 +17,7 @@ inline const char* presetName(int preset) {
     if (preset == 4) {
         return "EMPTY";
     }
-    return "SANDSTONE SLUICE";
+    return "SAND AND WATER TRAY";
 }
 
 // Seed chỉ dùng để tạo cảnh/màu. Luật di chuyển dùng parity, không gọi RNG mỗi tick.

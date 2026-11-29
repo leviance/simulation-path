@@ -96,8 +96,8 @@ test("open the real gate, replay to the recorded tick, then restore the closed r
   await expect(page.getByRole("table", { name: "Đếm vật liệu tại cửa xả" })).toBeVisible();
   await page.getByRole("button", { name: "Đặt lại", exact: true }).click();
   await expect(row(page, "Checksum vật liệu")).toHaveText(String(observations.initial.checksum));
-  // A click on the top cross-piece and the accessible button use the same edit as G.
-  const at = await point(canvas, 156, 55);
+  // The visible wall strip is the actual hit target. There is no separate control drawn above it.
+  const at = await point(canvas, 166, 95);
   await page.mouse.click(at.x, at.y);
   await expect(row(page, "Checksum vật liệu")).toHaveText(String(observations.opened.checksum));
   await page.getByRole("button", { name: "Đặt lại", exact: true }).click();
@@ -106,6 +106,14 @@ test("open the real gate, replay to the recorded tick, then restore the closed r
   await expect(row(page, "Số ô cát / nước")).toHaveText(
     observations.initial.sand + " / " + observations.initial.water,
   );
+  await canvas.press("n");
+  const afterOne = await row(page, "Checksum vật liệu").textContent();
+  const marks = page.getByRole("checkbox", { name: "Đánh dấu ô vừa di chuyển" });
+  await canvas.press("F2");
+  await expect(marks).toBeChecked();
+  await expect(row(page, "Tick")).toHaveText("1");
+  await marks.uncheck();
+  await expect(row(page, "Checksum vật liệu")).toHaveText(afterOne!);
 });
 
 test("all nine sand modes expose only the operations being taught and render the real grid", async ({
@@ -119,11 +127,15 @@ test("all nine sand modes expose only the operations being taught and render the
     await expect(row(page, "Lưới")).toHaveText(
       order < 7 ? "96 × 64 · 6144 ô" : "512 × 320 · 163840 ô",
     );
-    await expect(page.getByRole("combobox", { name: "Vật liệu", exact: true })).toHaveCount(order >= 2 ? 1 : 0);
+    await expect(page.getByRole("combobox", { name: "Vật liệu", exact: true })).toHaveCount(
+      order >= 2 ? 1 : 0,
+    );
     await expect(page.getByRole("combobox", { name: "Tốc độ mô phỏng", exact: true })).toHaveCount(
       order >= 6 ? 1 : 0,
     );
-    await expect(page.getByRole("combobox", { name: "Thứ tự quét", exact: true })).toHaveCount(order >= 8 ? 1 : 0);
+    await expect(page.getByRole("combobox", { name: "Thứ tự quét", exact: true })).toHaveCount(
+      order >= 8 ? 1 : 0,
+    );
     await expect(page.getByRole("button", { name: "Mở cửa xả", exact: true })).toHaveCount(
       order >= 8 ? 1 : 0,
     );

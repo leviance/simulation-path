@@ -17,7 +17,7 @@ struct Options {
     bool benchmark = false;
     bool openGate = false;
     bool inspect = false;
-    bool flat = false;
+    bool showMoved = false;
     int ticks = -1; // Nonnegative requests exact model time, independent of refresh rate.
     double seconds = 0;
     int preset = 0;
@@ -58,7 +58,9 @@ inline Options parseOptions(int argc, char** argv) {
         } else if (argument == "--inspect") {
             options.inspect = true;
         } else if (argument == "--flat") {
-            options.flat = true;
+            options.showMoved = false; // Giữ lệnh cũ: bốn màu vật liệu giờ đã là mặc định.
+        } else if (argument == "--show-moved") {
+            options.showMoved = true;
         } else if (argument == "--open-gate") {
             options.openGate = true;
         } else if (argument == "--ticks") {
@@ -99,12 +101,12 @@ inline Options parseOptions(int argc, char** argv) {
         throw std::invalid_argument("Exact tick playback cannot be mixed with a real-time run or benchmark");
     }
     if (options.openGate && (options.preset != 0 || options.benchmark)) {
-        throw std::invalid_argument("The gate belongs to the sandstone sluice viewer");
+        throw std::invalid_argument("The gate belongs to the stepped tray (preset 0)");
     }
     if (!options.help && !options.benchmark && (options.hidden || !options.capture.empty()) && options.seconds == 0 && options.ticks < 0) {
         throw std::invalid_argument("Hidden/capture runs require --seconds; no unbounded background run");
     }
-    if (options.benchmark && (options.hidden || options.run || options.clean || options.inspect || options.flat || options.seconds > 0 || !options.capture.empty())) {
+    if (options.benchmark && (options.hidden || options.run || options.clean || options.inspect || options.showMoved || options.seconds > 0 || !options.capture.empty())) {
         throw std::invalid_argument("CPU benchmark cannot be combined with viewer, capture, or run options");
     }
 #if LAB_CHECKPOINT < 6
@@ -113,7 +115,7 @@ inline Options parseOptions(int argc, char** argv) {
     }
 #endif
 #if LAB_CHECKPOINT < 7
-    if (options.clean || options.inspect || options.flat || options.preset != 0 || options.seed != 46) {
+    if (options.clean || options.inspect || options.showMoved || options.preset != 0 || options.seed != 46) {
         throw std::invalid_argument("Large preset/seed/clean viewer options are introduced in checkpoint 7");
     }
 #endif

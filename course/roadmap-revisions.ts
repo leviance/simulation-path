@@ -185,13 +185,13 @@ export const roadmapRevisions: Readonly<Record<string, ProjectRevision>> = {
     replacement: {
       slug: "falling-sand",
     },
-    summary: "Mở cửa xả trong khe đá, nhìn nước đổ xuống bể rồi tự đắp đê và thả cát. Cả cảnh chỉ dùng bốn trạng thái ô và những phép đổi chỗ giữa các ô lân cận.",
+    summary: "Mở cửa xả trong khay, nhìn nước xanh qua từng bậc rồi dùng bút chặn dòng hoặc thả cát. Từ bốn loại ô và vài luật đổi chỗ, bạn có một mô phỏng chơi được ngay.",
     outcome:
-      "Một hộp cát C++/SDL3 512×320 có hồ chứa, cửa xả và bể hạ lưu. Người chơi sửa địa hình, tiến từng nhịp và đo được bao nhiêu ô nước đã sang bể.",
-    question: "Sau khi mở cửa, nước đến bể bằng đường nào? Nếu tự đắp lại một đoạn đê, cát và nước có còn giữ nguyên số ô không?",
+      "Một khay C++/SDL3 512×320 có cửa ngăn nước bên trái và bể chứa cát bên phải. Bạn có thể thay đổi thành khay, tiến từng nhịp và đếm nước trong bể.",
+    question: "Khi nhấn N, ô nước sát cửa sẽ đi đâu? Nếu mở rồi chặn lại cửa ấy, trong khay có mất đi ô nước nào không?",
     interactions: [
-      "Vẽ/tẩy, chạy/dừng/từng tick và đổi speed.",
-      "Đổi preset/seed/order, xóa hoặc đặt lại; xem sạch hoặc đọc bộ đếm.",
+      "Vẽ hoặc tẩy tường, thả cát và nước. Cho chạy, dừng, tiến một nhịp hoặc đổi tốc độ.",
+      "Mở cửa, xem ô vừa đổi chỗ; đặt lại cùng cảnh và cùng thứ tự quét để so sánh.",
     ],
     concepts: [
       "Grid, material rules, moved mask và cập nhật tại chỗ có thứ tự.",

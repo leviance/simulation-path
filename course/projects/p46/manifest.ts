@@ -2,7 +2,7 @@ import type { PublishedProjectEditorial } from "../../types";
 
 const project = {
   summary:
-    "Mở cửa xả ở đầu khe đá rồi nhìn theo nước qua từng bậc xuống bể cát. Bạn tự viết cả ứng dụng C++/SDL3 tạo nên cảnh ấy: một lưới ô, vài luật đổi chỗ và một bút vẽ để sửa ngay lòng khe.",
+    "Một bên khay chứa nước, bên kia có một đống cát. Bạn tự viết các luật để cát rơi, nước lan ngang và cả hai đổi chỗ cho nhau. Sau đó mở cửa xả, hoặc dùng bút vẽ thêm tường để thử một lối chảy khác.",
   duration: "Khoảng 12 giờ qua 9 bài, chưa tính thời gian cài công cụ",
   prerequisites: [
     "Từ Project 01–02: bạn từng tạo cửa sổ SDL3 và chạy vòng lặp sự kiện. Bài đầu đã có khung chạy được để đọc lại.",
@@ -10,7 +10,7 @@ const project = {
     "Biết dùng vòng lặp, std::vector và enum class trong C++20. Không cần OpenGL, phương trình chất lưu hay mã nguồn Project 45.",
   ],
   objectives: [
-    "Dựng địa hình bằng chính ô đá biết chặn nước, không nhầm hình phông với vật liệu.",
+    "Dựng thành khay và cửa bằng các ô tường; biết phải sửa ô nào để nước đi qua.",
     "Vẽ và tẩy bằng chuột hoặc bàn phím, giữ chuột để rót cát hay nước. Khi đổi kích thước cửa sổ, bút vẫn trỏ đúng ô.",
     "Tự viết và lý giải một lần đổi chỗ: hạt nào đã đi, ô nào vừa trống, vì sao cát có thể chìm qua nước.",
     "Nhận ra hai nguồn thiên lệch khác nhau: thứ tự duyệt lưới và hướng thử khi cả hai đường chéo đều trống.",
@@ -20,15 +20,15 @@ const project = {
   challenge: {
     timebox: "Thử sức 90–120 phút trên lưới nhỏ trước khi xem hướng dẫn",
     mission:
-      "Tự xây một cửa xả qua khe đá bằng C++ và SDL3. Trước mặt bạn là hồ nước bị chặn bên trái, vài bậc đá ở giữa, bể có cát bên phải. Khi mở cửa lúc đang dừng, chỉ cánh cửa biến mất. Cho thời gian chạy, nước mới len qua khe rồi đến bể. Bạn có thể vẽ thêm một con đê để đổi đường nước ngay trong cảnh đó.",
+      "Dùng C++ và SDL3 làm một khay cát và nước có cửa xả. Đặt nước bên trái cửa và một đống cát trong ngăn thấp bên phải. Nhấn mở cửa khi đang dừng: nước phải đứng yên. Nhấn cho chạy: nước mới chảy qua các bậc. Dùng bút vẽ một bức tường ngang dòng rồi thử xóa vài ô trên tường xem điều gì xảy ra.",
     outcome:
-      "Một ứng dụng độc lập trên lưới 512×320 = 163.840 ô. Bạn có thể chạy cùng cảnh hai lần: giữ cửa đóng thì bể dưới vẫn khô, mở cửa thì thấy nước tới bể. Bật màu phẳng để phân biệt từng ô vật liệu với nét trang trí trên vách đá.",
+      "Một ứng dụng độc lập trên lưới 512×320 = 163.840 ô. Nhìn màu là biết ô nào trống, ô nào là tường, cát hay nước. Chạy hai lượt từ cùng chiếc khay: giữ cửa đóng thì bể dưới vẫn khô; mở cửa thì nước tới bể dù bạn không vẽ thêm giọt nào.",
     requirements: [
-      "Mỗi ô là Empty, Wall, Sand hoặc Water. Bắt đầu bằng một ít cát trên bệ; ở bản cuối có hồ, cửa chắn, lòng khe và bể hứng đều dựng từ dữ liệu lưới.",
+      "Mỗi ô là Empty, Wall, Sand hoặc Water. Bắt đầu bằng một ít cát trên bệ; sau đó dùng chính bốn loại ô này để dựng cả khay có cửa và bể hứng.",
       "Chuột trái vẽ, chuột phải tẩy, bán kính bút từ 0 đến 24 ô. Kéo nhanh vẫn liền nét; không nối nét qua ngoài lưới. Có cách chọn ô và chấm bút bằng phím.",
-      "Có chạy/dừng, tiến một tick, năm mức tốc độ, xóa và đặt lại. Chỉ cảnh khe đá mới có nút mở cửa, mỗi lần đặt lại chỉ mở được một lần. Không tạo nước mới khi mở.",
-      "Có năm cảnh: khe đá, phễu, vỡ đập, hỗn hợp có seed và lưới trống. Ghi lại seed và thứ tự quét để dựng lại cùng phép thử.",
-      "Vẽ cả 512×320 ô bằng một texture. Cho bật màu phẳng để xem vật liệu, bật bảng để đọc tick, số ô đã xét, số lần đổi chỗ và lượng nước thật trong bể.",
+      "Có chạy/dừng, tiến một tick, năm mức tốc độ, xóa và đặt lại. Cửa xả mở một lần; lần nhấn thứ hai không được xóa bức tường mới mà bạn vừa đắp.",
+      "Có năm cảnh: khay có cửa, phễu, vỡ đập, hỗn hợp có seed và lưới trống. Ghi lại seed và thứ tự quét để dựng lại cùng phép thử.",
+      "Vẽ cả 512×320 ô bằng một texture. Khi cần, bật dấu những ô vừa đổi chỗ hoặc đọc bảng số liệu để biết đã có bao nhiêu ô nước tới bể dưới.",
       "Gói mã tải xuống gồm starter, chín mốc chạy độc lập, final và tests; người học bắt đầu từ work/ và không cần ghép source từ project khác.",
     ],
     constraints: [
@@ -41,7 +41,7 @@ const project = {
     ],
     definitionOfDone: [
       "Một hạt cát rơi tối đa một hàng/tick. Hai hạt cùng cột vẫn dùng được hai vị trí kế tiếp nhau. Hạt nước bị cát đẩy lên không được đi thêm một lần nữa.",
-      "Dừng ở cảnh khe đá: mở cửa không tăng tick, lượng nước/cát không đổi. Bấm mở hai lần hoặc thử ở cảnh phễu không được xóa thêm tường.",
+      "Dừng ở cảnh khay có cửa: mở cửa không tăng tick, lượng nước/cát không đổi. Bấm mở hai lần hoặc thử ở cảnh phễu không được xóa thêm tường.",
       "Sau cùng số tick, bể ở lượt cửa đóng còn khô; ở lượt mở có ô Water thật trong bể. R để tái hiện cả hồ và cửa; sửa bờ, đổi cách xem và resize không làm lệch bút.",
       "Có ca nhỏ biết trước kết quả, đối chiếu theo ID và kiểm bảo toàn. Mixture 512×320, seed 46, order 0, sau 120 tick có checksum 524100528, mỗi tick xét 163.840 ô.",
       "Trong hai giây ở tốc độ 1, chuỗi 15/30/120 FPS đều cho 60 tick nếu không chạm giới hạn bù. Tạm dừng hoặc mất focus không làm vật liệu nhảy cóc khi chạy lại.",
@@ -115,9 +115,9 @@ const project = {
       id: "p46-l07",
       slug: "07-texture-va-luoi-lon",
       order: 7,
-      title: "Dựng hồ, khe đá và bể hứng trên 163.840 ô",
+      title: "Vẽ cả khay 163.840 ô bằng một texture",
       summary:
-        "Vẽ một mặt cắt bằng vật liệu thật rồi chuyển từng hàng thành RGBA; đổi sang màu phẳng để kiểm lại cảnh.",
+        "Xếp thành khay, cho nước và cát vào hai ngăn rồi ghi màu từng hàng vào texture. Dùng bút khoét một lỗ để thử chính cái khay vừa dựng.",
       estimatedMinutes: 90,
       demoId: "falling-sand",
     },
@@ -127,7 +127,7 @@ const project = {
       order: 8,
       title: "Nhấc cửa xả, cho nước đi rồi làm lại",
       summary:
-        "Nối bàn phím và tay nắm với cùng một lệnh, giữ được phần nền dưới cửa và lặp lại lần xả nước.",
+        "Nhấp vào cửa hay nhấn G đều phải mở cùng cánh cửa, không xóa đáy khay. Đặt lại để so hai lượt chạy.",
       estimatedMinutes: 85,
       demoId: "falling-sand",
     },

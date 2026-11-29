@@ -14,7 +14,7 @@ import {
   type Point,
 } from "./model.ts";
 import { makeScene } from "./presets.ts";
-import { isGantry, releaseSluice, waterInBasin } from "./sluice.ts";
+import { isGate, releaseSluice, waterInBasin } from "./sluice.ts";
 import { stepGrid, type StepStats } from "./rules.ts";
 import { planSteps, speeds } from "./timing.ts";
 import { validateSmallScene, type Validation } from "./validation.ts";
@@ -34,7 +34,6 @@ export class SandSession {
   speed = 1;
   fps = 60;
   paused = true;
-  plain = false;
   showMoved = false;
   clean = false;
   gateOpen = false;
@@ -69,8 +68,8 @@ export class SandSession {
       this.cursor = { x: 256, y: 64 };
       this.note =
         stage >= 8
-          ? "Cửa chắn đang giữ nước ở thượng nguồn. Mở cửa rồi cho chạy để thấy nước tràn qua khe đá."
-          : "Lưới đang dừng. Dùng bút tẩy mở một lối dưới cửa chắn, rồi tiến từng tick.";
+          ? "Nước đang ở ngăn trái. Mở cửa rồi nhấn N để xem nó đi ô đầu tiên."
+          : "Khay đang dừng. Tẩy một lỗ xuyên qua cửa rồi tiến từng nhịp.";
     }
   }
 
@@ -172,10 +171,6 @@ export class SandSession {
     this.radius = Math.max(0, Math.min(24, Math.floor(radius)));
   }
 
-  setPlain(enabled: boolean) {
-    this.plain = enabled;
-  }
-
   setMovedOverlay(enabled: boolean) {
     this.showMoved = enabled;
     if (enabled) this.clean = false;
@@ -224,7 +219,7 @@ export class SandSession {
       !this.gateOpen &&
       !erase &&
       cellAt(this.grid, point.x, point.y) === Cell.Wall &&
-      isGantry(
+      isGate(
         Math.trunc((point.x * 512) / this.grid.width),
         Math.trunc((point.y * 320) / this.grid.height),
       )
@@ -325,7 +320,6 @@ export class SandSession {
       cursor: { ...this.cursor },
       cell: cellAt(this.grid, this.cursor.x, this.cursor.y),
       moved: this.grid.moved[this.cursor.y * this.grid.width + this.cursor.x] === 1,
-      plain: this.plain,
       showMoved: this.showMoved,
       clean: this.clean,
       note: this.note,

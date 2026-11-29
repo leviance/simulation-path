@@ -5,35 +5,35 @@ Dự kiến 90 phút: đọc 20 phút, viết 45 phút, chạy và kiểm 25 ph�
 
 ## Vấn đề cần giải quyết
 
-Một viên đá vẽ ở phông nền không thể giữ nước. Muốn có một cửa xả thật, ta phải đặt từng ô đá và từng ô nước vào chính lưới đang chạy. Bây giờ lưới có 512×320 = 163.840 ô: sau khi dựng cảnh, ta cần cách vẽ cả mặt cắt mà không gửi từng ô thành từng lệnh vẽ riêng.
+Ta cần một chiếc khay giữ được nước ở bên trái và có chỗ hứng bên phải. Khi khay lớn tới 512×320 = 163.840 ô, không cần gọi SDL 163.840 lần để vẽ. Ta sẽ ghi màu các ô vào **một texture**, rồi vẽ texture đó.
 
 ## Hiểu ý tưởng trước khi viết code
 
-Hình dung bạn đang nhìn ngang vào một hồ chứa. Đọc một cột từ trên xuống: phần dưới đường đáy là đá, phía trên có thể là nước hoặc không khí. Phía trái có cửa chắn nước; bên phải là các bậc đá dẫn xuống bể cát. Thay đổi độ phân giải cửa sổ không được làm chiếc cửa hoặc mặt nước dời sang ô khác.
+Nhìn ngang vào khay: nước xanh nằm sau vách xám bên trái, còn cát vàng nằm ở ngăn thấp bên phải. Nền tối là chỗ trống. Muốn biết nước sẽ đi đâu, hãy nhìn ô ngay dưới nó trước: đó cũng là ô đầu tiên mà luật ở bài 05 kiểm tra.
 
 <InteractiveLab demo="falling-sand" mode="sand-7" />
 
-Hãy tìm một ô nước sát cửa, một ô đá dưới lòng khe và một ô nằm trên nền trời. Chỉ ô chứa `Wall` chặn được hạt. Nếu muốn thử dòng chảy ngay, dùng tẩy khoét **một đoạn xuyên qua** cửa rồi cho chạy. Bài này chưa thêm lệnh mở nguyên cửa.
+Tạm dừng, dùng tẩy khoét một lỗ xuyên dải tường kề mép nước, rồi tiến từng nhịp. Tìm ô nước đầu tiên lọt qua: trước đó tường đã chặn nó, còn bây giờ ô đích là `Empty`. Bài sau mới thêm phím mở cả cánh cửa.
 
 ## Viết code từng bước
 
-### 1. Dựng cảnh từ mặt cắt
+### 1. Xếp thành khay và cửa
 
-Từ `work/` của bài 06, mở `include/sluice.hpp`. Các cặp `(x, floorY)` trong `cliffProfile` là điểm gãy của đường đáy. Với mỗi cột, `cliffFloor` nội suy giữa hai điểm kề. Trong vòng lặp, đổi tọa độ ô ra hệ thiết kế 512×320, rồi xếp vật liệu theo thứ tự sau:
+Trong `work/include/sluice.hpp`, hàm `trayFloor(x)` trả về hàng đầu tiên của đáy khay ở cột `x`. Chẳng hạn, đáy ngăn nước nằm ở hàng 140; xuống bể bên phải thì đáy ở hàng 272. Ở mỗi cột, các ô từ đáy trở xuống đều là tường. Đặt thêm dải tường làm cửa, rồi mới đổ nước và cát vào phần còn trống.
 
 {/* snippet include/sluice.hpp#sluice-cross-section */}
 
-```cpp title="include/sluice.hpp — Đặt đá trước, rồi đổ nước và cát vào phần còn trống"
-if (mapY >= floorY || sluiceGateCell(mapX, mapY) || sluiceGantry(mapX, mapY)) {
+```cpp title="include/sluice.hpp — Đặt thành khay và cửa trước khi đổ nước, cát"
+if (mapY >= floorY || sluiceGateCell(mapX, mapY)) {
     grid.set(x, y, Cell::Wall);
 } else if (mapX < 163 && mapY >= 76) {
     grid.set(x, y, Cell::Water);
-} else if (mapX >= 300 && mapX < 471 && mapY >= duneY) {
+} else if (mapX >= 302 && mapY >= pileTop) {
     grid.set(x, y, Cell::Sand);
 }
 ```
 
-Tại `(164, 80)` có cửa nên phải là đá; ngay bên trái, `(162, 80)` là nước; còn `(164, 150)` là nền đá. Mặt nước ban đầu nằm ở `y = 76`. Những con số này mô tả **cảnh ban đầu**, không phải lịch trình để di chuyển nước.
+Chọn ba ô để kiểm: `(162, 80)` là nước, `(164, 80)` là cửa và `(164, 150)` đã nằm trong đáy khay. Những tọa độ này chỉ dùng để xếp khay ban đầu. Nước sẽ đi đâu là do luật đã viết ở bài 05.
 
 ### 2. Tạo một texture cho toàn bộ lưới
 
@@ -41,7 +41,7 @@ Trong `work/include/view.hpp`, tạo một `SDL_Texture` kích thước bằng l
 
 {/* snippet include/view.hpp#sand-texture */}
 
-```cpp title="include/view.hpp — Kết cấu dùng để chuyển các hàng pixel sang SDL"
+```cpp title="include/view.hpp — Tạo texture vừa đúng kích thước lưới"
 inline void createGridTexture(SdlResources& sdl, const Grid& grid) {
     sdl.texture = SDL_CreateTexture(sdl.renderer, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STREAMING, grid.width, grid.height);
     requireSdl(sdl.texture != nullptr, "create grid texture");
@@ -66,33 +66,39 @@ if (!pixels || pitch < 0 || static_cast<std::size_t>(pitch) < rowBytes) {
 }
 ```
 
-Sau khi hàm mã hóa đã chọn màu dựa trên ô vật liệu, kết thúc việc ghi trước khi gửi lệnh vẽ.
+Trong `work/include/pixels.hpp`, lấy màu của chính ô đang đọc. Nếu người dùng bật `F2`, tô hồng các vị trí có cờ `moved` thay vì đổi dữ liệu lưới:
+
+{/* snippet include/pixels.hpp#sand-pixel-palette */}
+
+```cpp title="include/pixels.hpp — Chọn màu từ vật liệu của ô đang đọc"
+const std::size_t cell = grid.index(x, y);
+Rgba color = colorFor(grid.cells[cell]);
+if (showMoved && grid.moved[cell] != 0) {
+    color = {240, 112, 142, 255};
+}
+```
+
+Màu hồng có thể xuất hiện cả ở ô vừa trống: nó đánh dấu **vị trí tham gia đổi chỗ**, không phải loại vật liệu thứ năm. Ghi xong bốn byte của ô rồi chuyển sang ô kế. Sang hàng mới thì dùng `pitch`.
 
 {/* snippet include/view.hpp#sand-pitch */}
 
 ```cpp title="include/view.hpp — Chừa đúng phần đệm của SDL ở cuối mỗi hàng"
 for (int y = 0; y < grid.height; ++y) {
     auto* row = static_cast<std::uint8_t*>(pixels) + static_cast<std::size_t>(y) * static_cast<std::size_t>(pitch);
-    writeRgbaRow(grid, y, row, plain);
+    writeRgbaRow(grid, y, row, showMoved);
 }
 SDL_UnlockTexture(texture);
 ```
 
 {/* snippet include/view.hpp#sand-submit */}
 
-```cpp title="include/view.hpp — Cùng một ảnh lưới cho cả hai cách xem"
+```cpp title="include/view.hpp — Đặt texture của lưới vào vùng vẽ"
 const Rect view = sceneRect(grid, showcase);
 const SDL_FRect rectangle{view.x, view.y, view.width, view.height};
 requireSdl(SDL_RenderTexture(renderer, texture, nullptr, &rectangle), "draw grid texture");
 ```
 
-Mở lần lượt các file thay đổi; toàn bộ mã dựng cảnh, bảng màu và thao tác giải phóng texture khi đóng cửa sổ đều có trong bản dưới đây:
-
-Để hiểu bức tranh được vẽ thế nào, thử đọc riêng `canyonSky` và `canyonPigment`. Hàm đầu vẽ núi xa lên phần trời trống; hàm sau tô màu dựa trên **vật liệu lưới đã chứa**. Thử đổi màu dãy núi xa rồi thả cát trước núi: hạt vẫn rơi xuyên qua hình nền. Muốn chặn hạt, bạn phải vẽ `Wall`, chứ không phải tô màu đá.
-
-<CourseWorkFile project="46" step={7} path="include/canyon_ink.hpp" />
-
-<CourseWorkFile project="46" step={7} path="include/grid.hpp" />
+Đối chiếu các file đã sửa dưới đây. `sluice.hpp` quyết định ô chứa gì; `pixels.hpp` chỉ quyết định bốn byte màu của ô ấy.
 
 <CourseWorkFile project="46" step={7} path="include/input.hpp" />
 
@@ -116,18 +122,18 @@ Mở lần lượt các file thay đổi; toàn bộ mã dựng cảnh, bảng m
 
 ## Ghép các phần lại
 
-Build `project_46_work`, chạy rồi bấm `F2` để đổi giữa cảnh có sắc độ và bốn màu vật liệu. Dừng thời gian trước khi đổi: đường mặt nước và từng bậc phải trùng nhau. `F1` chuyển chế độ xem; resize cửa sổ, vẽ một vạch lên mép hồ rồi kiểm tra nó có nằm đúng dưới con trỏ không. Mốc thực hành này dùng lưới lớn thật, không phải ảnh thu sẵn của cửa xả.
+Build `project_46_work`. Khi khay còn dừng, tẩy một lỗ xuyên cửa rồi nhấn `N`. Bật `F2` để đọc dấu `moved`: ô nào vừa tham gia đổi chỗ? Tắt dấu đi, lượng nước và vị trí các ô phải giữ nguyên. `F1` cho xem số liệu.
 
 ## Thử làm sai để hiểu đúng
 
-Nếu vẽ khe đá vào **màu** nhưng bỏ `Cell::Wall` khỏi những ô dưới đáy, điều gì xảy ra khi nước rơi? Dự đoán trước, thử với một nhúm nước, rồi bật `F2`: chế độ vật liệu sẽ chỉ đúng chỗ hở. Một lỗi độc lập là lấy `y * rowBytes` thay cho `y * pitch`: dù máy bạn tình cờ cho hai giá trị bằng nhau, cách tính này sai. Với hàng dài 12 byte và pitch 16, hàng thứ ba bắt đầu ở byte 32 chứ không phải 24.
+Giả sử lưới rộng 3 ô: một hàng có 12 byte màu, nhưng SDL cho `pitch = 16`. Nếu thay `y * pitch` bằng `y * rowBytes`, hàng thứ ba bắt đầu ở byte 24 thay vì 32. Tám byte đó bị lệch sang hàng trước. Đây là lỗi ghi ảnh; sửa luật rơi sẽ không giúp ích.
 
 ## Tự kiểm tra kết quả
 
-- Từ trạng thái dừng, bật/tắt `F1` và `F2`. Số ô cát, nước và đá không thay đổi; mỗi tick đi qua 163.840 ô.
-- Một lỗ tẩy xuyên cửa cho nước đi qua; tẩy *màu* không phải là cách mở đường cho nước. Tắt rồi mở lại ứng dụng, cửa nguyên vẹn ở cảnh mặc định.
+- Khi đang dừng, bật/tắt `F1` và `F2`. Số ô vật liệu không đổi. Tiến một tick: chương trình xét 163.840 ô.
+- Tẩy một lỗ xuyên cửa, xác nhận nước đi qua đó. Đổi kích thước cửa sổ: bút vẫn trỏ đúng ô và lỗ không tự dời chỗ.
 - Thời gian cập nhật luật, mã hóa/tải texture và gửi lệnh vẽ là ba phép đo khác nhau. Thời gian phía CPU quanh lệnh gửi vẽ **không phải GPU time** và không dùng để kết luận toàn khung hình chạy bao nhiêu FPS.
 
 ## Bài tập mở rộng
 
-Sửa đúng một điểm gãy ở khu vực bể dưới, giữ nguyên cửa và lượng nước ban đầu. Trước khi chạy, đánh dấu nơi nước có thể đọng. Sang [bài 08: mở cửa và lặp lại thí nghiệm](/projects/falling-sand/08-bang-dieu-khien-va-canh-mau), ta sẽ thay thao tác tẩy thủ công bằng một lần nhấn phím.
+Vẽ một bức tường nhỏ trên một bậc, đoán nước sẽ dừng ở đâu rồi cho chạy để kiểm. Sang [bài 08](/projects/falling-sand/08-bang-dieu-khien-va-canh-mau), ta sẽ thay việc tẩy cửa bằng một lần nhấn phím.

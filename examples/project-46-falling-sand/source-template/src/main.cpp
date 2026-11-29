@@ -45,7 +45,7 @@ int run(const sand::Options& options) {
 #if LAB_CHECKPOINT >= 8
     state.showcase = !options.inspect;
 #endif
-    state.plain = options.flat;
+    state.showMoved = options.showMoved;
 #if LAB_CHECKPOINT >= 6
     state.paused = !options.run;
 #endif
@@ -82,7 +82,7 @@ int run(const sand::Options& options) {
     std::cout << "Space: run/pause | =: speed 0.25 / 0.5 / 1 / 2 / 4\n";
 #endif
 #if LAB_CHECKPOINT >= 7
-    std::cout << "F1: clean view | F2: flat/shaded colors\n";
+    std::cout << "F1: show/hide tools | F2: mark cells moved in the last tick\n";
 #endif
 #if LAB_CHECKPOINT >= 8
     std::cout << "G / click handle: release water | P: preset | B: seed | O: scan order\n";
@@ -162,7 +162,7 @@ int run(const sand::Options& options) {
 #if LAB_CHECKPOINT >= 7
         if (state.dirty) {
             const std::uint64_t uploadStart = SDL_GetTicksNS();
-            sand::uploadGrid(sdl.texture, grid, state.plain);
+            sand::uploadGrid(sdl.texture, grid, state.showMoved);
             state.uploadMs = elapsedMs(uploadStart);
             state.dirty = false;
         }
@@ -176,7 +176,7 @@ int run(const sand::Options& options) {
             sand::drawPanel(sdl.renderer, grid, state);
             sand::drawCursor(sdl.renderer, grid, state);
         } else {
-            sand::drawShowcaseGuide(sdl.renderer, grid, state);
+            sand::drawShowcaseGuide(sdl.renderer, state);
         }
 #elif LAB_CHECKPOINT >= 1
         sand::drawGrid(sdl.renderer, grid);
@@ -249,7 +249,7 @@ int main(int argc, char** argv) {
         const sand::Options options = sand::parseOptions(argc, argv);
         if (options.help) {
             std::cout << "Falling Sand Workshop: --run --hidden --clean | --inspect --seconds 0.05..60 --capture frame.png\n"
-                << "--open-gate (preset 0) --flat --ticks 0..600 (exact model time; cannot combine with --run or --seconds)\n"
+                << "--open-gate (preset 0) --show-moved --ticks 0..600 (exact model time; cannot combine with --run or --seconds)\n"
                 << "--preset 0..4 --seed uint32 --order 0..3 --benchmark --steps 1..600 --repeats 1..15\n";
             return EXIT_SUCCESS;
         }

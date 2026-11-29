@@ -2,7 +2,7 @@ import { Cell, createGrid, setCell, type Grid, type Material } from "./model.ts"
 import { fillSluice } from "./sluice.ts";
 
 export const presetNames = [
-  "Cửa xả qua khe đá",
+  "Khay cát và nước",
   "Đồng hồ cát",
   "Phá đập",
   "Hỗn hợp",

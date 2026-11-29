@@ -3,9 +3,9 @@ import type { ProjectLabMeta } from "../../labs/types";
 const lab = {
   base: {
     label: "FALLING SAND WORKSHOP",
-    title: "Cửa xả qua khe đá",
+    title: "Khay cát và nước: mở cửa xả",
     description:
-      "Nhìn cùng một đoạn khe đá trước và sau khi mở cửa xả. Trên trang bài học bạn có thể tự vẽ một bức tường và thử từng luật; ảnh ở đây được ghi từ cửa sổ C++.",
+      "Ba ảnh ghi lại cùng chiếc khay trong chương trình C++. Hãy nhìn mảng nước xanh: lúc đầu nó bị giữ bên trái, sau đó những ô nước đầu tiên vượt bậc và tới bể chứa cát.",
   },
   modes: {
     "sand-1": {
@@ -40,7 +40,7 @@ const lab = {
     "sand-7": {
       title: "Cả lưới 163.840 ô",
       description:
-        "Bật rồi tắt chế độ chỉ xem vật liệu. Các vân đá biến mất nhưng bờ hồ không đổi: 512×320 ô vẫn nằm ở đúng chỗ cũ.",
+        "Tẩy một lỗ xuyên cửa rồi tiến một nhịp. Nước xanh có đi qua đúng chỗ bạn vừa tẩy không? Bật dấu ô vừa đổi chỗ để nhìn kỹ hơn.",
     },
     "sand-8": {
       title: "Mở cửa xả rồi thử đắp lại con đê",
@@ -59,28 +59,28 @@ const lab = {
     lessons: {},
     takes: {
       closed: {
-        title: "1. Nước còn ở thượng nguồn",
+        title: "Cửa đóng",
         source: "C++ / SDL3 · trước khi mở cửa",
         poster: "cua-dong.png",
-        alt: "Mặt cắt khe đá: cửa chắn giữ hồ nước ở bên trái; phía dưới là lòng bể và doi cát.",
+        alt: "Dải tường xám giữ nước xanh ở bên trái; đống cát vàng nằm trong ngăn thấp bên phải.",
         caption:
-          "Lần theo đáy hồ đến cửa chắn. Hãy đoán giọt nước đầu tiên sẽ phải vượt qua những bậc nào trước khi đến bể. Trong ứng dụng, nhấn G khi đang dừng để mở cửa; lúc đó nước vẫn chưa đi thêm một ô.",
+          "Tìm dải tường xám sát mép nước. Nếu mở cửa khi đang dừng, dải ấy sẽ biến mất. Nước chỉ bắt đầu đổi chỗ khi bạn cho mô phỏng tiến thêm một nhịp.",
       },
       stream: {
-        title: "2. Nước vượt các bậc đá",
+        title: "Nước qua cửa",
         source: "C++ / SDL3 · sau khi mở cửa",
         poster: "dong-chay.png",
-        alt: "Nước rời hồ qua khe đã mở và đi theo đáy kênh về phía hạ lưu.",
+        alt: "Dải tường đã mở. Nước xanh tràn qua bậc đầu tiên nhưng chưa tới bể chứa cát bên phải.",
         caption:
-          "Chỉ những ô tường thuộc cánh cửa mới được tháo. Các ô nước tự tìm đường theo luật xuống, chéo hoặc ngang; không có đường chuyển động nào được vẽ trước.",
+          "So mép nước với ảnh trước. Ngay sau cửa, nước gặp chỗ trống và đi qua. Bạn không phải vẽ dòng chảy: mỗi ô chỉ thử đi xuống, chéo hoặc ngang theo luật của nó.",
       },
       basin: {
-        title: "3. Nước đến bể hạ lưu",
+        title: "Nước đến bể dưới",
         source: "C++ / SDL3 · cùng cảnh, chạy thêm nhiều nhịp",
         poster: "be-lang.png",
-        alt: "Ở một nhịp muộn hơn, nước đã tụ bên dưới các bậc đá, cạnh vật liệu cát.",
+        alt: "Một phần nước xanh đã theo các bậc xuống ngăn thấp có đống cát vàng.",
         caption:
-          "So với ảnh đầu, nước nay đã có mặt trong bể dù không thêm ô nước nào. Hãy thử lại rồi tự vẽ một con đê giữa đường. Nước ở đây là các ô đổi chỗ, không phải nghiệm của phương trình chất lưu.",
+          "Bể dưới đã có nước dù không ai đổ thêm. Đặt lại khay, tự vẽ một đoạn tường trên đường đi rồi mở cửa lần nữa: nước có còn tới bể theo lối cũ không?",
       },
     },
   },

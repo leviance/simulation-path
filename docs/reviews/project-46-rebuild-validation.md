@@ -1,6 +1,6 @@
 # Project 46 — Hộp cát số: tích hợp và nghiệm thu
 
-**Hồ sơ lịch sử — revision 2 (cảnh bậc thềm).** Bản cửa xả trong khe đá là revision 3. Xem [kết quả và hướng dẫn kiểm riêng cho bản đó](project-46-cua-xa.md); xác nhận thủ công bên dưới không áp dụng cho bản mới.
+**Hồ sơ lịch sử — revision 2 (cảnh bậc thềm).** Với học phần hiện tại, xem [khay cát và nước có cửa xả — revision 3](project-46-cua-xa.md). Xác nhận thủ công bên dưới không áp dụng cho bản mới.
 
 Ngày 15/11/2026 (Asia/Bangkok). Nguồn chuẩn: Project 46 và các hợp đồng chung 0.4, 0.7, 0.9–0.10, 3.4–3.6 trong [Product Specification v4 complete](../specifications/cpp-sdl3-simulation-roadmap-agent-product-spec-v4-complete.md).
 

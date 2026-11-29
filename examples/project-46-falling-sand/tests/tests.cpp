@@ -244,11 +244,23 @@ void testPixelsAndLayout() {
     grid.set(2, 1, sand::Cell::Water);
     std::array<std::uint8_t, 32> memory;
     memory.fill(0xcd);
-    sand::writeRgbaRow(grid, 0, memory.data(), true);
-    sand::writeRgbaRow(grid, 1, memory.data() + 16, true);
+    sand::writeRgbaRow(grid, 0, memory.data());
+    sand::writeRgbaRow(grid, 1, memory.data() + 16);
     check(memory[4] == 229 && memory[5] == 192 && memory[6] == 123 && memory[7] == 255, "RGBA channel byte order");
     check(memory[24] == 65 && memory[25] == 157 && memory[26] == 220, "second row starts at pitch, not row bytes");
     check(memory[12] == 0xcd && memory[15] == 0xcd && memory[28] == 0xcd && memory[31] == 0xcd, "row padding canaries remain unchanged");
+    // Khác tọa độ nhưng cùng vật liệu thì màu phải giống nhau; bật F2 không sửa lưới.
+    grid.set(0, 0, sand::Cell::Wall);
+    grid.set(2, 0, sand::Cell::Sand);
+    grid.moved[grid.index(1, 0)] = 1;
+    const auto originalCells = grid.cells;
+    const auto originalMask = grid.moved;
+    sand::writeRgbaRow(grid, 0, memory.data());
+    check(std::equal(memory.begin() + 4, memory.begin() + 8, memory.begin() + 8), "sand has one default color at rest or after moving");
+    check(memory[0] == 80 && memory[1] == 96 && memory[2] == 116, "walls have their own flat color");
+    sand::writeRgbaRow(grid, 0, memory.data(), true);
+    check(memory[4] == 240 && memory[5] == 112 && memory[6] == 142 && memory[8] == 229, "the optional mask marks only the cell that moved");
+    check(grid.cells == originalCells && grid.moved == originalMask, "the renderer never edits materials or movement flags");
     int x = -1;
     int y = -1;
     const auto view = sand::sceneRect(grid);

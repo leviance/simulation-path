@@ -70,7 +70,7 @@ inline void createGridTexture(SdlResources& sdl, const Grid& grid) {
 }
 // [/snippet sand-texture]
 
-inline void uploadGrid(SDL_Texture* texture, const Grid& grid, bool plain) {
+inline void uploadGrid(SDL_Texture* texture, const Grid& grid, bool showMoved) {
     // [snippet sand-lock]
     void* pixels = nullptr;
     int pitch = 0;
@@ -84,7 +84,7 @@ inline void uploadGrid(SDL_Texture* texture, const Grid& grid, bool plain) {
     // [snippet sand-pitch]
     for (int y = 0; y < grid.height; ++y) {
         auto* row = static_cast<std::uint8_t*>(pixels) + static_cast<std::size_t>(y) * static_cast<std::size_t>(pitch);
-        writeRgbaRow(grid, y, row, plain);
+        writeRgbaRow(grid, y, row, showMoved);
     }
     SDL_UnlockTexture(texture);
     // [/snippet sand-pitch]

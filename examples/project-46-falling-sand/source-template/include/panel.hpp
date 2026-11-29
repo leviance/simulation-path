@@ -57,28 +57,18 @@ inline std::string decimal(double value) {
 }
 
 #if LAB_CHECKPOINT >= 7
-inline void drawShowcaseGuide(SDL_Renderer* renderer, const Grid& grid, const Workshop& state) {
-    // Keep the readout off the active channel. It is an overlay, never part of the grid.
-    const SDL_FRect namePlate{8, 8, 162, 16};
-    setColor(renderer, {40, 45, 57, 255});
-    requireSdl(SDL_RenderFillRect(renderer, &namePlate), "scene label");
-    const SDL_FRect accent{8, 8, 2, 16};
-    setColor(renderer, {242, 178, 105, 255});
-    requireSdl(SDL_RenderFillRect(renderer, &accent), "scene accent");
-    text(renderer, 15, 12, presetName(state.preset), {249, 223, 175, 255});
-    std::string hint = "SPACE RUN   F1 TOOLS";
-#if LAB_CHECKPOINT >= 8
+inline void drawShowcaseGuide(SDL_Renderer* renderer, const Workshop& state) {
+    // Một dòng phím tắt nằm ngoài vùng nước ban đầu. Không vẽ thêm vật thể vào khay.
+    std::string hint = "N STEP   SPACE RUN   F1 TOOLS";
     if (!state.paused) {
         hint = "SPACE PAUSE   F1 TOOLS";
     }
+#if LAB_CHECKPOINT >= 8
     if (state.preset == 0 && !state.gateOpen) {
         hint = "G OPEN GATE   " + hint;
     }
 #endif
-    const SDL_FRect footer{8, static_cast<float>(grid.height - 18), static_cast<float>(hint.size() * 8 + 12), 13};
-    setColor(renderer, {40, 43, 53, 255});
-    requireSdl(SDL_RenderFillRect(renderer, &footer), "controls strip");
-    text(renderer, footer.x + 6, footer.y + 3, hint, {224, 213, 191, 255});
+    text(renderer, 8, 8, hint);
 }
 
 inline void drawPanel(SDL_Renderer* renderer, const Grid& grid, const Workshop& state) {
@@ -136,7 +126,7 @@ inline void drawPanel(SDL_Renderer* renderer, const Grid& grid, const Workshop& 
     text(renderer, 24, 654, "RESET PRESET: " + std::string(presetName(state.preset)) + " | SEED " + std::to_string(state.seed));
     text(renderer, 24, 675, orderName(state.order));
     text(renderer, 24, 696, state.message, {104, 213, 182, 255});
-    text(renderer, 24, 729, "F1 clean | F2 flat/shaded | right mouse erase | arrows + Enter paint | V check | Esc quit");
+    text(renderer, 24, 729, "F1 clean | F2 mark moved cells | right mouse erase | arrows + Enter paint | V check | Esc quit");
     const std::string cursor = "CELL " + std::to_string(state.cursorX) + "," + std::to_string(state.cursorY);
     text(renderer, 470, 654, cursor + " INDEX " + std::to_string(grid.index(state.cursorX, state.cursorY)));
     text(renderer, 470, 675, "CONTENTS " + std::string(materialName(grid.at(state.cursorX, state.cursorY))));

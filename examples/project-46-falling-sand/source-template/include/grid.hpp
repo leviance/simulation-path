@@ -33,9 +33,6 @@ struct Grid {
     int width;
     int height;
     std::vector<Cell> cells;
-#if LAB_CHECKPOINT >= 7
-    bool canyonBackdrop = false; // Presentation only. The movement rules never read it.
-#endif
 #if LAB_CHECKPOINT >= 3
     std::vector<std::uint8_t> moved;
     std::uint32_t tick = 0;

@@ -6,11 +6,11 @@ Dự kiến 100 phút: đọc 20 phút, viết 40 phút, chạy và kiểm 40 ph
 
 ## Vấn đề cần giải quyết
 
-Bạn vừa mở cửa và đã thấy một dòng xanh chạy xuống khe. Có chắc đó là nước trước đây nằm trong hồ? Nếu một phép gán vô tình tạo thêm nước phía dưới, hình có thể còn đẹp hơn mà chương trình vẫn sai. Trước khi đóng gói, ta cần trả lời ba câu riêng: **mỗi ô có đi đúng luật, nước có thực sự đến bể và mỗi lần cập nhật lưới tốn bao lâu?**
+Sau khi mở cửa, bạn thấy những ô xanh đầu tiên trong bể. Chúng có thật sự đi từ ngăn bên trái sang không? Một phép gán sai cũng có thể tạo thêm nước ngay trong bể. Trước khi đóng gói, ta cần kiểm ba việc: **hạt có đi đúng luật, nước có tới bể mà không sinh thêm, và mỗi bước cập nhật lưới tốn bao lâu?**
 
 ## Hiểu ý tưởng trước khi viết code
 
-Chứng cứ nhỏ nhất là một hạt cát: biết chính xác nó ở đâu sau một tick. Chứng cứ cho cả cảnh cần hai lượt: cùng lưới, cùng thứ tự, cùng số tick, chỉ một bên mở cửa. Vùng đếm của bể là các ô có `x ≥ 302` và `y ≥ 224` trong hệ thiết kế 512×320. Đếm vật liệu trong đó, đừng lấy số pixel xanh trên màn hình: hai chế độ vẽ có thể tô màu khác nhau cho cùng một ô nước.
+Bắt đầu với một hạt cát: ta biết chính xác nó phải ở đâu sau một tick. Với cả khay, chạy hai lượt cùng số tick và cùng thứ tự quét; chỉ một lượt mở cửa. Đếm các ô `Water` có `x ≥ 302` và `y ≥ 224` trên lưới 512×320. Đừng đếm pixel xanh trên màn hình: phóng lớn cửa sổ sẽ làm mảng xanh to hơn dù chẳng thêm giọt nước nào.
 
 <InteractiveLab demo="falling-sand" mode="sand-9" />
 
@@ -24,14 +24,14 @@ Chứng cứ nhỏ nhất là một hạt cát: biết chính xác nó ở đâu
     {[
       ["Chưa động vào cửa", observations.initial],
       ["Vừa mở cửa", observations.opened],
-      ["Nước đang qua khe", observations.stream],
+      ["Nước đang qua bậc", observations.stream],
       ["Giữ cửa đóng", observations.sealed],
       ["Mở cửa cho nước chảy", observations.basin],
     ].map(([label, row]) => <tr key={label}><th scope="row">{label}</th><td>{row.tick}</td><td>{row.sand.toLocaleString("vi-VN")}</td><td>{row.water.toLocaleString("vi-VN")}</td><td>{row.basinWater.toLocaleString("vi-VN")}</td></tr>)}
   </tbody>
 </table>
 
-Hai hàng đầu có cùng số nước vì nhấn **G** chỉ lấy đi {observations.initial.walls - observations.opened.walls} ô tường của cửa, chưa cho vật liệu đi bước nào. Đọc hai hàng cuối theo cặp: sau cùng {observations.basin.tick} tick, nước chỉ tới bể ở lượt mở cửa. Số nước toàn cảnh không tăng: những ô xanh trong bể đã đi từ hồ xuống.
+Hai hàng đầu có cùng số nước vì nhấn **G** chỉ lấy đi {observations.initial.walls - observations.opened.walls} ô tường của cửa, chưa cho vật liệu đi bước nào. Đọc hai hàng cuối theo cặp: sau cùng {observations.basin.tick} tick, nước chỉ tới bể ở lượt mở cửa. Tổng số ô nước không tăng: những ô xanh trong bể đã đi từ ngăn bên trái sang.
 
 Ở cảnh mặc định, đặt lại rồi quan sát bể khi cửa đóng. Làm lượt thứ hai từ đầu, mở cửa và cho tiến **cùng số tick**. Khi nước mới qua cửa nhưng chưa xuống đủ sâu, bể vẫn đọc 0 dù ta thấy nước đang di chuyển. Đây là lý do một số đo cần đi kèm vị trí và thời điểm.
 
@@ -123,7 +123,7 @@ ctest --test-dir build-work -C Release -L learner --output-on-failure --timeout 
 .\build-work\Release\project_46_work.exe
 ```
 
-Để đối chiếu, [mã hoàn chỉnh của project](#ma-hoan-chinh-cua-project) nằm ngay cuối bài, cũng có trong `final/` của ZIP. `cmake --build build-work --config Release --target project_46_final --parallel 1` build riêng lời giải; không dùng kết quả của target ấy thay cho bài làm trong `work/include`. Lúc mở, ứng dụng tạm dừng. Nhấn `G` để mở cửa, `Space` để nước chảy, `F1` xem số liệu và `F2` xem riêng các loại ô.
+Để đối chiếu, [mã hoàn chỉnh của project](#ma-hoan-chinh-cua-project) nằm ngay cuối bài, cũng có trong `final/` của ZIP. `cmake --build build-work --config Release --target project_46_final --parallel 1` build riêng lời giải; không dùng kết quả của target ấy thay cho bài làm trong `work/include`. Ứng dụng bắt đầu ở trạng thái dừng. Nhấn `G` để mở cửa, `N` cho tiến một nhịp hoặc `Space` để nước chảy. `F1` mở bảng số, `F2` cho thấy các ô vừa đổi chỗ.
 
 ## Thử làm sai để hiểu đúng
 

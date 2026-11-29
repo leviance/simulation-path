@@ -151,9 +151,9 @@ const learning = {
       ],
     },
     "p46-l07": {
-      focus: "Xây hồ và bể bằng vật liệu rồi mới chọn cách tô mặt cắt.",
+      focus: "Xếp khay bằng các ô tường rồi vẽ cả lưới lên một texture.",
       expected:
-        "F2 cho thấy hình dạng hồ do các ô thật giữ; làm thủng bờ bằng tẩy thì nước mới lọt qua.",
+        "Nước đứng sau cửa. Khi tẩy một lỗ xuyên cửa và tiến từng nhịp, có thể theo dõi các ô nước đi qua chỗ vừa mở.",
       files: [
         "include/sluice.hpp",
         "include/presets.hpp",
@@ -163,9 +163,9 @@ const learning = {
       ],
       steps: [
         {
-          title: "Đặt đá, nước, cát",
+          title: "Đặt tường, nước và cát",
           explanation:
-            "Đọc đường đáy tại từng cột bằng cliffFloor. Ưu tiên đá trước, cắt nước ở cao độ mặt hồ rồi thêm bãi cát ở bể dưới.",
+            "Dựa vào cột x để chọn độ cao đáy của mỗi bậc. Đặt thành khay và cửa trước, rồi chỉ đổ nước hoặc cát vào những ô còn trống.",
         },
         {
           title: "Ghi trọn từng hàng texture",
@@ -173,9 +173,9 @@ const learning = {
             "Một pixel RGBA biểu diễn một ô. Dùng pitch từ SDL_LockTexture để tìm đầu hàng; không suy ra pitch từ chiều rộng.",
         },
         {
-          title: "Đổi cách xem, giữ nguyên mô hình",
+          title: "Nhìn một nhịp đổi chỗ",
           explanation:
-            "writeRgbaRow đọc dữ liệu lưới; mã hóa màu phẳng và màu có sắc độ cùng lấy đúng ô vật liệu. Thời gian gửi lệnh vẽ không phải thời gian GPU dựng xong hình.",
+            "Mỗi vật liệu có một màu. Sau một lần nhấn N, bật F2 để tìm những ô vừa đổi chỗ. Dấu này chỉ giúp đọc kết quả, không khiến hạt đi thêm.",
         },
       ],
     },
@@ -192,14 +192,14 @@ const learning = {
       ],
       steps: [
         {
-          title: "Bật một hành động, không bật hoạt cảnh",
+          title: "Mở cửa, chưa cho nước chảy",
           explanation:
-            "Bỏ riêng các ô Wall của dải cửa và còn ở trên nền đá. Không xóa tường người học dựng khi lệnh mở đã được dùng.",
+            "Đổi các ô Wall của cửa thành Empty. Giữ nguyên đáy khay và không xóa tường người học dựng sau khi cửa đã mở.",
         },
         {
           title: "Chung lệnh cho nút và phím",
           explanation:
-            "Tay nắm và G cùng gọi Action::OpenGate. N vẫn có nghĩa một tick; giữ bút khi chạy mới rót thêm vật liệu từng tick.",
+            "Nhấp thẳng vào cửa và nhấn G cùng gọi Action::OpenGate. N chỉ cho tiến một tick; giữ bút khi chạy mới rót thêm vật liệu từng tick.",
         },
         {
           title: "Muốn so hai lượt, đặt lại",

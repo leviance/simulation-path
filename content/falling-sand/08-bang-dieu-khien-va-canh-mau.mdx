@@ -9,30 +9,29 @@ Dự kiến 85 phút: đọc 20 phút, viết 40 phút, chạy và kiểm 25 ph�
 
 ## Hiểu ý tưởng trước khi viết code
 
-Cửa là các ô `Wall` trong một dải hẹp ở `x = 163…169` của mặt cắt. Mở cửa có nghĩa đổi phần đá thuộc cánh cửa thành `Empty`; không thêm nước, không xóa đá nền, không chạy tick nào. Nước bắt đầu đi hay chưa là chuyện của `stepGrid`. Vì thế có thể dừng ở đúng thời điểm **đã mở nhưng chưa chảy**.
+Cửa là dải tường thẳng đứng ở `x = 163…169`, nằm ngay trên đáy ngăn nước. Mở cửa nghĩa là đổi các ô `Wall` của riêng dải này thành `Empty`. Không thêm nước, không xóa đáy khay và chưa gọi `stepGrid`. Nhờ vậy ta có thể dừng ở đúng lúc **cửa đã mở nhưng nước chưa chảy**.
 
 <InteractiveLab demo="falling-sand" mode="sand-8" />
 
-Chọn cảnh khe đá. Khi đang dừng, bấm **Mở cửa xả**: nhìn chỗ hở và đọc số ô nước trong bể dưới. Chỉ sau khi cho tiến thêm các tick, dòng nước mới đi qua các bậc. Đừng kết luận là chương trình hỏng chỉ vì ngay tick 1 bể vẫn còn khô.
+Chọn khay có cửa xả. Nhấp thẳng vào dải tường chắn nước hoặc bấm **Mở cửa xả**. Kiểm tra chỗ hở, rồi mới tiến một nhịp: có nước bắt đầu đi nhưng bể dưới vẫn có thể khô. Hai việc “qua cửa” và “tới bể” không xảy ra cùng lúc.
 
 ## Viết code từng bước
 
 ### 1. Mở đúng một cánh cửa
 
-Tiếp từ `work/` bài 07. Trong `include/sluice.hpp`, `floorY` đánh dấu đá nền tại đúng cột đang xét. Giao của ba điều kiện “ở phía trên đá nền”, “thuộc dải cửa”, “hiện là `Wall`” mới là phần cần tẩy. Nếu người học đã tự đặt cát hoặc nước vào chỗ ấy, phải giữ lại.
+Tiếp từ `work/` của bài 07. Trong `include/sluice.hpp`, dùng cùng hàm `sluiceGateCell` đã dùng để đặt cửa. Ở những tọa độ ấy chỉ xóa ô còn là `Wall`. Nếu bạn đã tẩy một lỗ rồi đặt vào đó một hạt cát, mở cửa không được xóa luôn hạt cát.
 
 {/* snippet include/sluice.hpp#sluice-open-gate */}
 
-```cpp title="include/sluice.hpp — Nhấc cửa nhưng không cắt vào lòng suối"
+```cpp title="include/sluice.hpp — Mở đúng dải cửa, giữ nguyên đáy khay"
 for (int x = 0; x < grid.width; ++x) {
     const int mapX = x * 512 / grid.width;
     if (mapX < 163 || mapX >= 170) {
         continue;
     }
-    const int floorY = cliffFloor(mapX);
     for (int y = 0; y < grid.height; ++y) {
         const int mapY = y * 320 / grid.height;
-        if (mapY < floorY && sluiceGateCell(mapX, mapY) && grid.at(x, y) == Cell::Wall) {
+        if (sluiceGateCell(mapX, mapY) && grid.at(x, y) == Cell::Wall) {
             grid.set(x, y, Cell::Empty);
             ++removed;
         }
@@ -40,7 +39,7 @@ for (int x = 0; x < grid.width; ++x) {
 }
 ```
 
-Trong `include/commands.hpp`, nhánh `Action::OpenGate` chỉ chạy ở `preset == 0` và khi `!state.gateOpen`. Sau lần đầu, đánh dấu cờ và yêu cầu vẽ lại. Cờ quan trọng hơn vẻ ngoài: nếu người học xây một bức tường mới chặn khe, bấm `G` lần nữa **không** được xóa công trình đó. Chuột bấm tay nắm và phím `G` đều đi qua nhánh lệnh này.
+Trong `include/commands.hpp`, chỉ thực hiện `Action::OpenGate` ở `preset == 0` và khi `!state.gateOpen`. Nhấp vào cửa hay nhấn `G` đều đi qua đây. Sau lần đầu, ghi nhớ cửa đã mở: nếu bạn vừa xây một bức tường mới ngang chỗ hở, nhấn `G` lần nữa **không** được xóa nó.
 
 ### 2. Phân biệt sửa cảnh, đổ thêm vật liệu và cho chạy
 
@@ -54,7 +53,7 @@ if (state.drawing && state.previousValid) {
 }
 ```
 
-Nút xóa và nút đặt lại dùng chung đường dừng bút, dừng đồng hồ rồi mới dựng lại lưới. `K` cho lưới trống; `R` trả lại cảnh đã chọn, bao gồm cửa đóng nếu đang ở khe đá. Chúng không phải nút hoàn tác.
+Nút xóa và nút đặt lại đều dừng bút, dừng đồng hồ rồi mới thay lưới. `K` cho lưới trống; `R` trả lại cảnh đang chọn. Ở khay có cửa, điều đó nghĩa là cửa đóng và nước vẫn ở bên trái. Đây không phải nút hoàn tác nét vẽ gần nhất.
 
 {/* snippet include/workshop.hpp#sand-clear */}
 
@@ -68,7 +67,7 @@ Grid candidate = makeWorkshopScene(preset, state.seed);
 
 ### 3. Chỉ đổi một điều trong mỗi lần so sánh
 
-`P` chuyển qua khe đá, phễu, đập, hỗn hợp rồi đến lưới trống. `B` tăng seed và dựng lại; chỉ cảnh hỗn hợp dùng seed để xếp vật liệu. `O` đổi thứ tự quét và dừng lại, **không tự khôi phục** cảnh ban đầu. Bấm thêm `R` trước khi đối chiếu với lượt trước.
+`P` chuyển lần lượt qua khay có cửa, phễu, vỡ đập, hỗn hợp và lưới trống. `B` tăng seed và dựng lại; chỉ cảnh hỗn hợp dùng seed để xếp vật liệu. `O` đổi thứ tự quét và dừng lại, **không tự khôi phục** cảnh ban đầu. Bấm thêm `R` trước khi đối chiếu với lượt trước.
 
 {/* snippet include/commands.hpp#sand-order */}
 
@@ -102,7 +101,7 @@ state.message = "SCAN CHANGED: reset for a controlled comparison";
 
 ## Ghép các phần lại
 
-Nếu bạn mở thẳng bài này để thử cửa xả, [gói mã C++ của Project 46](/downloads/project-46-falling-sand.zip) có cả hai mốc để so: `checkpoints/07` đã dựng khe đá nhưng chưa có lệnh G; `checkpoints/08` có cửa mở được. Không cần chép các bản mẫu đè lên `work/` đang viết.
+Nếu bạn mở thẳng bài này để thử cửa xả, [gói mã C++ của Project 46](/downloads/project-46-falling-sand.zip) có hai mốc để so: `checkpoints/07` đã dựng khay nhưng chưa có lệnh G; `checkpoints/08` thêm lệnh mở cửa. Không chép các bản mẫu đè lên `work/` đang viết.
 
 Build `project_46_work`. Chạy ứng dụng không thêm tham số để thấy cảnh cửa xả; `F1` hiện bảng thao tác. Bấm `G`, quan sát trước khi bấm `Space`. Đợi nước xuống bể, dừng rồi dùng `2` vẽ một đoạn tường ngắn ngang dòng; xóa nó bằng chuột phải. Lần thử nào có dùng bút là diễn biến của **một cảnh đã sửa**, không còn là lượt đối chứng của cảnh gốc nữa.
 
@@ -112,9 +111,9 @@ Tạm bỏ điều kiện `!state.gateOpen`. Mở cửa, vẽ tường mới ở
 
 ## Tự kiểm tra kết quả
 
-- Mở cửa khi pause: tick, lượng cát và lượng nước giữ nguyên. Lượng đá chỉ giảm ở cánh cửa, không giảm ở nền. Đá tiếp tục bất động khi mô hình chạy.
+- Mở cửa khi đang dừng: tick, lượng cát và lượng nước giữ nguyên. Chỉ các ô tường của cánh cửa bị xóa; các bậc và đáy khay vẫn y nguyên.
 - `R` trả cửa về trạng thái đóng, bãi cát và nước lại ở vị trí ban đầu; `K` để lại lưới trống. Giữ chuột rồi mất focus không được khiến bút tiếp tục rót.
-- Ở cùng một seed, order và số tick, hai lượt chạy không bấm bút phải khớp. Đổi seed ở khe đá không tạo ra “dòng ngẫu nhiên” mới.
+- Ở cùng một seed, thứ tự quét và số tick, hai lượt không dùng bút phải khớp. Đổi seed của khay có cửa không làm nước đổi đường: khay này không dùng số ngẫu nhiên.
 
 ## Bài tập mở rộng
 

@@ -193,6 +193,7 @@ export default function SandWorkshop({ stage }: { stage: number }) {
       const key = event.key.toLowerCase();
       if (key === "enter") session.stampAtCursor();
       else if (key === "n") session.singleStep();
+      else if (key === "f2" && stage >= 7) session.setMovedOverlay(!session.showMoved);
       else if (key === "g" && stage >= 8 && session.preset === 0) session.openGate();
       else if (key === " " && !reducedMotion) session.toggleRun();
       else if (key === "r") session.reset();
@@ -249,29 +250,28 @@ export default function SandWorkshop({ stage }: { stage: number }) {
           Mốc này chưa cập nhật chuyển động. Hãy kiểm dữ liệu và cách vẽ trước khi thêm luật rơi.
         </p>
       )}
-      {stage >= 3 && (
+      {stage >= 3 && summary.showMoved && (
         <p className="lab-note">
-          Cờ moved không giữ chỗ cho ô trống. Màu hồng của overlay chỉ cho biết ô đã tham gia swap;
-          đích đang có vật liệu vẫn phải được kiểm cờ để không di chuyển lần hai.
+          Màu hồng đánh dấu hai vị trí vừa đổi chỗ, kể cả chỗ hạt vừa rời đi. Tắt dấu để thấy lại
+          màu vật liệu; lưới vẫn ở cùng nhịp.
         </p>
       )}
-      {stage >= 5 && (
+      {stage === 5 && (
         <p className="lab-note">
           Đây là nước giả theo luật ô lưới, không có áp suất hay nghiệm chất lưu. Chỉ xét bảo toàn
           từng loại khi không vẽ/tẩy/reset.
         </p>
       )}
-      {stage >= 7 && (
+      {stage === 7 && (
         <p className="lab-note">
-          Canvas dùng toàn bộ {summary.width * summary.height} ô, không bỏ bớt khi vẽ. Timing
-          JavaScript không thay số đo C++/SDL3; đây không phải chạy C++ trong trình duyệt.
+          Nền tối là ô trống, xám là tường, vàng là cát và xanh là nước. Khoét một lỗ trên vách rồi
+          nhấn N: hình chỉ đổi ở nơi vật liệu đổi ô.
         </p>
       )}
       {stage >= 8 && summary.preset === 0 && (
         <p className="lab-note">
-          Hồ nước ở bên trái, bể dưới ở bên phải. Bấm vào dầm ngang trên cửa, chọn «Mở cửa xả» hoặc
-          nhấn G khi Canvas đang được chọn. Cửa mở nhưng nước chỉ chảy khi tiến tick. Số ô nước
-          trong bể dưới tính từ cột 302 và hàng 224 trở đi.
+          Bấm vào vách thẳng ở mép phải hồ nước, chọn «Mở cửa xả» hoặc nhấn G khi chọn Canvas. Cửa
+          mở nhưng nước chưa chảy. Nhấn N để xem bước đầu tiên.
         </p>
       )}
       {stage >= 8 && summary.preset === 3 && (

@@ -8,7 +8,7 @@ Project 43 — **Đài quan sát Mandelbulb** — gồm chín bài và một ứ
 
 Ở **Project 45 — Atomic Playground**, bạn dựng một hình khá lạ: hai thùy nằm hai phía của một vành xích đạo. Hình không có mặt lưới; nó hiện ra từ một triệu vị trí lấy mẫu trên GPU. Ảnh chụp trong bài giúp bạn đối chiếu từng mốc. Trong bản C++, hãy cắt ngang đám mây, đặt đầu dò, rồi thử tăng độ sáng: hình đổi, nhưng số điểm trong đầu dò phải giữ nguyên. [Hướng dẫn chạy và làm bài từ starter](examples/project-45-atomic-playground/README.md).
 
-**Project 46 — Cửa xả qua khe đá** mở đầu phần mô phỏng trên lưới. Nhấn `G` khi cảnh đang dừng: cửa mở nhưng nước chưa chảy. Tiến từng nhịp để theo nước vượt bậc đá, đổ thêm cát rồi tự đắp một con đê. Người học viết các luật đổi chỗ để làm được điều ấy, không cần học phương trình chất lưu. [Chạy hộp cát C++ và tự làm từ bộ khung](examples/project-46-falling-sand/README.md).
+**Project 46 — Khay cát và nước** mở đầu phần mô phỏng trên lưới. Tường xám, cát vàng, nước xanh: mỗi ô cho biết nó chứa gì. Nhấn `G` khi đang dừng: cửa mở nhưng nước chưa chảy. Nhấn `N` để theo nước đi từng nhịp, rồi tự vẽ một bức tường chặn đường nước. Bạn viết các luật đổi chỗ này mà không cần học phương trình chất lưu. [Chạy khay cát C++ và tự làm từ bộ khung](examples/project-46-falling-sand/README.md).
 
 ## Vì sao có lộ trình này?
 

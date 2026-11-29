@@ -23,6 +23,9 @@ template <typename Check>
 void checkSluiceWorkshop(Check check) {
     using sand::Cell;
     sand::Grid original = sand::makeWorkshopScene();
+    check(original.at(165, 54) == Cell::Empty && original.at(166, 57) == Cell::Wall, "there is only a straight gate, not an overhead bar");
+    check(original.at(200, 140) == Cell::Wall && original.at(230, 180) == Cell::Wall &&
+        original.at(275, 220) == Cell::Wall && original.at(330, 272) == Cell::Wall, "flat treads lead from the reservoir to the basin");
     sand::Grid edited = original;
     sand::Workshop controls;
     // The learner can already have replaced two gate cells and built a wall elsewhere.

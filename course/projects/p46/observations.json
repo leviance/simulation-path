@@ -6,46 +6,46 @@
   "initial": {
     "tick": 0,
     "gateOpen": false,
-    "sand": 5609,
-    "water": 8034,
-    "walls": 68115,
+    "sand": 2500,
+    "water": 9408,
+    "walls": 62077,
     "basinWater": 0,
-    "checksum": 1367311020
+    "checksum": 406621936
   },
   "opened": {
     "tick": 0,
     "gateOpen": true,
-    "sand": 5609,
-    "water": 8034,
-    "walls": 67537,
+    "sand": 2500,
+    "water": 9408,
+    "walls": 61496,
     "basinWater": 0,
-    "checksum": 3385435728
+    "checksum": 3927996473
   },
   "stream": {
     "tick": 110,
     "gateOpen": true,
-    "sand": 5609,
-    "water": 8034,
-    "walls": 67537,
+    "sand": 2500,
+    "water": 9408,
+    "walls": 61496,
     "basinWater": 0,
-    "checksum": 65223402
+    "checksum": 979760077
   },
   "basin": {
     "tick": 480,
     "gateOpen": true,
-    "sand": 5609,
-    "water": 8034,
-    "walls": 67537,
-    "basinWater": 782,
-    "checksum": 139871228
+    "sand": 2500,
+    "water": 9408,
+    "walls": 61496,
+    "basinWater": 2615,
+    "checksum": 1812529649
   },
   "sealed": {
     "tick": 480,
     "gateOpen": false,
-    "sand": 5609,
-    "water": 8034,
-    "walls": 68115,
+    "sand": 2500,
+    "water": 9408,
+    "walls": 62077,
     "basinWater": 0,
-    "checksum": 1367311020
+    "checksum": 406621936
   }
 }

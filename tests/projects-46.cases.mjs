@@ -243,17 +243,21 @@ test("P46: three distinct readable native records; interactive lessons are not r
     dimensions = [width, height];
     let waterColors = 0,
       sandColors = 0;
-    // Look inside the play area: a blank image with only a bright header isn't a lesson illustration.
+    // Exclude the SDL shortcut legend and frame. Everything inside must describe an actual cell.
+    const colors = new Set();
     for (let y = Math.floor(height / 4); y < height * 0.9; y += 2) {
       for (let x = Math.floor(width * 0.04); x < width * 0.94; x += 2) {
         const p = (y * width + x) * 4,
           r = data[p],
           g = data[p + 1],
           b = data[p + 2];
-        if (g > 78 && b > 82 && r < g * 0.65 && b > r * 1.5) ++waterColors;
-        if (r > 155 && g > 104 && g < r && b < g * 0.77) ++sandColors;
+        const rgb = (r << 16) | (g << 8) | b;
+        colors.add(rgb);
+        if (rgb === 0x419ddc) ++waterColors;
+        if (rgb === 0xe5c07b) ++sandColors;
       }
     }
+    assert.deepEqual(colors, new Set([0x0b111c, 0x506074, 0xe5c07b, 0x419ddc]), take.poster);
     assert.ok(
       waterColors > 550 && sandColors > 550,
       take.poster + ": both water and the sand bank must be visible",

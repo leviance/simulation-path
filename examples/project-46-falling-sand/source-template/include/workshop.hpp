@@ -20,7 +20,7 @@ struct Workshop {
     bool singleStep = false;
     bool showcase = false;
     bool gateOpen = false;
-    bool plain = false;
+    bool showMoved = false;
     bool dirty = true;
     bool restartClock = true;
     double accumulator = 0;

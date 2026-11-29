@@ -16,9 +16,9 @@ import { makeSmallScene, makeWorkshopScene, nextRandom } from "../lib/labs/falli
 import { tryMove, stepGrid } from "../lib/labs/falling-sand/rules.ts";
 import { TICK_SECONDS, planSteps } from "../lib/labs/falling-sand/timing.ts";
 import { gridViewport, pointerCell, sandStage } from "../lib/labs/falling-sand/view.ts";
-import { encodeRgba, overlayMoved } from "../lib/labs/falling-sand/pixels.ts";
+import { encodeRgba } from "../lib/labs/falling-sand/pixels.ts";
 import { releaseSluice, waterInBasin } from "../lib/labs/falling-sand/sluice.ts";
-import { SluiceInk } from "../lib/labs/falling-sand/sluice-ink.ts";
+import nativeTray from "../course/projects/p46/observations.json" with { type: "json" };
 import { SandSession } from "../lib/labs/falling-sand/session.ts";
 import { validateSmallScene, validationPassed } from "../lib/labs/falling-sand/validation.ts";
 
@@ -164,7 +164,12 @@ test("all four 50-tick fixtures match the native independently ID-checked result
 test("preset generation and uint32 RNG match the native default and high-bit seed arithmetic", () => {
   assert.deepEqual(countMaterials(makeSmallScene(1)), [5929, 80, 135, 0]);
   assert.deepEqual(countMaterials(makeSmallScene(5)), [5257, 80, 135, 672]);
-  assert.deepEqual(countMaterials(makeWorkshopScene()), [82082, 68115, 5609, 8034]);
+  assert.deepEqual(countMaterials(makeWorkshopScene()), [
+    89855,
+    62077,
+    2500,
+    (163 - 16) * (140 - 76),
+  ]);
   const same = makeWorkshopScene(3, 46);
   assert.deepEqual(makeWorkshopScene(3, 46).cells, same.cells);
   assert.notDeepEqual(makeWorkshopScene(3, 47).cells, same.cells);
@@ -192,15 +197,15 @@ test("sluice opens by removing gate walls only, even on a scaled or hand-edited 
     const counts = countMaterials(grid);
     const removed = releaseSluice(grid);
     assert.ok(removed > 0);
-    if (w === 512) assert.equal(removed, 578);
+    if (w === 512) assert.equal(removed, 7 * (140 - 57));
     for (let i = 0; i < before.length; ++i) {
       const x = Math.trunc(((i % w) * 512) / w),
         y = Math.trunc((Math.floor(i / w) * 320) / h);
       if (grid.cells[i] !== before[i]) {
         assert.equal(before[i], Cell.Wall);
         assert.equal(grid.cells[i], Cell.Empty);
-        // Independent limits: no bedrock below the gate and no gantry above it.
-        assert.ok(x >= 163 && x <= 169 && y >= 57 && y < 141);
+        // Independent bounds: opening the gate must never cut into its floor.
+        assert.ok(x >= 163 && x <= 169 && y >= 57 && y < 140);
       }
     }
     assert.deepEqual(countMaterials(grid), [
@@ -215,12 +220,12 @@ test("sluice opens by removing gate walls only, even on a scaled or hand-edited 
   const edited = makeWorkshopScene();
   setCell(edited, 166, 100, Cell.Sand);
   setCell(edited, 166, 101, Cell.Water);
-  assert.equal(releaseSluice(edited), 576);
+  assert.equal(releaseSluice(edited), 7 * (140 - 57) - 2);
   assert.equal(cellAt(edited, 166, 100), Cell.Sand);
   assert.equal(cellAt(edited, 166, 101), Cell.Water);
-  assert.equal(cellAt(edited, 166, 55), Cell.Wall); // overhead beam
-  assert.equal(cellAt(edited, 167, 139), Cell.Wall); // rock below the iron gate
-  assert.equal(cellAt(edited, 167, 138), Cell.Empty);
+  assert.equal(cellAt(edited, 166, 55), Cell.Empty); // no ornamental handle
+  assert.equal(cellAt(edited, 167, 140), Cell.Wall); // reservoir floor
+  assert.equal(cellAt(edited, 167, 139), Cell.Empty);
 });
 
 test("stage-gated release is one-shot, safe to paint after opening, and reset restores the dam", () => {
@@ -231,11 +236,11 @@ test("stage-gated release is one-shot, safe to paint after opening, and reset re
   assert.equal(early.summary().checksum, untouched);
   assert.equal(early.grid.tick, 0);
   const sandbox = new SandSession(8);
-  sandbox.pointerBegin({ x: 155, y: 55 }, false); // left-click on the gantry
+  sandbox.pointerBegin({ x: 166, y: 95 }, false); // left-click on the wall of the gate itself
   assert.equal(sandbox.gateOpen, true);
   assert.equal(sandbox.drawing, false);
   assert.equal(sandbox.grid.tick, 0);
-  assert.equal(sandbox.summary().counts[Cell.Water], 8034);
+  assert.equal(sandbox.summary().counts[Cell.Water], (163 - 16) * (140 - 76));
   assert.equal(sandbox.paused, true);
   sandbox.setMaterial(Cell.Wall);
   sandbox.setRadius(0);
@@ -273,48 +278,47 @@ test("thirty manual ticks use the same rules as thirty single steps and remain p
 
 test("Canvas matches the native 512×320 closed, release and downstream capture states", () => {
   // Read from the native framebuffer runs (preset 0, seed 46, alternating scan).
-  // An image alone cannot detect a misplaced cliff cell or a duplicated drop.
+  // An image alone cannot detect a misplaced stair or a duplicated drop.
   const grid = makeWorkshopScene(0, 46);
-  assert.equal(checksum(grid), 1367311020);
+  assert.equal(checksum(grid), nativeTray.initial.checksum);
   assert.equal(waterInBasin(grid), 0);
-  assert.equal(releaseSluice(grid), 578);
+  assert.equal(releaseSluice(grid), nativeTray.initial.walls - nativeTray.opened.walls);
   const initial = countMaterials(grid);
   for (let tick = 1; tick <= 480; ++tick) {
     stepGrid(grid);
     if (tick === 110 || tick === 480) {
-      const [nativeBasin, nativeHash] = tick === 110 ? [0, 65223402] : [782, 139871228];
+      const record = tick === 110 ? nativeTray.stream : nativeTray.basin;
       assert.deepEqual(countMaterials(grid), initial);
-      assert.equal(waterInBasin(grid), nativeBasin);
-      assert.equal(checksum(grid), nativeHash);
+      assert.equal(waterInBasin(grid), record.basinWater);
+      assert.equal(checksum(grid), record.checksum);
     }
   }
 });
 
-test("the teaching colors describe the current cells, never animate a stream in an empty bed", () => {
+test("an unmarked tray has exactly four material colors; opening the gate changes only its wall pixels", () => {
   const grid = makeWorkshopScene(),
     source = grid.cells.slice();
-  const renderer = new SluiceInk(grid.width, grid.height);
   const pixels = new Uint8ClampedArray(source.length * 4);
   const colorAt = (x, y) =>
     Array.from(pixels.slice(4 * (grid.width * y + x), 4 * (grid.width * y + x) + 4));
-  renderer.write(grid, pixels, false);
-  const gate = colorAt(166, 96),
-    air = colorAt(185, 96),
-    beam = colorAt(155, 54);
-  const water = colorAt(123, 96),
-    sand = colorAt(381, 230),
-    rock = colorAt(420, 300);
-  assert.ok(water[2] > water[0] && water[1] > water[0]);
-  assert.ok(sand[0] > sand[2] && rock[0] > rock[2]);
-  assert.notDeepEqual(gate, air);
-  assert.notDeepEqual(sand, rock);
+  encodeRgba(grid, pixels);
+  const colors = [colorAt(185, 96), colorAt(166, 96), colorAt(410, 240), colorAt(123, 96)];
+  assert.deepEqual(colors, [
+    [11, 17, 28, 255],
+    [80, 96, 116, 255],
+    [229, 192, 123, 255],
+    [65, 157, 220, 255],
+  ]);
+  const seen = new Set(new Uint32Array(pixels.buffer));
+  assert.equal(seen.size, 4);
   assert.deepEqual(grid.cells, source);
   releaseSluice(grid);
-  renderer.write(grid, pixels, true);
-  assert.deepEqual(colorAt(166, 96), air);
-  assert.deepEqual(colorAt(155, 54), beam);
+  encodeRgba(grid, pixels);
+  assert.deepEqual(colorAt(166, 96), colors[Cell.Empty]);
+  assert.deepEqual(colorAt(166, 140), colors[Cell.Wall]);
+  assert.deepEqual(colorAt(410, 240), colors[Cell.Sand]);
   assert.equal(cellAt(grid, 166, 96), Cell.Empty); // the gate opened, but time hasn't moved
-  assert.throws(() => renderer.write(createGrid(1, 1), pixels, true));
+  assert.throws(() => encodeRgba(createGrid(1, 1), pixels));
 });
 
 test("real 512x320 mixture after 120 ticks matches the native benchmark state", () => {
@@ -333,20 +337,22 @@ test("real 512x320 mixture after 120 ticks matches the native benchmark state", 
   assert.equal(grid.cells.byteLength + grid.moved.byteLength, 327680);
 });
 
-test("RGBA byte order, surface shading and moved overlays leave model data untouched", () => {
+test("RGBA byte order and the optional moved flag do not change the underlying materials", () => {
   const grid = createGrid(3, 2);
   setCell(grid, 1, 0, Cell.Sand);
   setCell(grid, 2, 1, Cell.Water);
   const before = grid.cells.slice();
   const pixels = new Uint8ClampedArray(24);
-  encodeRgba(grid, pixels, true);
+  encodeRgba(grid, pixels);
   assert.deepEqual([...pixels.slice(4, 8)], [229, 192, 123, 255]);
-  encodeRgba(grid, pixels, false);
-  assert.deepEqual([...pixels.slice(20, 24)], [103, 195, 255, 255]);
+  assert.deepEqual([...pixels.slice(20, 24)], [65, 157, 220, 255]);
   grid.moved[1] = 1;
   const plain = pixels.slice();
-  overlayMoved(grid, pixels);
-  assert.notDeepEqual(pixels.slice(4, 8), plain.slice(4, 8));
+  encodeRgba(grid, pixels, true);
+  assert.deepEqual([...pixels.slice(4, 8)], [240, 112, 142, 255]);
+  assert.deepEqual(pixels.slice(8), plain.slice(8));
+  encodeRgba(grid, pixels);
+  assert.deepEqual(pixels, plain);
   assert.deepEqual(grid.cells, before);
   assert.throws(() => encodeRgba(grid, new Uint8ClampedArray(4)));
 });

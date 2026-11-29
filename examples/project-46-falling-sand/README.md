@@ -1,6 +1,6 @@
-# Project 46 — Hộp cát số: Cửa xả qua khe đá
+# Project 46 — Khay cát và nước: mở cửa xả
 
-Bên trái là hồ chứa, giữa là các bậc đá, bên phải là một bể hứng có bãi cát. Mở ứng dụng: nước vẫn ở sau cửa. Nhấn **G**, cánh cửa mở nhưng nước chưa đi đâu. Nhấn **Space**: bây giờ mới đến lượt các ô nước tìm đường qua khe. Bạn có thể vẽ thêm đê, đổ cát từ trên xuống hoặc tẩy chỗ hẹp để đổi dòng. Không có đoạn hoạt hình nào chạy thay cho vật liệu.
+Hãy nhìn dải tường xám chắn nước xanh bên trái. Bên kia cửa là những bậc thấp dần và một đống cát vàng. Nhấn **G** để mở cửa: nước vẫn chưa đi. Nhấn **N** để biết ô nước đầu tiên đi đâu, rồi nhấn **Space** cho chảy tiếp. Dùng bút vẽ một đoạn tường ngang đường nước, hoặc thả cát xuống nước xem hai thứ đổi chỗ ra sao.
 
 ## Thử sức trước khi đọc
 
@@ -18,7 +18,7 @@ cmake --build build-work --config Release --target project_46_final --parallel 1
 .\build-work\Release\project_46_final.exe
 ```
 
-Ứng dụng mặc định ở chế độ **tạm dừng**, cảnh 0, hình lớn. Nhấn G rồi Space; muốn thấy bảng điều khiển và bộ đếm thì nhấn F1. F2 chuyển sang màu phẳng: bạn sẽ nhận ra phần nào là đá thực sự chặn hạt, phần nào chỉ làm khung cảnh dễ đọc hơn. Esc đóng ứng dụng.
+Ứng dụng bắt đầu với **cửa đóng và thời gian dừng**. Khi muốn xem số ô nước ở bể bên phải, nhấn F1. F2 bật/tắt dấu những ô vừa tham gia đổi chỗ trong nhịp gần nhất; mặc định mỗi loại ô chỉ có một màu. Esc đóng ứng dụng.
 
 ## Học trong `work/`, đừng sửa `final/`
 
@@ -37,7 +37,7 @@ cmake --build build-work --config Debug --target project_46_work --parallel 1
 | 04 | Cát trượt qua mép và vun thành đống. Hai hạt có thể tranh cùng một ô đích. |
 | 05 | Nước trong máng lan ngang; cát đổi chỗ để chìm xuống, không xóa hạt nước. |
 | 06 | Space cho mô hình chạy theo 30 tick/giây; chỉnh tốc độ mà không đổi luật từng tick. |
-| 07 | Xuất hiện hồ, khe đá và bể hứng 512×320. Tẩy thủ công được một lỗ qua cửa. |
+| 07 | Dựng khay 512×320 gồm các bậc thẳng và một cửa ngăn. Dùng tẩy khoét một lỗ xuyên cửa để thử đường nước. |
 | 08 | G nhấc cửa, R khôi phục cảnh, giữ bút để rót; thử lại với cùng seed và thứ tự. |
 | 09 | So hai bể đóng/mở, kiểm đúng mã trong work/, đo thời gian CPU cho mỗi tick. |
 
@@ -57,31 +57,32 @@ Khi học, thay `project_46_final` bằng `project_46_work` ở cả hai lệnh.
 
 | Thao tác | Kết quả |
 | --- | --- |
-| `G` hoặc nhấp tay nắm trên cửa | Mở **một lần** ở cảnh khe đá, không chạy tick, không thêm nước. R trả cửa về trạng thái đóng. |
+| `G` hoặc nhấp trực tiếp vào cửa | Mở **một lần** ở cảnh khay có cửa, không tiến thêm tick, không thêm nước. R trả cửa về trạng thái đóng. |
 | `Space` / `N` / `=` | Chạy–dừng / dừng rồi tiến một tick / lần lượt đổi tốc độ 0.25, 0.5, 1, 2, 4. |
 | `1`, `2`, `3`, `4` | Chọn cát, đá, nước, tẩy. Chuột trái vẽ, chuột phải luôn tẩy; [ và ] thu/phóng bán kính 0–24 ô. |
 | Mũi tên, `Shift` + mũi tên, `Enter` | Di chuyển tâm bút 1 hoặc 16 ô; Enter chấm một lần. Giữ chuột để rót theo tick, không theo FPS. |
 | `K` / `R` | Xóa mọi ô / lấy lại cảnh đang chọn và về tick 0 ở chế độ dừng. Clear vẫn nhớ cảnh để Reset khôi phục. |
 | `P` / `B` / `O` | Chọn cảnh / tăng seed và dựng lại / đổi thứ tự quét rồi dừng. Đổi order xong bấm R trước khi so hai lượt. |
-| `F1` / `F2` / `V` / `Esc` | Chuyển cảnh lớn/bảng điều khiển, màu tô/màu phẳng, kiểm vài lưới riêng, thoát. |
+| `F1` / `F2` | Xem bảng điều khiển và số liệu / bật dấu các ô vừa đổi chỗ. |
+| `V` / `Esc` | Chạy các ca kiểm trên lưới riêng / thoát ứng dụng. |
 
-Năm cảnh: `0` khe đá có cửa, `1` phễu, `2` vỡ đập, `3` hỗn hợp, `4` lưới trống. Chỉ cảnh 3 dùng seed để xếp ban đầu. Bốn order tương ứng: `0` từ dưới lên và đổi ngang qua mỗi tick, `1` dưới lên/trái đến phải, `2` dưới lên/phải đến trái, `3` trên xuống và đổi ngang. Resize không đổi lưới. Mất focus dừng và ngắt nét; không vẽ một vệt từ vị trí cũ sang vị trí mới khi quay lại.
+Năm cảnh: `0` khay có cửa, `1` phễu, `2` vỡ đập, `3` hỗn hợp, `4` lưới trống. Chỉ cảnh 3 dùng seed để xếp ban đầu. Bốn order tương ứng: `0` từ dưới lên và đổi ngang qua mỗi tick, `1` dưới lên/trái đến phải, `2` dưới lên/phải đến trái, `3` trên xuống và đổi ngang. Resize không đổi lưới. Mất focus dừng và ngắt nét; không vẽ một vệt từ vị trí cũ sang vị trí mới khi quay lại.
 
 ### Kiểm nhanh cửa xả
 
-1. Ở mặc định, bấm G khi đang pause. Cánh cửa mất đi; tick, tổng cát và nước không đổi. Dùng F2 để xem đáy đá còn nguyên.
-2. Cho nước chảy. Nước phải đi **qua các bậc** trước khi vào vùng đếm của bể (`x ≥ 302`, `y ≥ 224` trong lưới 512×320). Nước ở giữa khe chưa tính là nước trong bể.
+1. Ở cảnh ban đầu, nhấn G trong lúc đang dừng. Cửa biến mất, đáy khay còn nguyên; tick, tổng cát và nước không đổi. Bấm N rồi bật F2 để xem những ô đầu tiên vừa đổi chỗ.
+2. Cho nước chảy. Nước phải đi **qua các bậc** trước khi vào vùng đếm của bể (`x ≥ 302`, `y ≥ 224` trong lưới 512×320). Nước đang qua bậc chưa tính là nước trong bể.
 3. R và chạy lại **không mở cửa**. Dùng cùng số tick và không cầm bút để hai kết quả so được với nhau. Bấm G hai lần không được tẩy một đoạn tường tự vẽ sau lần mở đầu.
 
 Muốn chụp đúng thời điểm, không lệ thuộc tốc độ máy:
 
 ```powershell
 .\build-work\Release\project_46_final.exe --hidden --ticks 0 --capture dong.png
-.\build-work\Release\project_46_final.exe --hidden --open-gate --ticks 110 --capture qua-khe.png
+.\build-work\Release\project_46_final.exe --hidden --open-gate --ticks 110 --capture qua-bac.png
 .\build-work\Release\project_46_final.exe --hidden --open-gate --ticks 480 --capture xuong-be.png
 ```
 
-`--ticks` nhận 0–600, không ghép với `--run` hay `--seconds`; `--flat` ghi đúng màu vật liệu. Một lựa chọn khác là `--run --seconds 5` cho một lần chạy theo giây thực. `--help` liệt kê giới hạn. Ảnh chụp là khung do chính renderer dựng, không phải hình minh họa thay dữ liệu.
+`--ticks` nhận 0–600, không ghép với `--run` hay `--seconds`. Bốn màu vật liệu là mặc định, không cần thêm cờ. Một lựa chọn khác là `--run --seconds 5` cho một lần chạy theo giây thực. `--help` liệt kê giới hạn. Ảnh chụp là khung do chính renderer dựng.
 
 ## Luật và những điều dễ nhầm
 
@@ -113,4 +114,4 @@ cmake --build build-work --config Release --target project_46_work --parallel 1
 
 Trên cảnh hỗn hợp này, sau 120 tick phải có checksum `524100528`. Thời gian tùy máy: giữ các mẫu thô, median/p95, compiler, cấu hình, seed và order. Mỗi lượt dùng cùng lưới ban đầu, chạy nóng tách riêng 32 tick; số đo chỉ bọc `stepGrid`, không gồm khởi tạo, vẽ, upload, kiểm đếm hay present. Deadline 30 giây, không quá 500 triệu lượt xét ô; CLI không cho vượt giới hạn. Thời gian gửi lệnh từ CPU không phải thời gian dựng hình của GPU.
 
-Đọc [REFERENCES.md](REFERENCES.md) để tra các hợp đồng SDL. Dữ liệu địa hình, bảng màu và các cảnh được tạo từ mã trong gói; không cần tải ảnh hoặc tài nguyên ngoài.
+Đọc [REFERENCES.md](REFERENCES.md) để tra các API SDL. Khay, cát và nước đều được dựng từ mã trong gói; không cần tải ảnh hoặc tài nguyên ngoài.

@@ -65,7 +65,7 @@ inline void keyInput(SDL_Keycode key, Grid& grid, Workshop& state) {
 #endif
 #if LAB_CHECKPOINT >= 7
     if (key == SDLK_F2) {
-        state.plain = !state.plain;
+        state.showMoved = !state.showMoved;
         state.dirty = true;
     }
 #endif
@@ -166,9 +166,9 @@ inline void pollInput(SDL_Renderer* renderer, Grid& grid, Workshop& state, bool&
             int y = 0;
             if (mouseCell(renderer, grid, event.button.x, event.button.y, x, y, state.showcase)) {
 #if LAB_CHECKPOINT >= 8
-                // The cap acts as a handle. The rest of the world stays paintable.
+                // Bấm trực tiếp lên dải tường chắn để mở; các ô còn lại vẫn dùng bút bình thường.
                 if (event.button.button == SDL_BUTTON_LEFT && state.preset == 0 && !state.gateOpen &&
-                    sluiceGantry(x * 512 / grid.width, y * 320 / grid.height) && grid.at(x, y) == Cell::Wall) {
+                    sluiceGateCell(x * 512 / grid.width, y * 320 / grid.height) && grid.at(x, y) == Cell::Wall) {
                     applyAction(Action::OpenGate, grid, state);
                     continue;
                 }
