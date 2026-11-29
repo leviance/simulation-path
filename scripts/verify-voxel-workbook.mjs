@@ -21,7 +21,7 @@ const option = workbookOption(id);
 const project = loadProjectCatalog().find((p) => p.id === id && hasGuidedWorkFiles(p.id));
 if (!project || !sdlDirectory || !existsSync(path.join(sdlDirectory, "SDL3Config.cmake")))
   throw Error(
-    "Usage: node --experimental-strip-types scripts/verify-voxel-workbook.mjs <11|31|32|35|42|43|45|46|52..64> <installed SDL3 3.4.8 CMake directory>",
+    "Usage: node --experimental-strip-types scripts/verify-voxel-workbook.mjs <11|31|32|35|38|42|43|45|46|52..64> <installed SDL3 3.4.8 CMake directory>",
   );
 const sdl = realpathSync(sdlDirectory);
 const archive = path.join(workspace, "public", "downloads", project.sourceDirectory + ".zip");
@@ -99,7 +99,9 @@ try {
   assert.deepEqual(learner, previous);
   await build("build-work", "Release", "_work");
   const flags =
-    id === "45"
+    id === "38"
+      ? ["--count", "257", "--scene", "coast", "--capture", path.join(scratch, "work-smoke.png")]
+      : id === "45"
       ? ["--hidden", "--seconds", "1", "--count", "4097"]
       : id === "46"
         ? ["--hidden", "--seconds", "0.15"]
@@ -108,7 +110,9 @@ try {
           : ["--smoke"];
   if (id === "53" || id === "54") flags.push("--hidden");
   const observed =
-    id === "45"
+    id === "38"
+      ? /coast seed=38 drawn=(?:0|257) ticks=272/
+      : id === "45"
       ? /RENDER frames=[1-9]\d*\b/
       : id === "46"
         ? /RUNTIME frames=[1-9]\d*\b/
@@ -130,6 +134,7 @@ try {
     await build("build-work", "Release", "_work");
     const smoke = await run(app, flags, "run learner step " + step, 15_000);
     assert.match(smoke, observed);
+    if (id === "38") assert.match(smoke, /drawn=257 ticks=272/);
     if (id === "58" && step === 1) assert.match(smoke, /1 blocks, 6 quads/);
     if (id === "46" && step >= 7) assert.match(smoke, /allocated=163840 drawn_cells=163840\b/);
     console.log(id + "." + step + " " + smoke.trim().split("\n").at(-1));
@@ -264,6 +269,12 @@ try {
       "padHeight + state.lift",
       "padHeight",
       "ignoring the learner's ship lift",
+    ],
+    38: [
+      "include/wake_model.hpp",
+      "pack(velocity * decay, p.velocity.w)",
+      "pack(Vec3{}, p.velocity.w)",
+      "discarding the momentum of the learner's dust",
     ],
     42: [
       "include/surface_sampler.hpp",

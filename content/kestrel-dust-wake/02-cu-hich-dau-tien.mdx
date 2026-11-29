@@ -1,0 +1,95 @@
+import { InteractiveLab } from "@/components/labs/interactive-lab";
+import { CourseWorkFile } from "@/components/voxel-work-file";
+
+## Vấn đề cần giải quyết
+
+Giả sử tàu vừa sượt qua một hạt rồi biến khỏi khung hình. Nếu ta chỉ lưu “hạt hiện ở đâu” thì bước sau làm sao biết phải đẩy nó thêm sang trái hay sang phải? Câu trả lời không nằm ở camera và cũng không nằm ở vị trí hiện tại của tàu: thông tin còn thiếu là **vận tốc hạt đang có**.
+
+## Hiểu ý tưởng trước khi viết code
+
+Hãy tưởng tượng hai hạt cùng ở gốc tọa độ. Hạt A đứng yên, hạt B vừa được hích sang phải. Ở thời điểm ta bấm dừng, chúng có thể cho cùng một pixel; sau một bước nữa, chúng phải ở hai chỗ khác nhau. Do đó bản ghi `Particle` có cả `position` lẫn `velocity`. Một hạt đứng yên ngoài đường bay là một ca kiểm thử hữu ích, không phải một chấm để làm đầy cảnh.
+
+Coi vận tốc tạm thời không đổi: đi với 2 đơn vị/giây trong 1/120 giây chỉ đi khoảng 0,0167 đơn vị, không phải 2 đơn vị. Khi có giảm tốc, con số trên chỉ cho biết độ lớn mong đợi; nó không phải đáp án chính xác cho một hạt chịu lực cản.
+
+Mô hình của ta chọn một quy tắc dễ kiểm: qua hai khoảng thời gian dài như nhau, hạt giữ lại cùng **tỉ lệ** vận tốc. Với vận tốc đầu bước là $v_0$ và hệ số cản dương $k$, sau khoảng $t$ ta có:
+
+$$
+v(t) = v_0 e^{-kt},\qquad
+x(t) = x_0 + v_0 \frac{1 - e^{-kt}}{k}.
+$$
+
+Bạn không cần suy ra hai công thức này mới làm được bài. Hãy thử thế $t=0$: vị trí và vận tốc đều phải trở về đúng giá trị đầu. Ở phần mã bên dưới, $k$ chính là `drag`.
+
+<InteractiveLab demo="kestrel-dust-wake" mode="impulse" />
+
+## Viết code từng bước
+
+### 1. Viết bước trôi khi không nhận cú hích mới
+
+Mở `work/include/wake_model.hpp`. Đọc hàm như một câu chuyện của **một** hạt: nhận giá trị đã lưu, để thời gian đi qua một bước, ghi lại kết quả. Tàu không nhất thiết phải đi để hàm này có việc phải làm.
+
+{/* snippet include/wake_model.hpp#wake-coast-step */}
+
+```cpp title="include/wake_model.hpp — Giữ vận tốc để hạt đi tiếp sau khi tàu đã qua"
+const Vec3 velocity = xyz(p.velocity);
+const float decay = std::exp(-drag * dt);
+const float travelTime = (1.0F - decay) / drag;
+p.position = pack(xyz(p.position) + velocity * travelTime, p.position.w);
+p.velocity = pack(velocity * decay, p.velocity.w);
+```
+
+Trong mẫu này, lực cản làm vận tốc giảm dần, chứ không trừ một con số cố định sau mỗi khung hình. Với hệ số cản `drag`, sau một bước `dt` chỉ còn tỉ lệ `decay = exp(-drag × dt)` của vận tốc cũ. Cả bước, hạt nhanh nhất ở đầu và chậm nhất ở cuối. Bởi vậy độ dời dùng `travelTime = (1 − decay) / drag` nhân với **vận tốc đầu bước**, không lấy vận tốc cuối nhân thẳng với thời gian. Với hệ số cản 1,35 và một bước 1/120 giây, hạt còn khoảng 98,88% vận tốc. Thời gian và vận tốc đều không phụ thuộc số khung hình đã vẽ.
+
+Hai phép gán cuối giữ nguyên thành phần thứ tư: chữ `.xyz` chỉ ba tọa độ không gian; `.w` mang thông tin riêng của hạt chứ không phải vận tốc theo hướng thứ tư. Nếu bạn chỉ cập nhật vận tốc, số bên trong chương trình có đổi mà hạt vẫn đứng trên đúng pixel cũ. Ngược lại, nếu xóa vận tốc khi kết thúc frame, bạn chỉ thấy cú giật ở lần đầu.
+
+### 2. Theo dõi hai lần gọi liên tiếp
+
+Trong checkpoint này, `Dust::reset` cho đúng hạt số 0 vận tốc ban đầu (0; 1,6; 0); những hạt khác vẫn đứng yên. Cho nó hai bước bằng nhau và không hích thêm. Ghi ba tọa độ Y: ban đầu, sau bước 1 và sau bước 2. Chúng phải tăng theo thứ tự. Độ dời bước 2 phải ngắn hơn bước 1. Khi chạy bằng debugger, đặt điểm dừng trong `coast` và theo dõi `p.position.y` cùng `p.velocity.y`.
+
+Đây là đường nối từ bài tính tay sang vật bạn thấy trong cửa sổ. `BufferSubData` ghi đúng kích thước một bản ghi ở offset 0; nó không gửi lại đám bụi. Tìm tiếp điều kiện cho ID 0 trong vertex shader: hạt thử phải đủ dễ nhìn để bạn thấy nó nhích lên giữa những hạt đang đứng yên.
+
+{/* snippet include/wake_gpu.hpp#wake-teaching-grain */}
+
+```cpp title="include/wake_gpu.hpp — Gửi riêng hạt mẫu sau bước CPU"
+coast(teachingGrain, fixedDt);
+gl.BindBuffer(GL_SHADER_STORAGE_BUFFER, buffer);
+gl.BufferSubData(GL_SHADER_STORAGE_BUFFER, 0, sizeof(Particle), &teachingGrain);
+updated = 1;
+```
+
+Đặt riêng một màu và kích cỡ để nhận ra hạt 0. Đây là **ký hiệu quan sát**: làm điểm to hơn trên ảnh không làm tăng vận tốc, khối lượng hay bán kính tác động của nó.
+
+{/* snippet shaders/dust.vert#wake-reference-glyph */}
+
+```glsl title="shaders/dust.vert — Đánh dấu hạt thử mà không đổi vị trí của nó"
+if (gl_VertexID == 0) {
+    gl_PointSize = 12.0;
+    tint = vec4(1.0,0.66,0.25,1.0);
+}
+```
+
+### 3. Thêm mã vào bản work
+
+Dùng phần sửa dưới đây để ghép cả đường gọi của ví dụ CPU. Ở bài 02, CPU chỉ xử lý hạt mẫu rồi chuyển **một** bản ghi mới sang buffer vẽ. Đến bài 03 GPU mới tự cập nhật cả mảng. Hãy tự giải thích được ba vị trí Y trước khi tin một màn hình đầy hạt.
+
+<CourseWorkFile project="38" step={2} path="include/wake_model.hpp" />
+
+<CourseWorkFile project="38" step={2} path="include/wake_gpu.hpp" />
+
+<CourseWorkFile project="38" step={2} path="shaders/dust.vert" />
+
+## Ghép các phần lại
+
+Build lại bản work. Chạy lại hai ca: một hạt có vận tốc ban đầu và một hạt đứng yên ngoài vùng tàu. Hai ảnh trên web cho thấy cả màn bụi của bản hoàn chỉnh. Còn để kết luận về một hạt cụ thể, hãy đọc vị trí và vận tốc của chính ID đó trong ví dụ CPU vừa viết.
+
+## Thử làm sai để hiểu đúng
+
+Tạm xóa phép nhân với thời gian ở phần tính độ dời. Thử lại bước 1/120 giây: một hạt có thể nhảy xa bằng quãng đường đáng lẽ phải đi trong cả giây. Sau khi sửa lại, thử đặt vận tốc bằng 0 ở cuối mỗi lần cập nhật. Lần gọi thứ hai lúc này không còn đà để đi. Hai lỗi cùng làm hỏng chuyển động nhưng cho dấu hiệu ngược nhau.
+
+## Tự kiểm tra kết quả
+
+Hạt A ở yên, hạt B đã được hích đi thêm sau khi nguồn đẩy không còn. Bạn chỉ ra được giá trị nào trong `Particle` mang thông tin từ bước 1 sang bước 2. Không cần một biến toàn cục lưu vị trí tàu cũ để hạt B tự trôi.
+
+## Bài tập mở rộng
+
+Đảo dấu thành phần vận tốc dọc Y, giữ nguyên mọi thứ khác. Dự đoán thứ tự ba vị trí mới trước khi chạy. Khi hai chiều đều hợp lý, sang [bài 03: vẽ ngay từ bộ đệm GPU vừa cập nhật](/projects/kestrel-dust-wake/03-cap-nhat-roi-ve).

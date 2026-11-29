@@ -3,268 +3,164 @@ import type { ProjectLearningAssets } from "../../learning/types";
 const learning = {
   guides: {
     "p38-l01": {
-      focus: "Dựng buồng quan sát 3D trước khi thêm mô phỏng.",
-      expected: "Window/context, grid, orbit/pan/zoom; chưa có particle.",
-      files: [
-        "include/chamber_application.hpp",
-        "include/chamber_camera.hpp",
-        "include/chamber_renderer.hpp",
-      ],
+      focus: "Nhìn được thân tàu và độ dày của màn bụi trước khi bàn tới chuyển động.",
+      expected:
+        "Cùng một seed cho cùng một cảnh. Đổi camera có thể làm hai hạt chồng lên nhau trong ảnh nhưng không đổi vị trí 3D.",
+      files: ["include/wake_scene.hpp", "include/wake_ship.hpp"],
       steps: [
         {
           title: "Chạy starter",
-          explanation: "Event loop, GL loader và overlay là phần nền; chưa có lực hoặc integrator.",
+          explanation:
+            "Cấu hình COURSE_WORKBOOK để tạo work/ một lần. Chạy cửa sổ trống và đóng bằng nút cửa sổ trước khi thêm lệnh vẽ.",
         },
         {
-          title: "Đưa grid qua camera",
-          explanation: "View/projection dùng aspect vùng cảnh và kích thước framebuffer thật.",
+          title: "Giữ mỗi hạt ở một chỗ",
+          explanation:
+            "Sinh vị trí khi khởi tạo; vận tốc ban đầu bằng không. Khi vẽ cảnh tiếp theo, đừng sinh lại các vị trí.",
         },
         {
-          title: "Kiểm góc nhìn",
-          explanation: "Camera chỉ đổi ma trận; chuột/bàn phím đều điều khiển được.",
+          title: "Dùng lại Kestrel",
+          explanation:
+            "Đọc các mặt và màu của tàu từ asset trong ZIP. Dùng cùng góc nhìn với bụi để chúng cùng nằm trong một thế giới.",
         },
       ],
     },
     "p38-l02": {
-      focus: "Đọc một record và tạo lại đúng snapshot từ seed.",
-      expected: "CPU preview đứng yên, ID ổn định và cặp 0/1 trái dấu q.",
-      files: ["include/chamber_math.hpp", "include/chamber_application.hpp"],
+      focus: "Một hạt có hai thứ cần nhớ: nó đang ở đâu và nó còn đà theo hướng nào.",
+      expected:
+        "Hạt đã nhận vận tốc tiếp tục đi khi không có cú hích mới, còn hạt có vận tốc bằng không vẫn đứng yên.",
+      files: ["include/wake_model.hpp"],
       steps: [
         {
-          title: "Khóa layout",
-          explanation: "Hai vec4, 32 byte/alignment 16; q/mass ở w đã công bố.",
+          title: "Chọn hai hạt",
+          explanation:
+            "Cho hai hạt ở cùng vị trí ban đầu nhưng chỉ truyền vận tốc cho một hạt. Vị trí ban đầu không quyết định được kết quả bước sau.",
         },
         {
-          title: "Sinh theo ID",
-          explanation: "Hash nhận ID/channel/seed, không đọc clock hoặc camera.",
+          title: "Giữ vận tốc giữa hai bước",
+          explanation:
+            "Gọi cùng hàm cập nhật thêm một lần khi tàu không di chuyển. So cả vị trí lẫn vận tốc trước và sau.",
         },
         {
-          title: "Nối preview",
-          explanation: "Reset tạo mảng nhỏ và clock, không nhận là GPU scale.",
+          title: "Phân biệt đơn vị",
+          explanation:
+            "Vận tốc có đơn vị quãng đường/giây. Độ dài một bước thời gian phải tham gia vào độ dời của hạt.",
         },
       ],
     },
     "p38-l03": {
-      focus: "Tự tính lực Lorentz và nhận ra lỗi Euler.",
-      expected: "Hai dấu q cong trái chiều; Euler làm speed tăng khi chỉ B.",
-      files: ["include/chamber_math.hpp", "include/chamber_application.hpp"],
+      focus: "Giữ một bản dữ liệu trên GPU cho cả bước tính lẫn bước vẽ.",
+      expected:
+        "Hạt vừa được compute shader cập nhật nằm đúng vị trí đó khi vertex shader vẽ. Không cần đọc cả buffer ra CPU.",
+      files: ["include/wake_gpu.hpp", "shaders/update.comp"],
       steps: [
         {
-          title: "Kiểm thứ tự cross",
-          explanation: "v theo X, B theo Y cho v×B theo Z; đảo tham số làm sai chiều.",
+          title: "Nối ID với một bản ghi",
+          explanation:
+            "Lấy chỉ số toàn cục. So với số hạt trước lần đọc đầu tiên vì nhóm cuối có thể thừa luồng.",
         },
         {
-          title: "Tính gia tốc",
-          explanation: "q scale nhân q cơ sở rồi chia mass dương; đơn vị chuẩn hóa.",
+          title: "Cho mỗi luồng sửa đúng một hạt",
+          explanation:
+            "Đọc vị trí và vận tốc, cập nhật chúng rồi ghi về cùng chỉ số. Không đọc phần tử do luồng khác đang ghi.",
         },
         {
-          title: "Thử Euler",
-          explanation: "Cập nhật cùng state cũ và quan sát lỗi năng lượng, chưa dùng cho final.",
+          title: "Nối compute với graphics",
+          explanation:
+            "Ra lệnh đồng bộ phù hợp với lần đọc SSBO kế tiếp rồi vẽ đủ số hạt. Bộ nhớ đã cấp vẫn còn ở frame sau.",
         },
       ],
     },
     "p38-l04": {
-      focus: "Viết Boris với x/v cùng mốc full-time.",
-      expected: "Hai nửa xung E, phép quay B và drift đối xứng.",
-      files: ["include/chamber_math.hpp", "include/chamber_application.hpp"],
+      focus:
+        "Khoảng cách cần tìm là tới đường tàu vừa đi, không phải chỉ tới mũi tàu ở khung hiện tại.",
+      expected:
+        "Hạt ở giữa hai đầu đường bay nhận cú hích. Sau khi thôi lái, tàu không bơm thêm vận tốc vào bụi quanh nó.",
+      files: ["include/wake_model.hpp", "shaders/update.comp"],
       steps: [
         {
-          title: "Giữ state cũ",
-          explanation: "Giữ oldVelocity cho drift, không ghi v giữa chừng.",
+          title: "Nhớ hai đầu đoạn",
+          explanation:
+            "Chụp vị trí cũ trước khi áp dụng phím lái. Nếu ghi đè nó, mọi đoạn sẽ co lại còn một điểm.",
         },
         {
-          title: "Quay vận tốc",
-          explanation: "vMinus/t/s/vPrime/vPlus giữ cùng tên khi đối chiếu GLSL.",
+          title: "Chiếu lên đúng đoạn",
+          explanation:
+            "Đo theo hướng đơn vị của tàu, rồi kẹp từ 0 đến độ dài đoạn. Không lấy phần kéo dài trước mũi hoặc sau đuôi làm đường mà tàu vừa bay.",
         },
         {
-          title: "Commit cùng thời điểm",
-          explanation: "xNext dùng trung bình v cũ/mới; chỉ ghi nếu cả hai hợp lệ.",
+          title: "Buông lái để kiểm",
+          explanation:
+            "Khi hai đầu trùng nhau, bỏ cú hích, không bỏ bước trôi. Camera và quỹ đạo ở hai hệ độc lập.",
         },
       ],
     },
     "p38-l05": {
-      focus: "Kiểm phase/position bằng nghiệm double độc lập.",
-      expected: "Nghiệm thẳng/E/B đều và dt convergence ở cùng T.",
-      files: ["include/chamber_reference.hpp", "tests/tests.cpp"],
+      focus: "Tạo lại chuyến bay thay vì ước lượng bằng thời gian giữ phím ngoài đời.",
+      expected:
+        "Ở cùng tick, với cùng seed và cùng lệnh lái, vị trí hạt có thể đối chiếu được. Xoay camera lúc dừng không tăng tick.",
+      files: ["include/wake_flight.hpp"],
       steps: [
         {
-          title: "Tách trường hợp zero",
-          explanation: "B=0 hoặc q=0 không chia omega, dùng gia tốc đều.",
+          title: "Đổi thời gian thành số tick",
+          explanation:
+            "Tích lũy thời gian, chỉ chạy khi đủ một bước 1/120 giây và giữ phần dư cho lần vẽ kế tiếp.",
         },
         {
-          title: "Tách theo B",
-          explanation: "Trục B, omega có dấu và drift tạo nghiệm trường đều tổng quát.",
+          title: "Tách Pause và nhả phím",
+          explanation:
+            "Khi Pause, ngừng cả việc dời tàu lẫn hạt. Khi nhả phím ngoài Pause, thời gian vẫn trôi.",
         },
         {
-          title: "So cùng T",
-          explanation: "dt/2 cần số bước gấp đôi; đo vector position/velocity, không chỉ speed.",
+          title: "So cùng thời điểm",
+          explanation:
+            "Đặt lại cùng seed, dùng cùng đường bay mẫu rồi so hai kết quả ở cùng số tick; đếm số ảnh vẽ không thay được tick.",
         },
       ],
     },
     "p38-l06": {
-      focus: "Cấp SSBO theo kế hoạch, giữ last-good khi yêu cầu lỗi.",
-      expected: "GPU init snapshot đứng yên; candidate transactional, chưa force update.",
-      files: [
-        "include/chamber_math.hpp",
-        "include/chamber_gpu.hpp",
-        "include/chamber_reference.hpp",
-        "shaders/particle_init.comp",
-      ],
+      focus: "Biết GPU mất thời gian vì cập nhật vị trí hay vì vẽ các hạt lên màn hình.",
+      expected:
+        "Đọc được thời gian cập nhật và thời gian vẽ riêng, có số hạt, cấu hình chạy và góc nhìn đi kèm.",
+      files: ["include/wake_meter.hpp", "include/wake_gpu.hpp"],
       steps: [
         {
-          title: "Đọc limits thật",
-          explanation: "Kiểm block/local/invocations/groups/bindings và overflow trước allocation.",
+          title: "Chốt điều kiện",
+          explanation:
+            "Chạy Release; dùng cùng seed, đường bay, kích thước cửa sổ và camera khi so hai số lượng hạt.",
         },
         {
-          title: "Tạo candidate",
-          explanation: "Lỗi chỉ hủy candidate; fence ready mới publish.",
+          title: "Đặt phép đo ở GPU",
+          explanation:
+            "Bọc phần cập nhật riêng với phần vẽ. Lúc CPU gửi xong lệnh không có nghĩa GPU đã làm xong.",
         },
         {
-          title: "Công bố trải pha",
-          explanation: "Chuẩn bị x0/v0 bằng nghiệm chỉ B; ID 0/1 pha zero.",
+          title: "Thử mảng có đuôi",
+          explanation:
+            "1.000.003 không chia hết cho cỡ nhóm thường dùng. Kiểm số hạt vẽ là N, không phải số luồng đã làm tròn.",
         },
       ],
     },
     "p38-l07": {
-      focus: "Compute tiến state, graphics đọc cùng SSBO.",
-      expected: "Boris cho từng ID, barrier đúng consumer, không full readback theo frame.",
-      files: [
-        "shaders/particle_update.comp",
-        "shaders/particle.vert",
-        "include/chamber_gpu.hpp",
-        "include/chamber_renderer.hpp",
-      ],
+      focus: "Kiểm lại bằng số trước khi chọn một góc chụp đẹp cho cảnh hoàn chỉnh.",
+      expected:
+        "Bản work độc lập tái hiện được bụi gần, bụi xa và đoạn trôi sau khi tàu dừng; có thể đối chiếu với final trong ZIP.",
+      files: ["include/wake_verify.hpp", "tests/tests.cpp", "src/main.cpp"],
       steps: [
         {
-          title: "Guard trước truy cập",
-          explanation: "N lẻ có lane dư; kiểm ID trước cả lần đọc Particle.",
-        },
-        {
-          title: "Chuyển Boris",
-          explanation: "Giữ tên biến, q/m và drift đúng hợp đồng CPU.",
-        },
-        {
-          title: "Nối update/draw",
-          explanation: "SHADER_STORAGE cho shader consumer; core vẽ đủ N bằng VertexID.",
-        },
-      ],
-    },
-    "p38-l08": {
-      focus: "Giữ simulation time và mốc apply/reset rõ ràng.",
-      expected: "Pause không nợ thời gian; N một bước; discarded time được báo.",
-      files: [
-        "include/chamber_math.hpp",
-        "include/chamber_controls.hpp",
-        "include/chamber_panel.hpp",
-        "include/chamber_application.hpp",
-      ],
-      steps: [
-        {
-          title: "Chặn catch-up",
+          title: "Chuẩn bị đáp án khi ít hạt",
           explanation:
-            "Đi qua clock đã có, nối appliedSteps/discardedSeconds ra panel/showcase; tối đa 0,1 s wall và 8 bước/frame, t=tick×dt.",
+            "Hạt ở xa không bị tác động; hạt đã có vận tốc vẫn đi thêm. Đặt kết quả mong đợi trước khi xem ảnh.",
         },
         {
-          title: "Tách STAGED/ACTIVE",
-          explanation: "Enter reset snapshot mới, R lặp ACTIVE, sửa panel chưa áp dụng.",
-        },
-        {
-          title: "Giữ main khi có job",
-          explanation: "held chặn cả single-step trong khi kiểm/đo state riêng.",
-        },
-      ],
-    },
-    "p38-l09": {
-      focus: "Đọc đúng ID/snapshot và giữ vệt có trần.",
-      expected: "33-record probe, ID bất kỳ bằng phím, click 32 ID và 17×256 trail points.",
-      files: [
-        "include/chamber_probe.hpp",
-        "shaders/particle_probe.comp",
-        "include/chamber_application.hpp",
-      ],
-      steps: [
-        {
-          title: "Gather ít record",
-          explanation: "Capture ID/generation/tick/time trước gửi, không full state mỗi frame.",
-        },
-        {
-          title: "Chờ hữu hạn",
-          explanation: "BUFFER_UPDATE visibility và fence completion; timeout không publish.",
-        },
-        {
-          title: "Lấy trail theo time",
-          explanation: "Ring có trần, không thêm khi Pause hoặc nối qua generation.",
-        },
-      ],
-    },
-    "p38-l10": {
-      focus: "Kiểm đủ N mà không biến event loop thành vòng chờ.",
-      expected: "Job riêng kiểm mirror/analytic theo batch; NaN fail, cancel incomplete.",
-      files: [
-        "include/chamber_validation.hpp",
-        "include/chamber_reference.hpp",
-        "include/chamber_verify.hpp",
-      ],
-      steps: [
-        {
-          title: "Khóa snapshot",
-          explanation: "State riêng/settings by value; không dùng ACTIVE làm scratch.",
-        },
-        {
-          title: "Đọc từng batch",
-          explanation: "8.192 record mỗi poll sau fence, trả event loop để hủy.",
-        },
-        {
-          title: "Kiểm hai tầng",
-          explanation: "CPU mirror không thay analytic trajectory và dt convergence.",
-        },
-      ],
-    },
-    "p38-l11": {
-      focus: "Đo đúng scope trên workload cố định.",
-      expected: "4 warm-up/20 paired samples, min/median/max và báo riêng 1M/5M.",
-      files: [
-        "include/chamber_timing.hpp",
-        "include/chamber_benchmark.hpp",
-        "include/chamber_application.hpp",
-      ],
-      steps: [
-        {
-          title: "Poll query",
-          explanation: "Chỉ consume available, không overwrite pending hoặc glFinish theo frame.",
-        },
-        {
-          title: "Chốt phạm vi",
-          explanation: "Update/draw GPU khác frame CPU+present; draw chỉ core/halo.",
-        },
-        {
-          title: "Giữ cấu hình",
-          explanation: "MEASURED giữ snapshot; camera/viewport đổi làm job incomplete.",
-        },
-      ],
-    },
-    "p38-l12": {
-      focus: "Làm rõ chiều sâu mà không thay phương trình chuyển động.",
-      expected: "Core depth/shading, halo sampling rõ, HDR có ngân sách và final độc lập.",
-      files: [
-        "shaders/particle.frag",
-        "include/chamber_renderer.hpp",
-        "include/chamber_post.hpp",
-        "include/chamber_application.hpp",
-      ],
-      steps: [
-        {
-          title: "Sphere impostor",
+          title: "So dữ liệu với đúng nguồn",
           explanation:
-            "Normal/fragment depth cho lớp trước che lớp sau, không chỉ additive points.",
+            "Kiểm CPU trên work/include, so GPU ở cùng thời điểm. Ảnh hoặc thông báo build thành công không thay được hai phép thử đó.",
         },
         {
-          title: "Chặn hậu kỳ",
-          explanation: "Target tối đa 2048×1152, candidate transactional và HUD sau bloom.",
-        },
-        {
-          title: "Nghiệm thu từng cổng",
-          explanation: "Build, CTest, GPU scale, interaction, Canvas và ZIP là bằng chứng riêng.",
+          title: "Chạy lại cả chuyến",
+          explanation:
+            "Đặt lại, cho tàu đi qua rồi đứng yên. Giữ nguyên camera để so khoảng trống gần đường bay; sau đó mới xoay nhìn từ phía khác.",
         },
       ],
     },
@@ -272,84 +168,35 @@ const learning = {
   references: {
     "p38-l01": [
       {
-        label: "SDL_GetWindowSizeInPixels",
-        href: "https://wiki.libsdl.org/SDL3/SDL_GetWindowSizeInPixels",
-        kind: "SDL API",
+        label: "Vertex shader và vị trí trong cảnh",
+        href: "/glossary#vertex-shader",
+        kind: "Thuật ngữ",
       },
     ],
     "p38-l02": [
-      {
-        label: "std430 layout",
-        href: "/glossary#std430-layout",
-        kind: "Thuật ngữ",
-      },
+      { label: "Bước thời gian cố định", href: "/glossary#fixed-timestep", kind: "Thuật ngữ" },
     ],
     "p38-l03": [
       {
-        label: "Cross product",
-        href: "/glossary#cross-product",
-        kind: "Thuật ngữ",
-      },
-    ],
-    "p38-l04": [
-      {
-        label: "Boris và mốc thời gian",
-        href: "/glossary#boris-pusher",
-        kind: "Thuật ngữ",
-      },
-    ],
-    "p38-l05": [
-      {
-        label: "Nghiệm độc lập",
-        href: "/glossary#cpu-oracle",
-        kind: "Thuật ngữ",
-      },
-    ],
-    "p38-l06": [
-      {
-        label: "glBufferData",
-        href: "https://github.com/KhronosGroup/OpenGL-Refpages/blob/main/gl4/glBufferData.xml",
-        kind: "OpenGL API",
-      },
-    ],
-    "p38-l07": [
-      {
-        label: "glMemoryBarrier",
+        label: "Đồng bộ các lần truy cập bộ nhớ trong OpenGL",
         href: "https://github.com/KhronosGroup/OpenGL-Refpages/blob/main/gl4/glMemoryBarrier.xml",
         kind: "OpenGL API",
       },
     ],
-    "p38-l08": [
+    "p38-l04": [
       {
-        label: "Fixed timestep",
-        href: "/glossary#fixed-timestep",
+        label: "So khoảng cách bằng bình phương",
+        href: "/glossary#squared-distance",
         kind: "Thuật ngữ",
       },
     ],
-    "p38-l09": [
-      {
-        label: "glFenceSync",
-        href: "https://github.com/KhronosGroup/OpenGL-Refpages/blob/main/gl4/glFenceSync.xml",
-        kind: "OpenGL API",
-      },
+    "p38-l05": [{ label: "Fixed timestep", href: "/glossary#fixed-timestep", kind: "Thuật ngữ" }],
+    "p38-l06": [
+      { label: "Đo thời gian trên GPU", href: "/glossary#gpu-timer-query", kind: "Thuật ngữ" },
     ],
-    "p38-l10": [
+    "p38-l07": [
       {
-        label: "Mixed tolerance",
-        href: "/glossary#mixed-tolerance",
-        kind: "Thuật ngữ",
-      },
-    ],
-    "p38-l11": [
-      {
-        label: "GPU timer query",
-        href: "/glossary#gpu-timer-query",
-        kind: "Thuật ngữ",
-      },
-    ],
-    "p38-l12": [
-      {
-        label: "SDL3 CMake",
+        label: "Hướng dẫn CMake của SDL3",
         href: "https://wiki.libsdl.org/SDL3/README-cmake",
         kind: "CMake",
       },

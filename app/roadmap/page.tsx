@@ -23,7 +23,7 @@ const partDescriptions: Record<string, string> = {
   "CHUYỂN TỪ RENDERER CPU SANG OPENGL/GLSL":
     "Đưa những bước từng tự viết trên CPU sang pipeline GPU để hiểu vertex shader, fragment shader và ray marching bằng cách đối chiếu trực tiếp.",
   "GPU COMPUTE VÀ HÀNG TRIỆU PHẦN TỬ":
-    "Từ vòng đời compute đến buồng hạt tích điện, thành phố triệu vật thể và xưởng vải 3D. Các phép tính song song phục vụ một cảnh có thể khám phá, điều khiển và kiểm chứng.",
+    "Bắt đầu bằng một phép tính có đáp án để kiểm tra GPU. Rồi lái tàu xuyên qua màn bụi, đi giữa thành phố một triệu vật thể và kéo một góc vải: mỗi cảnh cho thấy một cách dùng GPU khác nhau.",
   "TOÁN CHO ĐỒ HỌA 3D, GIẢ LẬP VÀ HIỆU NĂNG":
     "Tạo vỏ ốc và nút thắt, biến hình triệu hạt, khám phá fractal, nặn vật thể và quan sát đám mây orbital. Toán xuất hiện từ những thay đổi nhìn thấy được trong công cụ bạn đang xây.",
   "TỪ Ô LƯỚI ĐẾN CHẤT LỎNG":

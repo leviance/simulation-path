@@ -8,6 +8,7 @@ export function isGeneratedCoursePath(file) {
     ) ||
     /^(?:content\/registry\.ts|lib\/generated-checkpoint-sources\.ts)$/.test(file) ||
     file === "examples/project-35-shader-hot-reload-lab/assets/low-poly-rocket.obj" ||
+    file === "examples/project-38-kestrel-dust-wake/assets/low-poly-rocket.obj" ||
     file === "examples/project-42-particle-morph-studio/assets/low-poly-rocket.obj" ||
     /^examples\/project-\d{2}-[a-z0-9-]+\/(?:(?:starter|checkpoints|final)\/|CMakeLists\.txt$)/.test(
       file,

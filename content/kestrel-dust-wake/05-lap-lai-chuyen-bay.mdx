@@ -1,0 +1,87 @@
+import { InteractiveLab } from "@/components/labs/interactive-lab";
+import { CourseWorkFile } from "@/components/voxel-work-file";
+
+## Vấn đề cần giải quyết
+
+Bạn vừa sửa một dòng trong shader. Lần chạy thứ hai, vệt bụi rộng hơn lần đầu. Đó là tác dụng của dòng mã vừa sửa, hay chỉ vì lần này bạn giữ phím W lâu hơn một chút? Nếu không bay lại được cùng lộ trình thì so hai tấm ảnh cũng chẳng trả lời nổi.
+
+## Hiểu ý tưởng trước khi viết code
+
+Có ba thứ độc lập: **seed** chọn vị trí ban đầu; **lệnh lái theo từng tick** chọn đoạn tàu quét; **camera** chỉ chọn cách nhìn. Muốn đối chứng chuyển động, giữ hai thứ đầu giống nhau. Muốn đối chứng bằng ảnh thì phải giữ cả thứ ba.
+
+Renderer có thể cho một khung mới sau 1/60 hay 1/30 giây. Mô phỏng ở đây chỉ nhận những bước 1/120 giây: nếu thời gian tích lại đủ và không chạm giới hạn bù, khung thứ nhất cho hai bước, khung thứ hai cho bốn bước. Một giây trôi qua vẫn là 120 bước, không phải “60 ảnh thì chỉ đẩy hạt 60 lần”.
+
+<InteractiveLab demo="kestrel-dust-wake" mode="replay" />
+
+## Viết code từng bước
+
+### 1. Đừng truyền thẳng thời gian một frame làm thời gian một bước
+
+Mở `work/include/wake_flight.hpp`. Theo dõi phần thời gian tích lũy sau một frame. Khi còn ít hơn một bước, giữ phần dư lại; nếu vứt đi, nhiều frame ngắn sẽ làm mô phỏng chậm hơn nhiều frame dài có cùng tổng thời gian.
+
+{/* snippet include/wake_flight.hpp#wake-clock */}
+
+```cpp title="include/wake_flight.hpp — Đổi thời gian thực thành các bước mô phỏng bằng nhau"
+constexpr double step = 1.0 / 120.0;
+remainder += std::clamp(elapsed, 0.0, 8.0 * step);
+const int count = std::min(8, static_cast<int>((remainder + 1e-12) / step));
+remainder = std::max(0.0, remainder - count * step);
+return count;
+```
+
+Bản này nhận tối đa thời gian của **tám bước** từ một frame, tức khoảng 66,7 ms. Nếu dừng ở breakpoint ba giây, nó không đòi chạy bù 360 bước khi bạn quay lại. Vì vậy, lúc so hai lịch vẽ, hãy dùng các khoảng bình thường; nếu chạm giới hạn bù thì phải so **số bước thực chạy**, không lấy đồng hồ treo tường làm bằng chứng.
+
+### 2. Tách ba thao tác dễ nhầm
+
+Buông toàn bộ phím lái: tàu đứng lại, bụi còn vận tốc vẫn đi. Nhấn Space để tạm dừng: cả tàu và bụi đều giữ nguyên trong thế giới. Ở trạng thái đó nhấn N: chỉ cho phép đúng một bước, rồi trở về trạng thái dừng. Xoay camera trong lúc Pause có thể thay mọi pixel trên ảnh mà không đổi dữ liệu một hạt nào.
+
+Ở chỗ đi tàu, `Flight::step` chụp vị trí đầu rồi chọn hướng bay của lần này. Trong lượt mẫu, hướng trở về zero sau số tick quy định; không có dịch chuyển mới nhưng đồng hồ không dừng. Đây cũng là lý do hai ảnh cuối lấy được cùng vị trí tàu, khác vị trí hạt.
+
+{/* snippet include/wake_flight.hpp#wake-flight-path */}
+
+```cpp title="include/wake_flight.hpp — Lộ trình mẫu dừng tàu nhưng không dừng tick"
+const Vec3 from = ship;
+Vec3 course = unit(input);
+if (replay) {
+    course = {};
+    if (ticks < endOfPass)
+        course = {1, 0, 0};
+}
+ship = ship + course * (fixedDt * flightSpeed);
+```
+
+Chú ý tại sao phím Space còn xóa phần thời gian tích lũy, và N chỉ xin bước lẻ khi đang Pause. Nếu bấm Pause rồi chờ năm giây để xem thân tàu, ta không muốn phải chạy bù năm giây ấy lúc tiếp tục.
+
+{/* snippet src/main.cpp#wake-pause-step */}
+
+```cpp title="src/main.cpp — Đổi trạng thái thời gian và chỉ xin một bước khi đang dừng"
+case SDLK_SPACE:
+    flight.paused = !flight.paused;
+    clock = {};
+    break;
+case SDLK_N:
+    single = flight.paused;
+    break;
+```
+
+### 3. Chuẩn bị một chuyến bay làm mốc
+
+Thử R để trở về đám bụi ban đầu. Dùng F để chạy đường bay thẳng mẫu rồi dừng tàu; đừng cố giữ W bằng tay đúng một khoảng thời gian. Chế độ mẫu bay theo +X trong 212 bước. Tàu dừng ở đó, bụi tiếp tục thêm 60 bước cho tới mốc chụp `coast`, tức thêm đúng nửa giây mô phỏng. Khi điều tra một lỗi, ghi seed, số hạt và mốc đang xét. So cùng **số tick**, không chọn “ảnh thứ 120”.
+
+<CourseWorkFile project="38" step={5} path="include/wake_flight.hpp" />
+
+## Ghép các phần lại
+
+Đặt lại rồi chạy đường mẫu hai lần, cùng số hạt. Tạm dừng, đổi góc nhìn, đặt lại và lặp thêm lần nữa. Camera khác có thể khiến vệt trông dày hay thưa hơn; phép so dữ liệu phải dùng vị trí trong thế giới. Đó là lý do bộ kiểm cuối khóa so trạng thái, chứ không lấy “trông gần giống ảnh mẫu” để thay kết quả.
+
+## Thử làm sai để hiểu đúng
+
+Tạm cho một frame đúng một lần cập nhật, bất kể thời gian thật. Với cùng 1/10 giây báo vào, lịch gồm 3 frame ở 30 FPS cho 3 lần đẩy, còn lịch 12 frame ở 120 FPS cho 12 lần. Khôi phục bộ tích lũy: cả hai lịch phải dẫn tới 12 bước trong điều kiện không phải bỏ bớt bước. Đừng dùng phím lái thật cho thí nghiệm lịch thời gian này; lệnh phải giống nhau ở từng tick.
+
+## Tự kiểm tra kết quả
+
+Nhả phím, Pause và N cho ba hành vi khác nhau. Cùng seed và cùng đường mẫu cho phép so cùng hạt ở cùng tick; camera không nằm trong đầu vào của phép cập nhật. Bạn giải thích được trường hợp sau một lần khựng dài mà số tick thực không bằng thời gian thực nhân 120.
+
+## Bài tập mở rộng
+
+Tính số bước dự kiến khi khoảng thời gian một frame xen kẽ 1/40 và 1/120 giây. Sau hai frame cần đủ bốn bước. Khi chuyến bay đã lặp lại được, sang [bài 06: đo chi phí cập nhật và vẽ](/projects/kestrel-dust-wake/06-do-mot-trieu-hat).

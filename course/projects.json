@@ -275,11 +275,11 @@
   },
   {
     "id": "38",
-    "slug": "charged-particle-chamber",
-    "sourceDirectory": "project-38-charged-particle-chamber",
-    "checkpointCount": 12,
-    "demoId": "charged-particle-chamber",
-    "contentRevision": 2,
+    "slug": "kestrel-dust-wake",
+    "sourceDirectory": "project-38-kestrel-dust-wake",
+    "checkpointCount": 7,
+    "demoId": "kestrel-dust-wake",
+    "contentRevision": 3,
     "shaderRuntimePerTarget": true
   },
   {

@@ -225,7 +225,7 @@ export const gpuGlossaryTerms = [
     id: "particle-lifecycle",
     term: "Particle lifecycle",
     definition:
-      "Chuỗi trạng thái từ sinh hạt, cập nhật, hết lifetime rồi tái sinh trong một emitter. Không phải mô phỏng hạt nào cũng có lifecycle ấy: Project 38 giữ ID/state lâu dài và không respawn để tránh làm đổi nghiệm quỹ đạo.",
+      "Vòng đời của hạt trong một nguồn phát: hạt sinh ra, di chuyển, hết thời gian sống rồi nhường chỗ cho hạt khác. Bụi ở Project 38 thì khác: hạt có sẵn từ đầu và giữ nguyên ID sau khi tàu đi qua.",
   },
   {
     id: "deterministic-particle-initialization",
@@ -243,13 +243,13 @@ export const gpuGlossaryTerms = [
     id: "point-sprite",
     term: "Point sprite",
     definition:
-      "Primitive GL_POINTS có vùng fragment riêng và gl_PointCoord trong hình vuông điểm. Project 38 cắt góc, dựng normal và fragment depth để tạo sphere impostor; core depth và halo là hai pass khác nhau, không chỉ additive blend toàn cảnh.",
+      "Một đỉnh được vẽ thành một ô nhỏ trên màn hình bằng GL_POINTS. Trong ô đó, gl_PointCoord cho biết fragment nằm ở đâu; chẳng hạn, có thể bỏ bốn góc để chấm bụi trông tròn mà không phải dựng một quả cầu cho từng hạt.",
   },
   {
     id: "gpu-resident-state",
     term: "GPU-resident state",
     definition:
-      "Trạng thái được giữ và biến đổi trên GPU qua nhiều frame thay vì đọc về CPU rồi upload lại. Project 38 cho Boris compute ghi position/velocity trong SSBO, đặt barrier rồi để vertex shader đọc cùng buffer; frame thường chỉ readback probe nhỏ.",
+      "Dữ liệu được giữ trên GPU qua nhiều khung hình. Ở Project 38, compute shader ghi vị trí và vận tốc mới của hạt bụi vào SSBO. Sau bước đồng bộ, vertex shader đọc bộ đệm đó để vẽ, không cần vòng qua CPU.",
   },
   {
     id: "delta-time-clamp",
@@ -267,7 +267,7 @@ export const gpuGlossaryTerms = [
     id: "gpu-validation-probe",
     term: "GPU validation probe",
     definition:
-      "Workload nhỏ, deterministic chạy bằng cùng GPU program rồi được readback để so CPU oracle. Nó giúp kiểm kernel trước khi tăng N nhưng không thay validation toàn N. Trong Project 38, probe 33 record phục vụ inspector; job riêng mới kiểm đủ state GPU.",
+      "Phép kiểm có chủ đích: chạy shader với dữ liệu biết trước rồi đọc kết quả về để so. Chẳng hạn, có thể chọn một hạt ngay cạnh đường bay và một hạt ở xa để kiểm hướng đẩy. Đọc đúng hai hạt không chứng minh toàn bộ mảng đã được cập nhật.",
   },
   {
     id: "parallel-reduction",

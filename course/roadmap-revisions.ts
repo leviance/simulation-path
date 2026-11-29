@@ -27,6 +27,18 @@ function landscapeRevision(
 }
 
 export const roadmapRevisions: Readonly<Record<string, ProjectRevision>> = {
+  "38": {
+    previousTitle: "Buồng hạt tích điện 3D",
+    previousSlug: "charged-particle-chamber",
+    replacement: { slug: "kestrel-dust-wake" },
+    summary: "Lái Kestrel xuyên qua một màn bụi đứng yên, dừng tàu rồi nhìn lại.",
+    outcome: "Đám bụi mở thành một lối đi. Khi tàu dừng lại, hạt đã bị đẩy vẫn tiếp tục trôi.",
+    question: "GPU phải giữ lại điều gì để bụi còn trôi khi tàu đã đi khỏi?",
+    interactions: ["Lái tàu, dừng lại rồi xoay camera.", "Chạy lại cùng seed, tạm dừng và bước từng nhịp."],
+    concepts: ["Vị trí và vận tốc qua nhiều khung hình.", "Compute và renderer cùng dùng một SSBO."],
+    prerequisites: "Vector, camera và compute shader ở Project 37; ZIP đã kèm tàu của Project 34.",
+    workload: "Ít nhất một triệu hạt độc lập được cập nhật và vẽ thật trên GPU.",
+  },
   "40": {
     previousTitle: "“Thành phố hạt” trên GPU: xây grid và tìm hàng xóm song song",
     replacement: {

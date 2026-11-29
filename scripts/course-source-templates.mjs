@@ -3,7 +3,7 @@ import path from "node:path";
 
 // The first viewer owns this OBJ, its Wavefront loader and its palette.
 export function inheritsViewerSpacecraft(id) {
-  return id === "35" || id === "42";
+  return ["35", "38", "42"].includes(id);
 }
 
 // Share authored inputs, not sibling ZIPs or generated files. A pin imports
@@ -26,7 +26,7 @@ export function courseSourceTemplates(workspace, project) {
   }
   collect(path.join(workspace, "examples", project.sourceDirectory, "source-template"), "", 0);
   if (inheritsViewerSpacecraft(project.id)) {
-    // Both the shadow stage and the particle sculpture ZIP must run independently.
+    // Every project that reuses Kestrel must also run from its own extracted ZIP.
     const viewer = path.join(
       workspace,
       "examples/project-34-dual-renderer-cube/source-template/include",

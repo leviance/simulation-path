@@ -233,14 +233,15 @@ test("generated summaries retain actual previous titles and progress is not inva
   );
 });
 
-test("glossary distinguishes rebuilt chamber/cloth products from superseded examples", async () => {
+test("glossary distinguishes rebuilt wake/cloth products from superseded examples", async () => {
   const gpu = await readFile(new URL("../lib/glossary-gpu.ts", import.meta.url), "utf8");
   const physics = await readFile(new URL("../lib/glossary-physics.ts", import.meta.url), "utf8");
   const cloth = await readFile(
     new URL("../lib/glossary-cloth-workshop.ts", import.meta.url),
     "utf8",
   );
-  assert.match(gpu, /Project 38 cho Boris compute/);
+  assert.match(gpu, /Ở Project 38, compute shader ghi vị trí và vận tốc mới của hạt bụi vào SSBO/);
+  assert.doesNotMatch(gpu, /Project 38 cho Boris compute/);
   assert.doesNotMatch(gpu, /Bản cũ của Project 40 \(GPU Spatial Grid\)/i);
   assert.match(cloth, /id: "cloth-csr-grid"/);
   assert.match(cloth, /Grid 3D\/CSR/);

@@ -55,7 +55,7 @@ Trên trang **Lộ trình**, mở **Chọn đường học theo thứ bạn mu�
 | Vật lý và numerical methods              |   22–26 | Projectile, integrator, collision, spring và chaos                                                     |
 | Cấu trúc không gian và hiệu năng         |   27–32 | Brute force, spatial grid, quadtree, octree, Barnes–Hut, AoS/SoA                                       |
 | Chuyển từ renderer CPU sang OpenGL/GLSL  |   33–36 | Đối chiếu CPU/GPU, shader và ray marching                                                              |
-| GPU compute và hàng triệu phần tử        |   37–40 | Compute, buồng hạt tích điện, thành phố triệu vật thể và xưởng vải 3D                                  |
+| GPU compute và hàng triệu phần tử        |   37–40 | Kiểm phép tính trên GPU, lái tàu rẽ màn bụi, khám phá thành phố triệu vật thể và kéo vải trong không gian 3D |
 | Toán cho đồ họa 3D, giả lập và hiệu năng |   41–45 | Tạo mesh, biến hình hạt, fractal, điêu khắc thể tích và Atomic Playground                              |
 | Từ ô lưới đến chất lỏng                  |   46–51 | Cellular automata, heat, vector field, Stable Fluids và SPH                                            |
 | Ray, volume và giả lập X-ray             |   52–57 | Intersection, volume ray marching, detector, CT và Monte Carlo                                         |

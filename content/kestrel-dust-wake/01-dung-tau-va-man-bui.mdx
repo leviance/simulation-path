@@ -1,0 +1,101 @@
+import { InteractiveLab } from "@/components/labs/interactive-lab";
+import { CourseWorkFile } from "@/components/voxel-work-file";
+
+## Vấn đề cần giải quyết
+
+Bạn vừa tải ZIP. Đừng mở lời giải hay bắt đầu bằng một triệu hạt. Trước hết hãy dựng một cảnh đủ dễ nhìn để sau này nhận ra có gì đã đổi: tàu ở một phía, màn bụi ở phía trước, cả hai đang đứng yên. Nếu các điểm đã nhảy lung tung ngay lúc này thì khi tàu chạy, ta không thể biết đó là bụi bị đẩy hay lỗi ở hàm vẽ.
+
+## Hiểu ý tưởng trước khi viết code
+
+Lấy một hạt ở gần cánh tàu làm mốc. Khi ta xoay camera, nó có thể trượt ngang trên **ảnh**, nhưng khoảng cách từ hạt đến cánh tàu trong **thế giới** không được thay đổi. Vì vậy ta lưu vị trí 3D của hạt ở lúc dựng cảnh, không lấy tọa độ pixel hiện trên cửa sổ làm vị trí của nó.
+
+Bài này dùng đúng chiếc Kestrel của Project 34, cả hình dáng lẫn màu từng mặt. Đó là mốc kích thước cho mắt nhìn chứ không phải một bài viết lại chương trình đọc OBJ. Màn bụi cần một chút độ dày: nhiều hạt nằm ở cao độ và độ sâu khác nhau, không phải các chấm trên một tấm ảnh đặt trước camera.
+
+<InteractiveLab demo="kestrel-dust-wake" mode="scene" />
+
+## Viết code từng bước
+
+### 1. Chạy cửa sổ của chính mình
+
+Giải nén ZIP vào một thư mục mới. Tại thư mục chứa `CMakeLists.txt`, làm lần lượt:
+
+```powershell title="PowerShell — tạo work/ và chạy starter trên Windows"
+cmake -S . -B build-work -DCOURSE_WORKBOOK=ON
+cmake --build build-work --config Release --target project_38_work --parallel 2
+.\build-work\Release\project_38_work.exe
+```
+
+CMake sao chép starter vào `work/` **một lần**. Các lần build sau giữ lại bài bạn đã viết. Dùng Ninja hoặc Makefiles một cấu hình thì executable ở `build-work/`, không có thư mục `Release/`; chọn `-DCMAKE_BUILD_TYPE=Release` lúc cấu hình. Nếu không tạo được OpenGL 4.3 context, hãy giải quyết lỗi đó trước: thêm bụi không chữa được lỗi tạo cửa sổ. Đóng cửa sổ trước khi build lại.
+
+Trước lúc vẽ, đọc cách `grain(id, seed)` cho vị trí ban đầu. `x` và `z` phân bố hạt trong chiều ngang và chiều sâu; `y` thêm độ dày quanh một gợn rất nhẹ. Dấu ngoặc rỗng ở cuối bản ghi cho vận tốc ban đầu bằng không. Cùng một ID, cùng một seed thì phải trở về cùng điểm. Đây là phần đã có trong khung khởi đầu để bạn biết dữ liệu mình sắp vẽ.
+
+{/* snippet include/wake_model.hpp#wake-seed-layer */}
+
+```cpp title="include/wake_model.hpp — Tạo lớp bụi có độ dày và vận tốc ban đầu bằng không"
+const float along = 2.0F * sample(id, 0, seed) - 1.0F;
+const float width = std::sqrt(1.0F - along * along);
+const float x = 3.05F * along + 0.42F * (sample(id, 5, seed) - 0.5F);
+const float across = 1.3F * (sample(id, 1, seed) - 0.5F) + 0.7F * (sample(id, 6, seed) - 0.5F);
+const float z = 2.35F * width * across + 0.17F * std::sin(1.2F * x);
+const float ridge = 0.12F * std::sin(1.2F * x + 2.1F * z);
+const float y = ridge + (0.28F + 0.26F * width) * (sample(id, 2, seed) + sample(id, 3, seed) - 1.0F);
+return {{x, y, z, sample(id, 4, seed)}, {}};
+```
+
+### 2. Đặt tàu và lớp bụi vào cùng một thế giới
+
+Tìm đoạn vẽ dưới đây trong `work/include/wake_scene.hpp`. Lần theo dữ liệu tới hai chỗ: nơi tạo đám bụi ban đầu và nơi camera chiếu vị trí ra màn hình. Chỉ chỗ thứ hai phụ thuộc góc nhìn. Đường nạp model lấy OBJ đã đóng gói trong `assets/`; không cần một bản checkout Project 34 ở bên cạnh.
+
+{/* snippet include/wake_scene.hpp#wake-static-layer */}
+
+```cpp title="include/wake_scene.hpp — Dựng cảnh đứng yên để có mốc đối chiếu"
+gl.UseProgram(dustProgram);
+view.bind(gl, dustProgram, width, height);
+gl.BindBufferBase(GL_SHADER_STORAGE_BUFFER, 0, dust.buffer);
+gl.Enable(GL_PROGRAM_POINT_SIZE);
+gl.Enable(GL_BLEND);
+gl.BlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+gl.DepthMask(GL_FALSE);
+const float density = std::clamp(60000.0F / static_cast<float>(dust.count), 0.009F, 1.0F);
+gl.Uniform1f(gl.GetUniformLocation(dustProgram, "density"), density);
+gl.Uniform1f(gl.GetUniformLocation(dustProgram, "framebufferScale"), static_cast<float>(height) / 640.0F);
+gl.DrawArrays(GL_POINTS, 0, static_cast<GLsizei>(dust.count));
+```
+
+Đọc tiếp phần vẽ Kestrel. `origin` xác định tàu đang ở đâu, `nose` là hướng mũi, còn `wing` chỉ hướng ngang của cánh. Tích có hướng với trục thẳng đứng sẽ rất nhỏ khi mũi chỉ thẳng lên trời, nên cần một hướng ngang dự phòng. Lời gọi cuối chỉ vẽ các tam giác của model, không biến các đường kẻ trên sàn thành một phần thân tàu.
+
+{/* snippet include/wake_scene.hpp#wake-hull */}
+
+```cpp title="include/wake_scene.hpp — Đặt các mặt có sẵn của Kestrel vào cảnh"
+uniform(gl, solid, "origin", ship);
+Vec3 wing = unit(cross(heading, {0, 1, 0}));
+if (length(wing) < 0.01F)
+    wing = {0, 0, 1};
+uniform(gl, solid, "nose", heading);
+uniform(gl, solid, "wing", wing);
+gl.DrawArrays(GL_TRIANGLES, gridVertices, shipCount);
+```
+
+Ở lượt bụi, từng điểm đọc tọa độ từ SSBO; ở lượt tàu, đỉnh lại đến từ mesh. Hai loại dữ liệu khác nhau vẫn cùng đi qua một camera. Đó là điều khiến thân tàu và lớp bụi gặp nhau đúng vị trí khi ta nhìn chéo.
+
+### 3. Chạy lại sau khi ghép tệp
+
+Các mục bên dưới chỉ đúng vị trí cần thêm hoặc thay trong `work/`. Hãy bắt đầu với phần tạo dữ liệu, sau đó nối vào vòng vẽ; đừng sửa `final/`. Khi đổi seed, bố cục hạt có thể khác; khi không đổi seed, nút đặt lại phải cho bạn cùng bố cục.
+
+<CourseWorkFile project="38" step={1} path="include/wake_scene.hpp" />
+
+## Ghép các phần lại
+
+Build lại `project_38_work` rồi nhìn dọc thân tàu. Đổi góc sao cho vài hạt che thân, sau đó xoay về góc cũ. Hạt và tàu phải gặp lại nhau ở đúng vị trí trên hình. Chưa có vệt nào phía sau đuôi: đó là kết quả đúng của bài 01.
+
+## Thử làm sai để hiểu đúng
+
+Thử sinh một seed mới ở mỗi khung vẽ. Kể cả khi giữ nguyên camera, màn bụi cũng nhấp nháy: khung sau thật ra chứa một lớp bụi khác. Khôi phục lại việc tạo dữ liệu một lần. Thử tiếp chỉ dịch camera sang bên. Ảnh thay đổi lần nữa, nhưng lần này các hạt vẫn giữ nguyên quan hệ gần–xa với nhau. Cả hai thí nghiệm đều làm hình đổi, chỉ một thí nghiệm làm dữ liệu thế giới đổi.
+
+## Tự kiểm tra kết quả
+
+Bạn mở được bản `work`, thấy tàu và bụi cùng trong cảnh, chỉ ra chỗ tạo vị trí ban đầu và chỗ chỉ đọc vị trí để vẽ. Giữ nguyên camera vài giây: trước khi thêm vận tốc, không hạt nào được tự trôi.
+
+## Bài tập mở rộng
+
+Chọn trước một hạt sát phần mũi và một vùng thưa ở xa. Thử đoán hạt nào sẽ dời chỗ khi tàu bay thẳng. Ta sẽ bắt đầu với đúng hai tình huống đó ở [bài 02: đẩy một hạt rồi để nó tự trôi](/projects/kestrel-dust-wake/02-cu-hich-dau-tien).

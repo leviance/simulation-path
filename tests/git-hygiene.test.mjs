@@ -26,6 +26,7 @@ const outputs = [
   "examples/project-78-floating-point/final/src/main.cpp",
   "examples/project-78-floating-point/CMakeLists.txt",
   "examples/project-35-shader-hot-reload-lab/assets/low-poly-rocket.obj",
+  "examples/project-38-kestrel-dust-wake/assets/low-poly-rocket.obj",
   "examples/project-42-particle-morph-studio/assets/low-poly-rocket.obj",
   "public/downloads/project-78-floating-point.zip",
   "public/downloads/manifest.json",

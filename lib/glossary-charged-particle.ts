@@ -5,14 +5,14 @@ export const chargedParticleGlossaryTerms: GlossaryTerm[] = [
     id: "lorentz-force",
     term: "Lorentz force",
     definition:
-      "Lực q(E + v × B) tác dụng lên hạt mang điện trong trường ngoài. Trong Project 38, chia lực cho mass dương để có gia tốc; đổi thứ tự v và B làm sai dấu. Mô hình phi tương đối tính dùng đơn vị chuẩn hóa, không tính tương tác giữa các hạt.",
+      "Lực q(E + v × B) tác dụng lên một hạt mang điện. Điện trường E góp phần ngay cả khi hạt đứng yên; phần do từ trường B phụ thuộc vào vận tốc v. Đảo thứ tự v và B trong tích có hướng sẽ đảo chiều của phần lực này.",
     keywords: "lực điện từ điện trường từ trường charged particle q mass",
   },
   {
     id: "boris-pusher",
     term: "Boris pusher",
     definition:
-      "Cách tiến vận tốc bằng nửa xung điện, phép quay do từ trường rồi nửa xung điện còn lại. Project 38 ghép drift đối xứng để x/v cùng ở thời điểm đầy đủ; không trộn với implementation lưu v ở nửa bước. Giữ tốc độ trong trường chỉ B chưa bảo đảm pha/quỹ đạo chính xác ở mọi dt.",
+      "Phương pháp cập nhật vận tốc của hạt mang điện: nhận một nửa xung do điện trường, quay vận tốc do từ trường, rồi nhận nửa xung điện còn lại. Khi chỉ có từ trường, giữ đúng độ lớn vận tốc chưa đủ: sau nhiều bước, hạt vẫn có thể lệch góc so với vị trí đúng trên quỹ đạo.",
     keywords: "integrator full time half step Boris dt convergence",
   },
   {

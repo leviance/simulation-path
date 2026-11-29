@@ -186,7 +186,7 @@ export const roadmapSeed = [
   },
   {
     id: 38,
-    title: "Buồng hạt tích điện 3D: quỹ đạo trong điện trường và từ trường",
+    title: "Tàu rẽ màn bụi",
     part: "GPU COMPUTE VÀ HÀNG TRIỆU PHẦN TỬ",
   },
   {

@@ -207,7 +207,7 @@ AI Agent tự thiết kế curriculum để đưa người học từ kiến th�
 35. **Sân khấu bóng đổ** — Kéo đèn quanh tàu của Project 34, nâng tàu khỏi bệ rồi chỉ đổi góc nhìn để kiểm bóng còn bám đúng ô sàn.
 36. **Căn phòng hình khối không mesh: ray-march sphere, box và torus** — Scene 3D procedural với camera, normal, lighting và step-count heatmap.
 37. **Máy tính vector 1 triệu phần tử trên GPU** — Dashboard kiểm chứng vòng đời compute; tách kernel time và chi phí upload/readback.
-38. **Buồng hạt tích điện 3D: quỹ đạo trong điện trường và từ trường** — GPU giữ/cập nhật state và render trực tiếp ít nhất một triệu hạt; quan sát quỹ đạo, đối chiếu nghiệm tham chiếu và thử mốc năm triệu theo phần cứng.
+38. **Tàu rẽ màn bụi** — Lái Kestrel xuyên qua một lớp bụi đứng yên rồi dừng tàu. Bụi vừa bị đẩy vẫn trôi, còn bụi ở xa không nhúc nhích. GPU giữ, cập nhật và vẽ ít nhất một triệu hạt; năm triệu là mốc thử thêm nếu phần cứng cho phép.
 39. **Khám phá thành phố 3D với một triệu vật thể** — GPU lọc object theo camera, compact visible IDs và dựng lệnh vẽ; reduction/scan phục vụ cảnh có thể khám phá, không chỉ xuất bảng số.
 40. **Xưởng vải 3D: kéo, ghim và thả vải phủ lên vật thể** — GPU giải constraints và tiếp xúc cho ít nhất 100.000 đỉnh động; quan sát nếp gấp, strain và va chạm, có mốc một triệu đỉnh mở rộng theo phần cứng.
 41. **Xưởng hình học 3D: tạo vỏ ốc, dải Möbius và nút thắt** — Kéo tham số để sinh mesh có ánh sáng, xem seam/normal/UV và xuất mô hình; học curve/surface/frame qua hình đang thay đổi.
@@ -265,7 +265,7 @@ Project 01–72 vẫn thuộc lộ trình chính; Project 73–78 vẫn tùy ch�
 | Vật lý — 22–26 | Cần input, vector và timing; không buộc học toàn bộ renderer. Nếu chọn cảnh 3D, chuẩn bị camera/presentation cần thiết. Mỗi hệ có mô hình và phép kiểm chứng riêng. |
 | Không gian và hiệu năng — 27–32 | 27–28 dùng vector, timestep và tọa độ 2D; 29 dùng camera 2D/AABB; 30 cần camera 3D, AABB và frustum; 31 thêm integration và tổng hợp lực bằng cây. 32 không bắt buộc học N-body ở 31. |
 | Graphics GPU — 33–36 | 33 đối chiếu triangle CPU/GPU; 34 chuyển viewer 21 sang hai backend; 35 dựng bóng đổ từ hai góc nhìn và nạp lại shader; 36 thêm SDF và ray marching. Không bắt buộc học xong 22–32. |
-| GPU compute — 37–40 | Cần OpenGL/GLSL và kiểm tra phần cứng. 37 dạy vòng đời compute; 38 dựng buồng hạt tích điện; 39 dùng reduction/scan, compaction và indirect draw để khám phá thành phố 3D; 40 dùng solver/grid/contact để dựng xưởng vải 3D. 38 cần vector/cross, camera và timestep; lực/Boris được giải thích tại chỗ. 39 có thể đi thẳng từ 37 và nền graphics 34 bằng scaffold nhiều pass. 40 cần kiến thức constraint và grid được chuẩn bị tại chỗ hoặc từ 25/28; không bắt học luật Boids hay điện từ trước. |
+| GPU compute — 37–40 | 37 dạy cách giao việc cho GPU và kiểm tra kết quả. 38 dùng lại tàu ở 34: từng hạt bụi giữ vận tốc của nó sau khi tàu đi qua. Cần vector, camera và bước thời gian; cách tìm hạt nằm gần đường bay được giải thích ngay trong bài. 39 dùng reduction/scan, compaction và indirect draw để khám phá thành phố 3D; có thể đi thẳng từ 37 và nền đồ họa 34 nhờ khung nhiều pass được cung cấp. 40 dùng solver/grid/contact cho xưởng vải 3D; chuẩn bị constraint và grid tại chỗ hoặc từ 25/28, không yêu cầu học luật Boids. |
 | Toán cho đồ họa 3D và giả lập — 41–45 | Cần vector/camera/graphics, dùng lại compute/scan từ 37–39 khi cần; không bắt học vật lý nguyên tử, MD hoặc vải 40. 41 tạo mesh từ công thức; 42 morph particle qua sampling/ánh xạ/nội suy; 43 khám phá fractal; 44 nặn scalar field và trích mesh; 45 dùng field orbital được cung cấp để dựng Atomic Playground. Toán mới được giải thích tại thay đổi nhìn thấy trong app, mỗi gói chạy độc lập. |
 | Trường và chất lưu — 46–51 | 46 là cellular automata độc lập. 47–49 đi theo dữ liệu trên lưới; 50–51 đi theo hạt. SPH cần integration và tìm hàng xóm; không bắt hoàn thành các công cụ 41–45. Trước 51 phải mở rộng grid, kernel và đơn vị sang 3D. |
 | Ray và tạo ảnh — 52–57 | 52 cần vector/camera; 53 cần mảng 3D và nội suy; 54 thêm graphics GPU. 55–56 nối tích phân theo tia với detector/reconstruction; 57 thêm xác suất. Không bắt học chất lưu trước. |
@@ -283,7 +283,7 @@ Các yêu cầu dưới đây xác định bối cảnh sử dụng và phần �
 - **22–26:** 22 gắn quỹ đạo với việc nhắm mục tiêu; 23 so integrator trên cùng hệ và giải thích lực lò xo đơn trước chain ở 25; 24 dùng ca va chạm có kiểm chứng trước bể nhiều bóng; 25 phân biệt damping vật lý với sai số số học; 26 phân biệt chaos với integration error.
 - **27–32:** 27–28 là cùng ứng dụng Boids trước/sau tối ưu; 29 là bản đồ có đối tượng mang diện tích; 30 là công cụ khảo sát dữ liệu 3D; 31 giải bài toán tương tác xa bằng xấp xỉ; 32 khảo sát chi phí bộ nhớ bằng đài phun hạt CPU. Không thay sản phẩm bằng việc rê chuột tô màu các điểm hoặc chỉ vẽ các hộp của cây.
 - **33–36:** 33 nối renderer CPU với GPU. 34 kế thừa viewer 21; 35 mang cùng tàu lên sân khấu và dùng shadow map để tìm vùng bị cánh tàu che. 36 giữ quy trình reload để dựng cảnh SDF, khác với tích lũy mật độ ở 54.
-- **37–40:** 37 là bài thí nghiệm phép tính độc lập và chi phí truyền dữ liệu. 38 giữ state qua nhiều bước để dựng buồng hạt tích điện 3D, không lặp đài phun CPU 32. 39 dùng reduction/scan/compaction để chọn object và dựng lệnh vẽ cho một thành phố 3D có thể khám phá. 40 nối constraint solver, grid 3D và tiếp xúc vào bề mặt vải có thể kéo/ghim/thả; chuỗi lò xo 25 chỉ là kiến thức cầu nối, không thay sản phẩm mesh. 38–40 có viewport 3D làm đầu ra chính, dashboard/debug hỗ trợ hiện tượng và kiểm chứng; không giới thiệu primitive hoặc số phần tử lớn như sản phẩm duy nhất.
+- **37–40:** 37 là bài thí nghiệm phép tính độc lập và chi phí truyền dữ liệu. Ở 38, Kestrel rẽ một lối qua màn bụi; GPU nhớ hạt nào đã được tàu đẩy và hạt đó đang trôi về đâu. Bài này không lặp đài phun CPU 32. 39 dùng reduction/scan/compaction để chọn object và dựng lệnh vẽ cho một thành phố 3D có thể khám phá. 40 nối constraint solver, grid 3D và tiếp xúc vào bề mặt vải có thể kéo/ghim/thả; chuỗi lò xo 25 chỉ là kiến thức cầu nối, không thay sản phẩm mesh. 38–40 có viewport 3D làm đầu ra chính, dashboard/debug hỗ trợ hiện tượng và kiểm chứng; không giới thiệu primitive hoặc số phần tử lớn như sản phẩm duy nhất.
 - **41–45:** mỗi project là một công cụ đồ họa tương tác có câu hỏi gợi tò mò. 41 biến công thức thành mesh có thể chỉnh/xuất; 42 lấy mẫu mesh và biến hình triệu hạt; 43 dùng phép lặp/DE để khám phá fractal 3D; 44 chỉnh trường số bằng cọ rồi trích bề mặt; 45 dùng density orbital được cung cấp để dựng cloud triệu điểm và công cụ đo/quan sát. Chia sẻ scaffold/primitive có giải thích, không chia một bài vật lý thành năm project. Bắt đầu từ kết quả nhìn/thao tác được, dùng lỗi hình và chi phí để dẫn vào toán/code, không kết thúc ở bảng công thức hoặc benchmark trống.
 - **46–51:** cát/nước cellular ở 46 không phải solver chất lưu. 47 đặt câu hỏi nguồn nhiệt/điều kiện biên; 48 dùng tracer để thấy tác dụng của trường; 49 là công cụ khói Eulerian; 50 mở cách biểu diễn Lagrangian bằng SPH; 51 mở rộng SPH sang 3D/GPU. Không gọi mô hình sau là bản chính xác hơn của mô hình trước chỉ vì trông đẹp hơn.
 - **52–57:** 52 là công cụ hình học dùng lại cho picking; 53–56 dùng chung phantom và các phép quan sát khi hợp lý. Slice của volume, volume compositing, attenuation X-ray và reconstruction CT là bốn công việc khác nhau. 57 là nhánh lấy mẫu ngẫu nhiên, có uncertainty; không gọi kết quả là công cụ chẩn đoán hoặc mô phỏng lâm sàng đã được kiểm định.
@@ -297,8 +297,8 @@ Các yêu cầu dưới đây xác định bối cảnh sử dụng và phần �
 | --- | --- |
 | Camera/phép quay 12–14 và về sau | Giới thiệu orientation; có thể học 73 khi cần quaternion/SLERP, không buộc học toàn bộ quaternion để đi tiếp. |
 | Picking 3D ở 30, 60 hoặc mesh viewer | Dạy phần ray/AABB/intersection cần dùng từ 52 trước thao tác đó, hoặc công bố rõ phương pháp chọn khác. Mesh lớn có thể học thêm BVH 74. |
-| Integrator 23, 25, 26, 38 | State, đạo hàm, phương trình vi phân và ý nghĩa một bước thời gian được giải thích trên hệ nhỏ trước khi gọi solver. |
-| Điện trường/từ trường ở 38 | Giải thích lực Lorentz, dấu q, khối lượng dương, đơn vị và trường ngoài. Dạy Boris pusher cùng mốc cả bước/nửa bước; kiểm một hạt trước khi mở rộng số lượng. Không yêu cầu học Maxwell/Poisson hoặc mô phỏng plasma ở phần khác. |
+| Integrator 23, 25, 26 | State, đạo hàm, phương trình vi phân và ý nghĩa một bước thời gian được giải thích trên hệ nhỏ trước khi gọi solver. |
+| Đường bay và quán tính ở 38 | Dùng một đoạn thẳng nối hai vị trí kế tiếp của tàu để tìm hạt nào vừa bị đẩy. Trên một hạt, phân biệt rõ cú hích do tàu đi qua với quãng đường hạt tự trôi sau đó. Giải thích phép chiếu lên đoạn, vận tốc và bước thời gian tại chỗ; không cần động lực học chất khí. |
 | GPU visibility/indirect draw ở 39 | Chuẩn bị camera/frustum, bounding volume và mesh instancing từ nền graphics; giải thích mask, prefix, ID và draw command trên fixture nhỏ trước khi đưa vào scene triệu object. Phân biệt frustum culling với occlusion, không giấu occlusion/streaming trong scaffold. |
 | Vải/constraint/contact ở 40 | Dạy inverse mass, rest shape, gradient của constraint, compliance và multiplier trên một/hai ràng buộc; giải thích coloring/gather và residual trước khi tăng mesh. Grid từ 28 phải được mở rộng indexing/stencil/predicate sang 3D, không mặc định chỉ đổi hằng số. |
 | Curve/surface/frame ở 41 | Dạy tham số u/v, tangent/normal, seam/winding và frame dọc curve bằng patch/mô hình đang vẽ. Không giấu quaternion hoặc giải tích vi phân chưa học trong helper. |
@@ -2692,18 +2692,18 @@ Agent được tự chọn kiến thức cần dạy, thứ tự bài học, bà
 
 # PHẦN VII — GPU COMPUTE VÀ HÀNG TRIỆU PHẦN TỬ
 
-Sau phần OpenGL, người học đã biết GPU tạo ra hình ảnh như thế nào. Ở phần này, GPU còn giữ và cập nhật dữ liệu của ứng dụng. Ta bắt đầu bằng phép tính có đáp án dễ kiểm, dùng compute để dựng buồng hạt, lọc dữ liệu cho một thành phố lớn và giải biến dạng/tiếp xúc của tấm vải.
+Sau phần OpenGL, người học đã biết GPU tạo ra hình ảnh như thế nào. Ở phần này, GPU còn giữ và cập nhật dữ liệu của ứng dụng. Ta bắt đầu bằng phép tính có đáp án dễ kiểm, rồi dùng compute để rẽ một lối qua màn bụi, chọn những ngôi nhà cần vẽ trong thành phố và tính xem tấm vải sẽ gấp lại ra sao khi chạm mặt bàn.
 
 Bốn project trả lời bốn câu hỏi khác nhau. Quy mô lớn dùng để kiểm khả năng mở rộng; tăng số phần tử không tự tạo ra một mục tiêu học tập mới.
 
 | Project | Câu hỏi chính | Sản phẩm và khả năng mới |
 | --- | --- | --- |
 | 37 — Máy tính vector trên GPU | Làm sao biết GPU tính đúng và việc truyền dữ liệu tốn bao nhiêu? | Workbench đối chiếu CPU/GPU, vòng đời compute và phạm vi từng phép đo |
-| 38 — Buồng hạt tích điện 3D | Làm sao giữ trạng thái qua nhiều bước rồi vẽ trực tiếp kết quả GPU đang cập nhật? | Quỹ đạo trong điện trường/từ trường, camera 3D và phép kiểm chuyển động |
+| 38 — Tàu rẽ màn bụi | Khi tàu đã dừng, vì sao chỗ bụi bị đẩy vẫn còn chuyển động? | Lái Kestrel qua một lớp bụi đứng yên; GPU giữ vận tốc từng hạt qua nhiều bước và vẽ từ chính bộ đệm vừa cập nhật. |
 | 39 — Khám phá thành phố 3D | Làm sao chọn vật thể và dựng lệnh vẽ cho một scene triệu object ngay trên GPU? | Frustum culling, reduction/scan và compaction nối trực tiếp vào cảnh có thể đi xuyên qua |
 | 40 — Xưởng vải 3D | Làm sao một bề mặt nhiều đỉnh phản ứng với kéo, ghim và va chạm mà không có race? | Constraint solver, grid/contact, mesh normals và rendering từ state biến dạng |
 
-Tuyến chính là 37 → 38 → 39 → 40. Khi học riêng, 39 có thể bắt đầu từ 37 và nền graphics 34 với khung nhiều pass được cung cấp; kiến thức điện từ của 38 không phải prerequisite ngầm. Project 38 cần vector/cross, camera 3D và timestep; mô hình lực/Boris được giải thích tại chỗ. Project 40 tái sử dụng scan ở 39, chuẩn bị constraint/contact từ nền 25 và grid từ 28 hoặc fixture cầu nối; luật Boids không phải điều kiện để học mô phỏng vải. Mỗi gói source vẫn chạy độc lập.
+Tuyến chính là 37 → 38 → 39 → 40. Project 38 dùng lại mô hình Kestrel từ 34 và kiến thức compute ở 37; người học không phải vẽ lại tàu. Khi học riêng, 39 có thể bắt đầu từ 37 và nền đồ họa 34 với khung nhiều pass được cung cấp; không cần hoàn thành mô phỏng bụi. Project 40 tái sử dụng scan ở 39, chuẩn bị constraint/contact từ nền 25 và grid từ 28 hoặc fixture cầu nối; luật Boids không phải điều kiện để học mô phỏng vải. Mỗi gói source vẫn chạy độc lập.
 
 ## Project 37 — Máy tính vector 1 triệu phần tử trên GPU
 
@@ -2779,86 +2779,72 @@ Agent tự chọn số bài, checkpoint và cách giải thích theo Mục 3. Đ
 
 ---
 
-## Project 38 — Buồng hạt tích điện 3D: quỹ đạo trong điện trường và từ trường
+## Project 38 — Tàu rẽ màn bụi
 
-**Vai trò:** Ứng dụng compute có trạng thái lâu dài và rendering trực tiếp từ GPU
+**Vai trò:** Từ phép tính một lần ở Project 37 sang một cảnh có trí nhớ: GPU giữ vị trí và vận tốc của từng hạt từ bước này sang bước sau.
 
-**Mức tham vọng trực quan:** Buồng quan sát 3D với hàng triệu hạt, quỹ đạo đọc được và inspector có kiểm chứng
+**Mức tham vọng trực quan:** Tàu Kestrel của Project 34 đi xuyên qua một màn bụi có chiều dày. Nhìn vào khoảng trống sau đuôi tàu, người xem biết nó vừa bay qua đâu.
 
 ### Đề bài / mục tiêu sản phẩm
 
-Tự xây dựng một mô phỏng 3D trong đó các hạt chuyển động dưới tác dụng của điện trường và từ trường cho trước. Đổi dấu điện tích, hướng trường hoặc vận tốc ban đầu phải làm quỹ đạo thay đổi theo mô hình, không chỉ đổi màu hay góc nhìn.
+Dựng một cảnh 3D nhỏ với đúng hai thứ: chiếc tàu pixel và một lớp bụi ban đầu đứng yên. Lái tàu xuyên qua lớp bụi rồi thả phím. Tàu dừng, nhưng những hạt vừa bị hất sang bên còn trôi thêm một đoạn và chậm dần; những hạt ở xa đường bay vẫn đứng yên.
 
-Compute shader cập nhật vị trí và vận tốc qua nhiều bước; renderer đọc trực tiếp state đang nằm trên GPU. Người học dùng thí nghiệm một hạt để hiểu chuyển động, kiểm bằng nghiệm tham chiếu, rồi mở rộng cùng kernel tới hàng triệu hạt.
+Câu hỏi cần trả lời bằng mã là: *sau khi tàu đi khỏi, hạt lấy vận tốc ở đâu để đi tiếp?* Người học tự lưu và cập nhật vận tốc từng hạt, thay vì dùng vị trí hiện tại của tàu để đặt lại vị trí của cả đám bụi lúc vẽ.
 
 ### Trải nghiệm cuối cùng bắt buộc phải nhìn thấy
 
-Một buồng quan sát có trục/mốc không gian, hướng E/B, camera orbit/pan/zoom và các hạt mang hai dấu điện tích. Các preset cho thấy chuyển động thẳng khi không có trường, quỹ đạo tròn hoặc xoắn khi chỉ có từ trường đều, và chuyển động gia tốc khi chỉ có điện trường đều.
-
-Có thể chọn một số ít hạt để xem state, sai số và vệt quỹ đạo. Góc nhìn thể hiện chiều sâu thật; một nhóm hạt nhiều màu trên mặt phẳng không đáp ứng sản phẩm 3D.
+Trước khi bay, nhìn nghiêng vẫn thấy lớp bụi có bề dày. Khi tàu đi qua, bụi gần thân bị đẩy về hai phía. Khi tàu đã dừng, có thể tạm dừng thời gian, đổi góc nhìn rồi tiến một bước để thấy hạt nào vẫn trôi. Cho chạy lại từ đầu để đối chiếu với lớp bụi nguyên vẹn.
 
 ### Phạm vi chức năng tối thiểu bắt buộc
 
-- Mô hình phi tương đối tính: `dx/dt = v`, `dv/dt = (q/m) * (E + v × B)`, với khối lượng dương và trường ngoài cho trước. Công bố đơn vị hoặc hệ chuẩn hóa cùng miền tham số.
-- Hạt có ID/slot ổn định, position, velocity và q/m hoặc dữ liệu tương đương. Khởi tạo từ snapshot/seed tái lập được; hai dấu điện tích cùng quan sát được.
-- Tự viết Boris pusher phi tương đối tính trên CPU và GLSL. Giải thích lực phụ thuộc vận tốc, cách chia bước và mốc thời gian của state trước khi dùng integrator.
-- Bốn preset chuẩn: E=B=0; E=0 và v vuông góc B đều; E=0 và v có cả thành phần song song/vuông góc B đều; B=0 và E đều khác 0.
-- State tồn tại trên GPU qua nhiều dispatch. Graphics đọc trực tiếp buffer GPU; không tính lại toàn bộ trên CPU hoặc readback toàn bộ state mỗi frame.
-- Có bounds guard, kiểm layout, barrier theo consumer và validation readback hữu hạn. Tách thời gian update, draw và toàn frame.
-- Preset kiểm quỹ đạo không có biên phản xạ hoặc respawn làm đổi nghiệm. Hạt ra khỏi vùng camera vẫn tồn tại và được cập nhật; Reset khôi phục snapshot/seed.
-- Chỉ lưu vệt quỹ đạo cho subset có giới hạn. Trường đều là phạm vi bắt buộc; emitter, va chạm, trường biến thiên và tương tác giữa các hạt không phải yêu cầu hoàn thành.
+- Dùng lại mô hình Kestrel và màu từng mặt ở Project 34. Không yêu cầu người học dựng lại tàu, viết mô hình bay sáu bậc tự do hoặc tính va chạm với từng tam giác trên thân tàu.
+- Khởi tạo vị trí hạt tái lập theo ID và seed; vận tốc ban đầu bằng không. Mỗi hạt giữ vị trí và vận tốc riêng, không cần đọc trạng thái của hạt bên cạnh.
+- Nối vị trí cũ và mới của tàu thành một đoạn trong không gian thế giới. Dùng khoảng cách tới **đoạn** đó để tìm hạt trong tầm tác động; xét cả đoạn để không bỏ sót hạt giữa hai lần lấy vị trí tàu. Hạt gần được đẩy sang bên; hạt ngoài bán kính không nhận cú hích.
+- Khi tàu đứng yên, không có cú hích mới. Hạt đã có vận tốc vẫn được cập nhật theo bước thời gian cố định, có lực cản làm nó chậm dần. Đây là mô hình tạo vệt bụi, không phải mô phỏng khí động học, chất lưu hay tương tác hạt–hạt.
+- Compute shader cập nhật hạt theo ID trong SSBO. Các bước tính sau và vertex shader đọc lại chính trạng thái đó sau khi đồng bộ; không chuyển cả mảng về CPU rồi tải lên lại ở mỗi khung.
 
 ### Quy mô / độ phức tạp tối thiểu
 
-- Bắt buộc có ít nhất một triệu hạt thật được cập nhật trên GPU ở mỗi bước nghiệm thu; năm triệu là mốc mở rộng riêng theo RAM/VRAM và giới hạn driver.
-- Có preset nhỏ để xem quỹ đạo/đối chiếu CPU và preset lớn để kiểm khả năng mở rộng. Không dùng preset nhỏ thay mốc một triệu.
-- Công bố allocated/updated/drawn, dung lượng state, buffers phụ và lịch sử quỹ đạo; mọi sampling hiển thị phải được ghi rõ, không giảm số được cập nhật.
-- Kiểm capability, phép nhân kích thước, buffer/workgroup limits và ngân sách trước cấp phát. Máy không đủ tài nguyên phải báo rõ mốc chưa kiểm chứng, không âm thầm giảm N rồi ghi đã đạt.
+- Có cảnh nhỏ để dự đoán và đối chiếu kết quả. Ở mốc nghiệm thu, cùng cách cập nhật phải chạy và vẽ **ít nhất 1.000.000 hạt độc lập trên GPU**. Không nhân bản ảnh của một nhóm nhỏ hoặc dùng số chấm nhìn thấy trên màn hình làm số hạt đã cập nhật.
+- Mốc **5.000.000 hạt là tùy chọn**, phụ thuộc phần cứng. Kiểm kích thước bộ đệm, số nhóm compute và giới hạn OpenGL trước khi cấp phát; không tự hạ N rồi công bố đạt mốc cũ.
+- Phân biệt số hạt được cấp phát, được xử lý và được gửi vẽ; một hạt được xử lý có thể vẫn đứng yên vì tàu chưa đi qua nó. Nêu dung lượng bộ đệm và đo riêng thời gian GPU cập nhật, thời gian GPU vẽ. Không hứa FPS chung cho mọi máy.
 
 ### Tương tác bắt buộc
 
-- Chọn preset, N/seed, vận tốc ban đầu, hướng/độ lớn E/B và dấu hoặc tỉ số q/m trong miền hợp lệ.
-- Chọn hạt, bật/tắt vệt quỹ đạo của subset và đọc position/velocity cùng sai số với reference khi có.
-- Pause/Reset/single-step; camera orbit/pan/zoom vẫn hoạt động khi Pause.
-- Chạy/hủy validation hoặc benchmark theo batch hữu hạn. Đổi trường khi chạy có mốc áp dụng rõ; không trộn các cấu hình trong một phép đo.
+- Lái tàu và dừng tàu. **Dừng tàu không phải tạm dừng mô phỏng**: người học phải nhìn thấy bụi tiếp tục trôi sau khi thả phím.
+- Tạm dừng, tiến đúng một bước và khôi phục cảnh ban đầu với cùng seed. Có thể đổi góc nhìn khi tạm dừng để quan sát vệt từ bên cạnh; di chuyển camera không tác động lên hạt.
+- Cho phép chọn quy mô nhỏ hoặc lớn để chạy lại cùng một thí nghiệm. Chương trình C++ phải có cách chạy phép đối chiếu và phép đo hữu hạn; không buộc người học theo dõi một benchmark dài.
 
 ### Mức đồ họa / trình bày tối thiểu
 
-- Không gian X/Y/Z và perspective thật, có mốc giúp phân biệt quay camera với quỹ đạo đổi hướng.
-- Màu theo dấu điện tích hoặc tốc độ có chú giải; point size/depth/opacity phải giúp đọc hình ở mật độ cao, không biến cảnh thành một mảng sáng bệt.
-- Vệt của một số hạt được chọn đủ để nhận ra đường thẳng, đường tròn và đường xoắn. Không cấp phát lịch sử dài cho cả triệu hạt chỉ để có trails.
-- Chế độ quan sát sạch ưu tiên quỹ đạo; chế độ debug cho xem E/B, state, sai số và profiler. Controls và giới hạn tài nguyên vẫn tìm được khi tắt overlay.
+- Giữ dáng và màu của chiếc Kestrel. Người học phân biệt được thân tàu, bụi còn nguyên và khoảng trống vừa mở ra mà không cần bật bảng số.
+- Dùng phối cảnh, chồng lớp và tương phản vừa đủ để thấy tàu đi **xuyên qua** bụi thay vì trượt trên một ảnh phẳng. Không cần lửa động cơ, khói thể tích, cảnh thiên hà hay công trình trang trí.
+- Trên web có thể so ảnh chụp từ **chính bản C++** trước, trong và sau lượt bay. Dùng cùng góc nhìn khi so chuyển động, ghi rõ đây là ảnh; muốn lái tàu và đo GPU, người học chạy chương trình tải về.
 
 ### Ràng buộc kỹ thuật / phần cốt lõi phải tự xây
 
-- Tự viết force/update, CPU reference, Boris pusher, particle layout, compute kernel, renderer và validator. Không dùng particle/physics engine thay phần cốt lõi.
-- Nêu rõ position/velocity được lưu ở cả bước hay nửa bước và chuyển về cùng mốc khi so reference. [Tài liệu BorisIntegrator của PlasmaPy](https://docs.plasmapy.org/en/stable/api/plasmapy.simulation.particle_integrators.BorisIntegrator.html) là tài liệu tham khảo về hợp đồng thời gian, không phải dependency của source tải về.
-- Công bố fixed timestep, cách giới hạn catch-up và miền tham số an toàn; không lấy việc quỹ đạo còn nằm trên màn hình làm bằng chứng bước thời gian đúng.
-- Đây là các hạt độc lập trong trường ngoài: không giải Maxwell/Poisson, không tính Coulomb giữa hạt và không gọi sản phẩm là plasma tự nhất quán hoặc máy gia tốc thực.
-- Không thay bằng tracer chỉ đi theo một trường vận tốc có sẵn như ở Project 48. Ở đây velocity là state được lực cập nhật.
+- C++20/SDL3 và OpenGL compute. Mesh/loader Kestrel là phần được cung cấp; người học tự viết phép chiếu điểm lên đoạn, suy ra hướng đẩy, cập nhật vận tốc/vị trí và nối kết quả compute vào lệnh vẽ.
+- Trong cấu hình mẫu, mũi tàu hướng dọc trục +X; bán kính tác động là 0,98 đơn vị thế giới. Hạt nằm đúng trên đường tâm không cho ta một hướng đẩy duy nhất: chọn hướng dự phòng thay vì chia cho độ dài bằng không. Nếu tàu đứng yên, hai đầu đoạn trùng nhau và không có cú hích mới.
+- Mỗi lượt chạy shader chỉ ghi đúng một hạt; kiểm ID trước khi đọc hoặc ghi. Phân biệt số phần tử trong buffer với số invocation được phát, đặc biệt khi N không chia hết kích thước workgroup.
+- Có bộ kiểm C++ chạy được trên mã người học và phép đối chiếu CPU/GPU cho cùng seed, chuỗi thao tác và số bước. Đo đạc, kiểm đối chứng và điều khiển tương tác phục vụ những mục đích khác nhau.
 
 ### Không được coi là hoàn thành nếu
 
-- Chỉ đổi màu, shader hoặc camera của một đài phun rồi gọi đó là buồng hạt tích điện.
-- Dùng đường tròn/đường xoắn hard-code theo thời gian thay bước cập nhật từ mô hình lực.
-- CPU cập nhật rồi upload mỗi frame, hoặc hàng triệu điểm chỉ được vẽ mà không cập nhật đủ state.
-- Chỉ có mô phỏng 2D, Canvas, ảnh/video hoặc preset nhỏ hơn một triệu hạt ở sản phẩm cuối.
-- Có chỉ số năng lượng/tốc độ nhưng không kiểm quỹ đạo, sai số pha, timestep và mốc thời gian của reference.
+- Chỉ di chuyển camera qua các điểm đứng yên như ở Project 11, xóa hạt gần tàu khi vẽ, hoặc tự lấp khoảng trống ngay khi tàu rời đi.
+- Tàu dừng là toàn bộ bụi dừng theo, hoặc cả hạt xa đường bay ban đầu cũng bị đẩy. Không thay vệt trôi bằng đám hạt do động cơ liên tục phun ra như đài phun ở 32.
+- CPU tính trước chuyển động cho toàn bộ đám bụi rồi chỉ dùng GPU để vẽ; hoặc chỉ có Canvas, ảnh/video, không có chương trình native chạy được ở quy mô yêu cầu.
 
 ### Acceptance Criteria
 
-- E=B=0 khớp nghiệm chuyển động thẳng; B=0, E đều khớp chuyển động gia tốc đều sau khi căn cùng mốc position/velocity với reference.
-- Với E=0, B đều khác 0, kiểm chiều quay khi đổi dấu q, thành phần vận tốc song song B và độ lớn vận tốc. Đối chiếu quỹ đạo tròn/xoắn với nghiệm tham chiếu trong sai số đã công bố.
-- Thí nghiệm giảm dt ở cùng thời điểm quan sát cho thấy sai số quỹ đạo/pha được kiểm soát; tốc độ gần như không đổi một mình chưa đủ chứng minh quỹ đạo đúng.
-- CPU/GPU cùng snapshot và lịch bước khớp position/velocity trong tolerance. Phép đối chiếu CPU mirror không thay các nghiệm độc lập ở trên.
-- Fixture có N nhỏ, N không chia hết workgroup, v=0, B=0 và input không hữu hạn hoặc khối lượng không hợp lệ; xử lý rõ ràng, không truy cập ngoài buffer hoặc coi NaN/Inf là kết quả đúng.
-- Tại mốc ít nhất một triệu, cập nhật state thật trên GPU rồi render từ state ấy, không full-buffer readback mỗi frame. Ghi riêng kết quả thử năm triệu, bộ nhớ, timings và cấu hình máy.
-- Đổi camera không sửa state; chọn hạt đọc đúng ID; Pause/single-step/reset và giới hạn lịch sử quỹ đạo hoạt động. Đổi N/cấu hình lỗi không phá kết quả đang hợp lệ.
-- Có executable C++/SDL3 hoàn chỉnh, source checkpoint, tests và hướng dẫn kiểm hữu hạn. Không dùng benchmark/build hoặc Canvas thay kiểm tương tác và quy mô native.
+- Từ cùng seed: không di chuyển tàu thì cả màn bụi đứng yên. Khi đi ngang một hạt gần và một hạt xa, hạt gần bị đẩy ra khỏi đường bay còn hạt xa không đổi. Một hạt nằm giữa hai đầu đoạn phải được phát hiện dù ở ngoài bán kính của riêng từng đầu.
+- Sau một lượt đẩy, giữ nguyên vị trí tàu: với hạt đã nhận vận tốc, vị trí vẫn thay đổi, tốc độ giảm và không xuất hiện cú hích mới. Đoạn dài bằng không, hạt trên đường tâm và ID cuối của nhóm lẻ đều cho kết quả hữu hạn, không truy cập quá mảng.
+- So vị trí **và** vận tốc CPU/GPU ở cùng các mốc trước khi bay, sau khi đi qua và sau khi dừng; nêu dung sai và báo lỗi nếu dữ liệu không hữu hạn. Dùng trường hợp có kết quả biết trước bên cạnh việc so hai bản cài.
+- Chứng minh GPU cập nhật và vẽ ít nhất một triệu hạt thật từ cùng buffer; ghi N, cấu hình, dung lượng, thời gian cập nhật và thời gian vẽ. Nếu thử năm triệu, ghi thành kết quả riêng; không dùng số của mốc nhỏ suy ra kết quả mốc lớn.
+- Trên chương trình C++, lái một lượt, dừng tàu, tạm dừng, đổi góc nhìn, tiến một bước rồi Reset. Reset lặp lại bố trí ban đầu; đổi camera không sửa dữ liệu thế giới. Có source từng checkpoint, bản hoàn chỉnh, tests và ZIP độc lập kèm mô hình tàu.
 
 ### Quyền tự quyết của AI Agent khi xây giáo trình
 
-Agent tự chọn số bài và checkpoint. Giải thích mô hình lực, cross product đang dùng và mốc thời gian trên một hạt trước khi chuyển lên GPU; không giấu kiến thức điện từ hoặc Boris trong scaffold chưa giải thích. Có thể dùng kiến thức timestep ở 23 hoặc cung cấp cầu nối tại chỗ. Source C++/SDL3 chạy độc lập; Canvas giúp dự đoán quỹ đạo, không thay bản GPU đúng quy mô.
+Chọn số bài theo nội dung. Cho người học thấy màn bụi trước và sau cú hích ngay từ đầu, dùng một hạt để hiểu quán tính rồi đưa vòng cập nhật → vẽ lên GPU sớm. Tăng quy mô sau khi đã có ca đối chứng và một lượt bay đọc được bằng mắt. Không dạy lại OBJ loader hoặc mở rộng thành trình mô phỏng chất lưu.
 
 ---
 

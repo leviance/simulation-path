@@ -1,0 +1,87 @@
+import { InteractiveLab } from "@/components/labs/interactive-lab";
+import { CourseWorkFile } from "@/components/voxel-work-file";
+
+## Vấn đề cần giải quyết
+
+Bấm 2 để tăng lên 1.000.003 hạt. Nếu thấy chậm, bạn sẽ sửa shader cập nhật hay giảm kích thước điểm khi vẽ? FPS không cho biết phải chọn bên nào. Một hạt ở xa tàu vẫn phải được xét trong cách cập nhật này; ngược lại, nhiều hạt nằm chồng lên một vùng ảnh có thể khiến bước vẽ tốn thời gian dù vị trí đã tính xong.
+
+## Hiểu ý tưởng trước khi viết code
+
+Một số đo chỉ hữu ích khi biết nó bọc việc gì. Lần đo thứ nhất bọc công việc compute cho bước mô phỏng; lần thứ hai bọc phần vẽ được chỉ rõ trong mã. CPU thường chỉ gửi lệnh vào hàng đợi, nên thời gian từ trước đến sau lời gọi dispatch trên CPU **không** phải số mili giây GPU thực hiện shader.
+
+Với hai `vec4` 32-bit mỗi hạt, riêng dữ liệu trạng thái của 1.000.003 hạt chiếm 32.000.096 byte (khoảng 30,5 MiB). Đây không phải tổng VRAM của ứng dụng: còn mesh, buffer phục vụ vẽ và các tài nguyên OpenGL khác. Số pixel sáng nhìn thấy cũng không cho biết có bao nhiêu hạt: nhiều hạt có thể che nhau.
+
+<InteractiveLab demo="kestrel-dust-wake" mode="measure" />
+
+## Viết code từng bước
+
+### 1. Cố định cảnh trước khi đo
+
+Chọn bản Release. Dùng mức 1 với 16.384 hạt, đặt lại và chạy đường F. Sau đó chọn mức 2, vẫn cùng camera, kích thước cửa sổ và đường bay. Ghi model GPU, N và góc nhìn trước khi ghi thời gian. Không so một lịch chạy đang Pause với một lịch đang tiến: một bên có thể hoàn toàn không gửi công việc cập nhật.
+
+### 2. Đặt query vào đúng chỗ của GPU
+
+{/* snippet include/wake_meter.hpp#wake-timer */}
+
+```cpp title="include/wake_meter.hpp — Đo trên GPU và chỉ dùng kết quả đã sẵn sàng"
+GLint ready{};
+gl.GetQueryObjectiv(queries[2 * slot + 1], GL_QUERY_RESULT_AVAILABLE, &ready);
+if (!ready)
+    return;
+collect();
+recording = true;
+```
+
+Lần theo nơi bắt đầu/kết thúc của từng phép đo trong mã gọi. Nếu driver chưa có mẫu, nghĩa là **chưa có kết quả**, không phải GPU mất 0 ms. Đừng thêm `glFinish` ở mỗi khung chỉ để bảng số cập nhật tức thời: bạn vừa buộc CPU chờ và đã thay đổi thứ mình muốn quan sát.
+
+Đọc cả nơi dùng đồng hồ, không chỉ lớp quản lý query. Khoảng đầu chạy từ `begin` tới `drawing`: không tick, một tick hoặc vài tick tùy frame. Khoảng sau từ `drawing` tới `end`: vẽ cả cảnh nếu kích thước hợp lệ. Lệnh đổi back buffer của SDL nằm sau cả hai khoảng đo.
+
+{/* snippet src/main.cpp#wake-measured-frame */}
+
+```cpp title="src/main.cpp — Đặt hai phép đo quanh hai phần việc khác nhau"
+meter.begin();
+for (int i = 0; i < steps; ++i)
+    tick(input);
+meter.drawing();
+int width{}, height{};
+SDL_GetWindowSizeInPixels(app.window, &width, &height);
+if (width > 0 && height > 0)
+    scene.draw(dust, flight.ship, heading, view, width, height);
+meter.end();
+```
+
+Đơn vị trả về của hai truy vấn là nano giây. Chia cho một triệu để hiển thị mili giây; đừng đổi đơn vị ở một cột mà quên cột kia. Chỉ gọi đoạn lấy kết quả này khi có mẫu sẵn trong vòng chạy tương tác.
+
+{/* snippet include/wake_meter.hpp#wake-query-units */}
+
+```cpp title="include/wake_meter.hpp — Đọc đúng hai truy vấn rồi đổi sang mili giây"
+GLuint64 update{}, draw{};
+gl.GetQueryObjectui64v(queries[2 * slot], GL_QUERY_RESULT, &update);
+gl.GetQueryObjectui64v(queries[2 * slot + 1], GL_QUERY_RESULT, &draw);
+updateMs = static_cast<double>(update) / 1000000.0;
+drawMs = static_cast<double>(draw) / 1000000.0;
+```
+
+### 3. Lập bảng nhỏ từ máy mình
+
+Dành một lượt cho máy bắt đầu dựng cảnh rồi ghi vài mẫu ở cùng điều kiện. Mỗi hàng gồm N thật, `update/frame`, `draw` và ghi chú camera/cấu hình. Ở cửa sổ tương tác, đồng hồ GPU đầu tiên bọc **tất cả các tick chạy trong một frame**; đồng hồ thứ hai bọc việc vẽ cảnh bằng OpenGL, không bọc chờ present. Một frame chạy 4 tick không tương đương frame chạy 1 tick. Ghi rõ điều này khi so số đo; đừng trộn mẫu ở bản Debug và bản Release.
+
+<CourseWorkFile project="38" step={6} path="include/wake_meter.hpp" />
+
+<CourseWorkFile project="38" step={6} path="src/main.cpp" />
+
+## Ghép các phần lại
+
+Build lại, chọn mức lớn và cho tàu bay. Hai cột có bắt buộc tăng theo cùng một tỷ lệ với N không? Không: phần cập nhật và phần vẽ làm những việc khác nhau. Cảnh vẫn phải tự cập nhật và vẽ đủ N; giảm số điểm vẽ âm thầm để có bảng số đẹp sẽ khiến phép so mất ý nghĩa.
+
+## Thử làm sai để hiểu đúng
+
+Giữ nguyên N rồi chỉ hạ góc nhìn để lớp bụi chồng dày trên ảnh. Nếu chi phí vẽ đổi trong khi chi phí cập nhật hầu như không đổi thì không có gì mâu thuẫn: một bên xử lý công việc trên màn hình, bên kia xử lý bản ghi hạt. Không kết luận từ một mẫu đơn lẻ. Cho góc nhìn trở lại ban đầu trước khi so N.
+
+## Tự kiểm tra kết quả
+
+Bạn có hai hàng kết quả do **máy mình** chạy và phân biệt được số hạt, số luồng dispatch, số hạt vẽ với số pixel thấy được. Bạn chỉ ra được ranh giới hai phép đo và nói được phần nào chưa đo. Thiếu driver hoặc không cấp phát được mốc lớn phải ghi là chưa chạy, không thay bằng ảnh hoặc FPS ước đoán.
+
+## Bài tập mở rộng
+
+Giữ N và camera, chỉ đổi kích thước cửa sổ. Dự đoán cột nào nhạy hơn rồi thử; giả thuyết không đúng trên máy bạn cũng là kết quả đáng ghi. [Bài 07: tự kiểm chuyến bay và chạy bản hoàn chỉnh](/projects/kestrel-dust-wake/07-hoan-thien-tau-re-bui).

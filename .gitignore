@@ -61,6 +61,7 @@ yarn-error.log*
 /examples/project-[0-9][0-9]-*/final/
 /examples/project-[0-9][0-9]-*/CMakeLists.txt
 /examples/project-35-shader-hot-reload-lab/assets/low-poly-rocket.obj
+/examples/project-38-kestrel-dust-wake/assets/low-poly-rocket.obj
 /examples/project-42-particle-morph-studio/assets/low-poly-rocket.obj
 /public/downloads/
 /public/project-sources/

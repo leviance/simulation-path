@@ -563,21 +563,16 @@ test("Project 39 connects each new layer to the city at its documented checkpoin
   }
 });
 
-test("Project 38 introduces chamber layers at the documented checkpoints", async () => {
-  const projectDirectory = path.join(workspace, "examples", "project-38-charged-particle-chamber");
+test("Project 38 introduces the dust wake layers at the documented checkpoints", async () => {
+  const projectDirectory = path.join(workspace, "examples", "project-38-kestrel-dust-wake");
   const layers = [
-    [1, "include/chamber_application.hpp", /renderer_\.grid\(/],
-    [2, "include/chamber_math.hpp", /struct alignas\(16\) Particle/],
-    [3, "include/chamber_math.hpp", /inline Vec3 lorentzAcceleration/],
-    [4, "include/chamber_math.hpp", /inline bool stepBoris/],
-    [5, "include/chamber_reference.hpp", /struct ReferenceState/],
-    [6, "include/chamber_gpu.hpp", /struct GpuState/],
-    [7, "shaders/particle_update.comp", /vec3 vMinus/],
-    [8, "include/chamber_panel.hpp", /STEPS\/FRAME.*DROPPED WALL/],
-    [9, "include/chamber_probe.hpp", /class ProbeReader/],
-    [10, "include/chamber_validation.hpp", /class ValidationJob/],
-    [11, "include/chamber_timing.hpp", /class TimerRing/],
-    [12, "include/chamber_post.hpp", /class PostProcessor/],
+    [1, "include/wake_scene.hpp", /gl\.DrawArrays\(GL_POINTS/],
+    [2, "include/wake_model.hpp", /std::exp\(-drag \* dt\)/],
+    [3, "include/wake_gpu.hpp", /gl\.DispatchCompute/],
+    [4, "shaders/update.comp", /float distanceMoved = length\(path\)/],
+    [5, "include/wake_flight.hpp", /remainder \+= std::clamp/],
+    [6, "include/wake_meter.hpp", /GL_QUERY_RESULT_AVAILABLE/],
+    [7, "include/wake_verify.hpp", /advance\(expected, parked, fixedDt\)/],
   ];
   for (const [checkpoint, file, symbol] of layers) {
     const previous =

@@ -1,0 +1,112 @@
+import { InteractiveLab } from "@/components/labs/interactive-lab";
+import { CourseWorkFile } from "@/components/voxel-work-file";
+
+## Vấn đề cần giải quyết
+
+Hạt cách cả vị trí cũ lẫn vị trí mới của tàu khá xa. Liệu có an toàn khi bỏ qua nó? Chưa chắc. Tưởng tượng tàu đi từ X = −2 đến X = 2, còn hạt nằm ở giữa đường, lệch sang bên một chút. Nếu chỉ nhìn hai đầu, tàu có thể xuyên qua màn bụi mà chẳng hạt nào nhúc nhích.
+
+## Hiểu ý tưởng trước khi viết code
+
+Gọi hai đầu đoạn tàu vừa bay là A và B, vị trí hạt là P. Ta cần tìm Q trên đoạn AB **gần P nhất**. Khoảng cách từ P đến Q quyết định hạt có ở trong tầm tác động không. Nhìn ngang thân tàu, phần lệch về phía nào cho biết phải gạt hạt về phía đó.
+
+Lấy hướng đơn vị `forward = (B − A) / distance`, với `distance` là độ dài đoạn AB. Tích vô hướng `dot(P − A, forward)` cho biết phải đi bao xa dọc hướng này để tới hình chiếu của hạt. Kẹp con số ấy từ 0 đến `distance`; nếu không ta sẽ tính luôn cả đường thẳng kéo dài vô tận trước mũi và sau đuôi. Điểm cần tìm là `Q = A + forward × along`. Khi tàu đứng yên, `distance` bằng 0: bỏ phần truyền thêm vận tốc **trước phép chia**, nhưng vẫn cho hạt đang trôi đi tiếp.
+
+Khi hai đầu khác nhau, có thể ghi phép tính vừa rồi gọn lại như sau:
+
+$$
+\hat{d}=\frac{B-A}{\lVert B-A\rVert},\qquad
+s=\operatorname{clamp}\big((P-A)\cdot\hat{d},\,0,\,\lVert B-A\rVert\big),\qquad
+Q=A+s\hat{d}.
+$$
+
+<InteractiveLab demo="kestrel-dust-wake" mode="flight" />
+
+## Viết code từng bước
+
+### 1. Lưu vị trí trước khi đọc lệnh lái mới
+
+Một bước cần hai điểm thực sự khác nhau khi tàu di chuyển. Chép vị trí ban đầu vào `from`, áp dụng hướng lái và `dt` rồi lấy vị trí kết thúc làm `to`. Đừng lấy cả hai sau khi đã dời tàu. Trong bản C++ dùng W/S dọc trục X, A/D dọc Z và Q/E dọc Y. Ba cặp phím thay đổi vị trí tàu trong thế giới; kéo chuột chỉ đổi góc nhìn.
+
+Ở mỗi tick, vòng lặp đảo vai trò so với một chương trình chỉ di chuyển camera: nó lấy đoạn vừa lái và gửi cho đám bụi, còn camera do luồng điều khiển góc nhìn xử lý riêng. Khi đứng yên, giữ hướng mũi trước đó; xoay mũi theo vector dài bằng 0 không có ý nghĩa.
+
+{/* snippet src/main.cpp#wake-flight-tick */}
+
+```cpp title="src/main.cpp — Chuyển quãng đường của bước lái cho mô phỏng bụi"
+auto tick = [&](Vec3 input) {
+    Segment path{flight.ship, flight.ship};
+    path = flight.step(input);
+    if (length(path.to - path.from) > 0.000001F)
+        heading = unit(path.to - path.from);
+    dust.tick(path);
+};
+```
+
+### 2. Hích hạt ở gần đoạn vừa quét
+
+{/* snippet include/wake_model.hpp#wake-swept-push */}
+
+```cpp title="include/wake_model.hpp — Tìm phía cần gạt bụi bằng điểm gần nhất trên đoạn"
+const Vec3 path = swept.to - swept.from;
+const float distance = length(path);
+if (distance < 0.000001F)
+    return {};
+const Vec3 forward = path * (1.0F / distance);
+const float along = std::clamp(dot(point - swept.from, forward), 0.0F, distance);
+const Vec3 offset = point - (swept.from + forward * along);
+const float separation = length(offset);
+if (separation >= radius)
+    return {};
+Vec3 side = offset - forward * dot(offset, forward);
+if (length(side) < 0.00001F) {
+    side = cross(forward, {0, 0, 1});
+    if (length(side) < 0.00001F)
+        side = cross(forward, {0, 1, 0});
+}
+const float weight = 1.0F - separation / radius;
+return unit(side) * (push * distance * weight * weight);
+```
+
+Kiểm tra với A = (−2,0,0), B = (2,0,0), P = (0; 0; 0,25). Điểm gần nhất phải là gốc; hạt nằm phía +Z, không phải +X dù tàu đang bay theo +X. Thử thêm một điểm ở phía −Z. Với hạt nằm **đúng trên trục**, không thể chuẩn hóa vector dài bằng 0; đọc nhánh xử lý trường hợp ấy trong mã và kiểm kết quả hữu hạn.
+
+Vì sao mã còn tính `side` sau khi đã có `offset`? Ở phần giữa đoạn, độ lệch vốn gần vuông góc với hướng bay. Ở hai đầu đoạn, nó có thể còn thành phần dọc thân tàu. Ta bỏ thành phần dọc đó để **gạt sang bên** thay vì kéo hạt chạy theo đầu tàu. Càng sát đường bay thì `weight` càng lớn; lũy thừa hai làm cú hích nhỏ dần ở rìa. Kích thước tàu trong ảnh không thay đổi bán kính 0,98 đơn vị của phép thử này.
+
+Đến lượt GLSL, giữ cùng nghĩa cho `forward`, `along` và `offset`. Phía GPU tính mức ảnh hưởng còn lại trực tiếp bằng `weight`: nếu nó không dương thì không gạt hạt. Chọn cùng A, B, P ở cả hai phía để so; đừng chỉ nhìn vệt ở hai góc camera khác nhau.
+
+{/* snippet shaders/update.comp#wake-side-gpu */}
+
+```glsl title="shaders/update.comp — Chiếu cùng đường tàu sang phép tính của GPU"
+vec3 forward = path / distanceMoved;
+float along = clamp(dot(p.position.xyz - startPoint, forward), 0.0, distanceMoved);
+vec3 offset = p.position.xyz - (startPoint + forward * along);
+float weight = 1.0 - length(offset) / radius;
+```
+
+### 3. Giữ cùng quy tắc bên CPU và GPU
+
+Đường bay gửi tới shader gồm hai đầu từ **cùng một bước**. Khi buông phím, để hai đầu trùng nhau; đừng thay bằng “đoạn cuối cùng từng bay” vì như vậy tàu đứng lại vẫn liên tục đẩy chỗ bụi cũ. Đây là lúc ghép đường lái, phần tính cú hích và shader vào cùng bản work.
+
+<CourseWorkFile project="38" step={4} path="include/wake_model.hpp" />
+
+<CourseWorkFile project="38" step={4} path="shaders/update.comp" />
+
+<CourseWorkFile project="38" step={4} path="include/wake_gpu.hpp" />
+
+<CourseWorkFile project="38" step={4} path="shaders/dust.vert" />
+
+<CourseWorkFile project="38" step={4} path="src/main.cpp" />
+
+## Ghép các phần lại
+
+Đặt lại, lái vào lớp bụi rồi **buông phím**. Giữ nguyên góc nhìn vài nhịp: tàu không đi thêm, bụi vừa nhận vận tốc vẫn dạt ra. Bây giờ mới nhấn Space: cả quá trình dừng lại. Đổi góc để nhìn dọc đường vừa qua; bạn đang quan sát cùng một khoảng trống từ phía khác, không tạo thêm khoảng trống mới.
+
+## Thử làm sai để hiểu đúng
+
+Thử trên CPU với đúng ba điểm ở trên nhưng chỉ tính khoảng cách từ P đến B. Bạn sẽ tìm ra khoảng cách hơn 2 đơn vị thay vì 0,25. Chạy qua lớp bụi với lỗi đó: khi đoạn đi đủ dài so với vùng tác động, vệt có thể đứt ở giữa. Khôi phục phép tính theo đoạn; không chữa bằng cách phình vùng đẩy ra khiến cả bụi ở xa cũng văng theo.
+
+## Tự kiểm tra kết quả
+
+Một hạt sát giữa đoạn bị gạt dù cả hai đầu cách nó khá xa. Hạt ở xa không đổi. Nhả phím không tạo cú hích mới; tạm dừng mới chặn bước trôi. Không có vệt kéo theo khi chỉ xoay camera.
+
+## Bài tập mở rộng
+
+Lái theo hai đoạn vuông góc thay vì một đường thẳng. Vệt ngang thứ hai bắt đầu ở đâu? Đoán xem hạt gần góc rẽ có thể chịu tác động của cả hai đoạn không, rồi thử ở quy mô nhỏ. [Bài 05: bay lại đúng đường để đối chiếu](/projects/kestrel-dust-wake/05-lap-lai-chuyen-bay).

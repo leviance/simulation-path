@@ -1,0 +1,103 @@
+import { InteractiveLab } from "@/components/labs/interactive-lab";
+import { CourseWorkFile } from "@/components/voxel-work-file";
+
+## Vấn đề cần giải quyết
+
+Một dải tối ngay sau đuôi tàu trông khá thuyết phục. Nhưng một shader chỉ giấu các điểm ở gần tàu cũng có thể cho hình gần giống. Làm thế nào chứng minh bạn thật sự đã đổi vị trí và vận tốc của bụi, đồng thời không làm cả những hạt ở xa tự trôi?
+
+## Hiểu ý tưởng trước khi viết code
+
+Kiểm theo từng câu hỏi. **Hạt xa:** ngoài vùng tác động, vận tốc ban đầu bằng không, vậy cả vận tốc lẫn vị trí phải giữ nguyên. **Hạt gần:** sau khi tàu đi qua, thành phần vận tốc hướng ra khỏi đường bay phải xuất hiện. **Sau khi dừng:** hai đầu đoạn trùng nhau, không có cú hích mới, nhưng hạt gần vẫn phải đi thêm nhờ vận tốc còn lại. So ở hai thời điểm khác nhau mới chứng minh được ý cuối.
+
+CPU và GPU đều dùng số thực độ chính xác hữu hạn. So hai vector với sai số cho phép khác với chỉ so độ lớn của chúng: nếu hạt đi nhầm về phía đối diện, hai vận tốc vẫn có thể lớn bằng nhau. Giá trị không hữu hạn không được coi là một sai số bé.
+
+<InteractiveLab demo="kestrel-dust-wake" mode="final" />
+
+## Viết code từng bước
+
+### 1. Đọc phép kiểm như một người không biết lời giải
+
+Trong `work/include/wake_verify.hpp`, tìm trạng thái khởi đầu, chuỗi lệnh cho tàu, lúc đọc kết quả và điều kiện kết luận. Hạt được so phải là **cùng ID** trong hai lần chạy. So một hạt cạnh tàu với một hạt lấy ngẫu nhiên ở nơi khác có thể làm sai ngay cả khi cả hai chương trình đều đúng.
+
+{/* snippet include/wake_verify.hpp#wake-reference */}
+
+```cpp title="include/wake_verify.hpp — Đối chiếu trạng thái sau cùng lịch bước"
+Particle expected = grain(checked + i, seed);
+advance(expected, pass, fixedDt);
+advance(expected, parked, fixedDt);
+const Particle& actual = batch[i];
+const float dp = length(xyz(actual.position) - xyz(expected.position));
+const float dv = length(xyz(actual.velocity) - xyz(expected.velocity));
+if (!std::isfinite(dp) || !std::isfinite(dv) || std::max(dp, dv) > 0.0002F)
+    valid = false;
+```
+
+Chạy phép đối chứng trên một tập nhỏ trước để dễ chỉ ra hạt nào sai. Kiểm cả vị trí lẫn vận tốc, không chỉ nhìn màu hạt. Bài 06 trả lời câu hỏi quy mô và thời gian; nó không thay được câu hỏi đúng–sai ở đây.
+
+Các ca đặc biệt có kết quả dễ đoán không cần đợi so hết mảng. ID 0 nằm sát đường bay, ID 1 ở xa. `hit` và `drifting` **không** phải hai hạt khác nhau: đó là hai lần đọc ID 0 trước và sau một bước khi tàu đứng yên. Khoảng nửa giây giữa hai ảnh trong thư viện dài hơn phép thử dữ liệu một bước này.
+
+{/* snippet include/wake_verify.hpp#wake-observe */}
+
+```cpp title="include/wake_verify.hpp — Lấy đúng ID trước và sau khi tàu dừng"
+const Particle hit = dust.probe(0);
+dust.tick(parked);
+const Particle drifting = dust.probe(0);
+const Particle outside = dust.probe(1);
+```
+
+Lệnh đọc toàn bộ theo lô chỉ thuộc chế độ `--verify`. Ở chế độ tự lái, cần đồng bộ trước khi graphics đọc trên GPU, chứ không phải lượt nào CPU cũng lấy một triệu bản ghi về để so.
+
+Nếu chỉ so GPU với CPU thì cùng một lỗi chép sang cả hai nơi vẫn lọt. Ca dưới dùng đáp án khác: sau 60 bước, đúng nửa giây đã qua; với lực cản không đổi ta biết trước độ dời, không cần lặp lại 60 lần trong lời giải đối chứng. File này có sẵn ở `tests/`, không chép nó vào vòng chạy ứng dụng.
+
+{/* snippet tests/tests.cpp#wake-half-second */}
+
+```cpp title="tests/tests.cpp — Kiểm quãng trôi nửa giây bằng một đáp án tính độc lập"
+const Particle hit = close;
+for (int i = 0; i < 60; ++i)
+    advance(close, parked, fixedDt);
+const float decay = std::exp(-drag * 0.5F);
+const Vec3 expected = xyz(hit.position) + xyz(hit.velocity) * ((1.0F - decay) / drag);
+check(length(xyz(close.position) - expected) < 0.00003F, "coast displacement matches closed form after half a second");
+```
+
+### 2. Kiểm chính thư mục mà bạn vừa viết
+
+Ghép nốt các tệp dưới đây, sau đó ở **thư mục gốc ZIP** chạy:
+
+```powershell title="PowerShell — build và kiểm bài làm trong work"
+cmake --build build-work --config Release --target project_38_check_work --parallel 2
+cmake --build build-work --config Release --target project_38_work --parallel 2
+.\build-work\Release\project_38_work.exe --verify
+```
+
+CTest của cấu hình `COURSE_WORKBOOK=ON` đọc header trong `work/`. Lệnh `--verify` của executable là phép kiểm với OpenGL thật; không coi nó là đã chạy chỉ vì CTest không cần cửa sổ báo đạt.
+
+### 3. Mở bản hoàn chỉnh để đối chiếu
+
+Khi muốn so hai chương trình, không chép đè `final/` vào `work/`. Tạo một build directory riêng:
+
+```powershell title="PowerShell — chạy lời giải độc lập, không đụng vào work"
+cmake -S . -B build-final
+cmake --build build-final --config Release --target project_38_final --parallel 2
+.\build-final\Release\project_38_final.exe
+```
+
+ZIP có đủ nguồn từ `starter/` qua `checkpoints/01` đến `checkpoints/07` và `final/`, gồm tệp shader và OBJ của tàu. Không cần tải mô hình riêng từ Project 34; hãy giữ cấu trúc ZIP nguyên vẹn.
+
+<CourseWorkFile project="38" step={7} path="include/wake_verify.hpp" />
+
+## Ghép các phần lại
+
+Trong bản work, đặt lại, lái qua lớp bụi và buông phím. Đợi bụi đi thêm rồi Pause. Xoay nhìn từ bên hông và từ phía đuôi: vị trí tàu, vùng đã rẽ và vùng bụi ở xa phải cùng nằm trong một thế giới kể cả khi ảnh trên màn hình rất khác. Mở lại bản final để so **cùng** góc và thời điểm, không so hai ảnh tùy ý.
+
+## Thử làm sai để hiểu đúng
+
+Tạm làm tốc độ hạt trở về 0 ngay khi hai đầu đoạn trùng nhau ở bước CPU. Phép thử “tàu đã dừng, hạt còn đi” phải phát hiện sai; nếu phép kiểm vẫn qua, hãy xem nó có so cả hai thời điểm hay chỉ chụp một vị trí cuối. Hoàn tác lỗi và chạy lại. Sau đó suy nghĩ: một shader chỉ ẩn hạt quanh mũi tàu có vượt được bộ kiểm dữ liệu này không?
+
+## Tự kiểm tra kết quả
+
+Hoàn thành đủ ba việc riêng biệt: (1) bản work biên dịch và CTest kiểm đúng bài bạn viết; (2) bản C++ chạy OpenGL, đối chiếu CPU/GPU và đo được mốc một triệu trên phần cứng hỗ trợ; (3) bạn tự lái, dừng, bước lẻ, đổi camera rồi nhận ra vùng bụi nào còn chuyển động. Một ảnh chụp không thay cho hai việc còn lại.
+
+## Bài tập mở rộng
+
+Chọn một đường bay chữ L và viết trước ba dự đoán: hạt gần chỗ rẽ, hạt xa đường bay và hạt còn trôi sau khi tàu dừng. Giữ bài thử này làm ví dụ riêng của bạn. Muốn đi tiếp, sang [Project 39: khám phá thành phố một triệu vật thể](/projects/million-object-city). Bài đó đặt câu hỏi khác: trong rất nhiều vật thể GPU đang giữ, vật nào đáng được vẽ?

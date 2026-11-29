@@ -1,0 +1,89 @@
+import { InteractiveLab } from "@/components/labs/interactive-lab";
+import { CourseWorkFile } from "@/components/voxel-work-file";
+
+## Vấn đề cần giải quyết
+
+Trong Project 37, ta lấy kết quả về CPU vì muốn so một mảng số với đáp án. Ở đây người cần vị trí mới ngay tiếp theo lại là GPU: vertex shader sắp dùng nó để vẽ. Đọc toàn bộ hạt về CPU rồi gửi trở lại chỉ để vẽ cùng dữ liệu ấy là một chuyến đi vòng.
+
+## Hiểu ý tưởng trước khi viết code
+
+Hãy hình dung SSBO là một dãy ngăn có đánh số. Luồng 17 mở ngăn 17, tính tiếp từ giá trị cũ rồi ghi về **chính ngăn đó**. Khi vẽ, đỉnh có ID 17 nhìn vào cùng ngăn. Sang bước sau, ngăn không bị xóa: đó là cách GPU “nhớ” hạt đã được đẩy.
+
+CPU vẫn quyết định `dt`, đường tàu đi và thời điểm phát lệnh; nó không tính lại mọi vị trí. Vì mỗi luồng chỉ đọc và sửa hạt của mình, không có lý do tạo hai bản sao toàn mảng hoặc dùng atomic để tranh quyền ghi.
+
+<InteractiveLab demo="kestrel-dust-wake" mode="buffer" />
+
+## Viết code từng bước
+
+### 1. Sửa đúng một hạt trong compute shader
+
+Trong `work/shaders/update.comp`, lấy ID toàn cục chứ không chỉ số thứ tự bên trong nhóm. Trước **lần đọc đầu tiên**, bỏ các ID vượt giới hạn. Chẳng hạn nếu có 257 hạt và chia các nhóm 256 luồng, nhóm thứ hai chỉ có luồng đầu làm việc; 255 luồng còn lại không có hạt tương ứng.
+
+{/* snippet shaders/update.comp#wake-gpu-store */}
+
+```glsl title="shaders/update.comp — Đọc và ghi trạng thái của đúng một ID"
+float decay = exp(-drag * dt);
+p.position.xyz += p.velocity.xyz * ((1.0 - decay) / drag);
+p.velocity.xyz *= decay;
+dust[id] = p;
+```
+
+So phần tính độ dời với bản CPU ở bài 02. Khác biệt nằm ở nơi lưu kết quả, không nằm ở một quy luật chuyển động mới. Bên C++ và GLSL phải hiểu mỗi bản ghi theo cùng thứ tự, cùng khoảng cách giữa hai hạt. Hai vector bốn thành phần giúp tránh đoán cách căn hàng của `vec3` trong cấu trúc.
+
+Đây là thứ tự cần giữ ở đầu shader. Nếu dịch dòng đọc lên trên điều kiện, việc bỏ luồng phía sau đã quá muộn.
+
+{/* snippet shaders/update.comp#wake-tail-guard */}
+
+```glsl title="shaders/update.comp — Chặn ID dư trước lần đọc đầu tiên"
+uint id = gl_GlobalInvocationID.x;
+if (id >= count) return;
+Particle p = dust[id];
+```
+
+### 2. Nối lệnh tính với lần đọc kế tiếp
+
+{/* snippet include/wake_gpu.hpp#wake-compute-draw */}
+
+```cpp title="include/wake_gpu.hpp — Cho bước vẽ thấy dữ liệu compute vừa ghi"
+gl.BindBufferBase(GL_SHADER_STORAGE_BUFFER, 0, buffer);
+gl.DispatchCompute((count + 255u) / 256u, 1, 1);
+gl.MemoryBarrier(GL_SHADER_STORAGE_BARRIER_BIT);
+updated = count;
+```
+
+Tìm lệnh dispatch, ranh giới đồng bộ và chỗ vẽ bằng cùng buffer. Bảo đảm lần đọc kế tiếp **nhìn thấy** kết quả vừa ghi khác với bắt CPU **ngồi chờ GPU xong**. Ở đây bước tiêu thụ dữ liệu là shader đọc SSBO; không thêm một lượt chép N hạt về bộ nhớ máy để thay ranh giới đó.
+
+Lần theo cùng ID sang vertex shader. Chỉ sau khi lấy được vị trí trong thế giới từ `dust[gl_VertexID]` ta mới đổi nó thành tọa độ nhìn từ camera. Hãy giải thích được vì sao không cần thêm bất kỳ phép tính cú hích nào vào đây.
+
+{/* snippet shaders/dust.vert#wake-vertex-fetch */}
+
+```glsl title="shaders/dust.vert — Chiếu vị trí vừa cập nhật, không tự tạo chuyển động trong lúc vẽ"
+Particle p = dust[gl_VertexID];
+vec3 delta = p.position.xyz - eye;
+float depth = dot(delta,forwardAxis);
+gl_Position = vec4(2.2*dot(delta,rightAxis)/aspect,2.2*dot(delta,upAxis),depth*1.002-0.10,depth);
+```
+
+### 3. Ghép cả hai phía vào bản work
+
+Nếu chỉ sửa shader mà quên đường gọi nó từ C++, mã có thể biên dịch bình thường nhưng bụi không chạy. Ghép các tệp dưới đây rồi build lại, vì bản work phải tìm đúng shader của nó, không phải của bản final.
+
+<CourseWorkFile project="38" step={3} path="shaders/update.comp" />
+
+<CourseWorkFile project="38" step={3} path="include/wake_gpu.hpp" />
+
+## Ghép các phần lại
+
+Với ít hạt, theo dõi cùng một ID qua hai lần cập nhật. Bước thứ hai phải bắt đầu ở vị trí bước thứ nhất vừa ghi. Sau đó đọc lại phần vẽ: nếu nó vẫn lấy vị trí từ mảng seed của CPU, dữ liệu GPU đúng mà ảnh vẫn trông như buổi đầu tiên.
+
+## Thử làm sai để hiểu đúng
+
+Thử ghi kết quả vào một biến cục bộ trong shader nhưng không ghi biến ấy trở lại buffer. Hạt có thể được tính đúng trong một lần gọi, song lần gọi tiếp theo lại đọc đúng dữ liệu cũ. Khôi phục phép ghi. Đừng “thử sai” bằng cách bỏ chặn giới hạn trên một buffer thật: đọc/ghi quá cuối mảng là hành vi không xác định, không phải phép thử hình ảnh đáng tin.
+
+## Tự kiểm tra kết quả
+
+Bạn vẽ được đường đi của một bản ghi từ lúc cấp phát tới lần vẽ và bước tính tiếp theo. Chỉ trạng thái ban đầu được tải lên hàng loạt; không có đoạn đọc lại toàn mảng trong vòng vẽ. Một lần dispatch nhiều luồng hơn số hạt vẫn không chạm quá cuối SSBO.
+
+## Bài tập mở rộng
+
+Với nhóm 256, tính số nhóm cho 255, 256 và 257 hạt. Số ID được phép ghi lần lượt phải bằng chính ba số đó. Tiếp theo, [dùng cả đoạn tàu vừa bay để rẽ màn bụi](/projects/kestrel-dust-wake/04-lai-tau-qua-bui).
